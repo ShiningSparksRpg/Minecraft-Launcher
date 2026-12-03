@@ -1,4 +1,4 @@
-"""Minecraft installation and launch engine for ShiningSparksRPG.
+"""Minecraft installation and launch engine for SparkyLauncher.
 
 Supports isolated named profiles while retaining the legacy default installation.
 """
@@ -196,7 +196,7 @@ def run_minecraft(config_data, callbacks, finish_callback):
         log_dir.mkdir(parents=True, exist_ok=True)
         log_path = log_dir / "sparky-launcher-latest.log"
         with log_path.open("w", encoding="utf-8") as log:
-            log.write(f"ShiningSparksRPG\nMinecraft: {minecraft_version}\nLoader: {loader}\nJava: {java_version}\nRAM: {ram_gb} GiB\nProfile directory: {game_dir}\n")
+            log.write(f"Sparky Launcher\nMinecraft: {minecraft_version}\nLoader: {loader}\nJava: {java_version}\nRAM: {ram_gb} GiB\nProfile directory: {game_dir}\n")
         with log_path.open("a", encoding="utf-8", errors="replace") as game_log:
             proc = subprocess.Popen(command, cwd=game_dir, stdout=game_log, stderr=subprocess.STDOUT, **popen_options)
             callbacks["setStatus"](f"Minecraft {minecraft_version} запущен. Приятной игры!")

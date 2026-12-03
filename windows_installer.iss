@@ -1,19 +1,19 @@
-; ShiningSparksRPG Windows installer (Inno Setup 6)
+; SparkyLauncher Windows installer (Inno Setup 6)
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0-rc13"
+  #define MyAppVersion "1.0.0-rc14"
 #endif
-#define MyAppName "ShiningSparksRPG"
-#define MyAppExeName "ShiningSparksRPG.exe"
+#define MyAppName "Sparky Launcher"
+#define MyAppExeName "SparkyLauncher.exe"
 [Setup]
 AppId={{E7D2BA12-90F3-4E2A-AB52-2D30D5E2D8D6}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppPublisher=ShiningSparksRPG
-DefaultDirName={localappdata}\Programs\ShiningSparksRPG
+AppPublisher=Sparky
+DefaultDirName={localappdata}\Programs\SparkyLauncher
 DefaultGroupName={#MyAppName}
 PrivilegesRequired=lowest
 OutputDir=installer
-OutputBaseFilename=ShiningSparksRPG-Setup-{#MyAppVersion}
+OutputBaseFilename=SparkyLauncher-Setup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -29,4 +29,4 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные задачи:"
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Запустить ShiningSparksRPG"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Запустить Sparky Launcher"; Flags: nowait postinstall skipifsilent

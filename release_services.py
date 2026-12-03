@@ -35,7 +35,7 @@ def stage_update(url, key, hosts, current, directory):
     release = verify_release_manifest(fetch_signed(url, key, hosts), key, hosts)
     if version_key(release['version']) <= version_key(current):
         return None
-    return download_verified_package(release, Path(directory) / ('ShiningSparksRPG-Setup-' + release['version'] + '.exe'), hosts)
+    return download_verified_package(release, Path(directory) / ('SparkyLauncher-Setup-' + release['version'] + '.exe'), hosts)
 
 
 def sync_mods(raw, key, hosts, game_dir, minecraft_version, loader):

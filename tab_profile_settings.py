@@ -407,7 +407,7 @@ class ProfileAndSettingsTabs:
 
     def export_diagnostics(self):
         path = filedialog.asksaveasfilename(
-            title="Сохранить отчёт ShiningSparksRPG",
+            title="Сохранить отчёт Sparky Launcher",
             defaultextension=".txt",
             initialfile="sparky-launcher-diagnostics.txt",
             filetypes=[("Текстовый файл", "*.txt")],

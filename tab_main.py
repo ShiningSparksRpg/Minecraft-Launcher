@@ -69,7 +69,7 @@ class MainAndAddonsTabs:
         launch_box = ctk.CTkFrame(middle_frame, fg_color="transparent")
         launch_box.pack(side="right", fill="both", expand=True)
 
-        ctk.CTkLabel(launch_box, text="ShiningSparksRPG", font=("Arial", 26, "bold")).pack(pady=(35, 5))
+        ctk.CTkLabel(launch_box, text="Sparky Launcher", font=("Arial", 26, "bold")).pack(pady=(35, 5))
         self.current_nick_label = ctk.CTkLabel(
             launch_box, text=f"Игрок: {self.app.config_data['active_nick']}",
             font=("Arial", 14), text_color="#58788F"

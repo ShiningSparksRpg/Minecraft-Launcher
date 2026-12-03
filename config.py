@@ -1,4 +1,4 @@
-"""Application configuration and paths for ShiningSparksRPG."""
+"""Application configuration and paths for SparkyLauncher."""
 import json
 import os
 import re
@@ -8,8 +8,8 @@ from pathlib import Path
 
 import psutil
 
-APP_NAME = "ShiningSparksRPG"
-APP_VERSION = "1.0.0-rc13"
+APP_NAME = "SparkyLauncher"
+APP_VERSION = "1.0.0-rc14"
 GAME_VERSION = "1.21.11"
 MODLOADER = "fabric"
 SERVER_HOST = "shiningsparksrpg.millida.host"
