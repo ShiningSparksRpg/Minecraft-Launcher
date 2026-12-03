@@ -38,7 +38,7 @@ class SparkyLauncher(ctk.CTk):
         ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
         self.configure(fg_color=COLORS["window"])
-        self.title(f"Sparky Launcher · Minecraft Java · {APP_VERSION} · Ice Side News")
+        self.title(f"Sparky Launcher · Minecraft Java · {APP_VERSION} · Ice Side News 2")
         self.geometry(self.config_data.get("window_size", "1180x760"))
         self.minsize(1000, 680)
         self.resizable(True, True)
@@ -104,20 +104,15 @@ class SparkyLauncher(ctk.CTk):
         self.workspace.grid_rowconfigure(1, weight=1)
         self.workspace.grid_columnconfigure(0, weight=1)
 
-        self.header = ctk.CTkFrame(self.workspace, fg_color="transparent", height=76)
-        self.header.grid(row=0, column=0, sticky="ew", padx=20, pady=(8, 4))
+        self.header = ctk.CTkFrame(self.workspace, fg_color="transparent", height=32)
+        self.header.grid(row=0, column=0, sticky="ew", padx=20, pady=(4, 0))
         self.header.grid_columnconfigure(0, weight=1)
-        self.page_title = ctk.CTkLabel(self.header, text="Добро пожаловать", text_color=COLORS["text"],
-                                       font=ctk.CTkFont(size=24, weight="bold"))
+        self.page_title = ctk.CTkLabel(self.header, text="Добро пожаловать на Sparky Launcher 🩵", text_color="#24577D",
+                                       font=ctk.CTkFont(size=20, weight="bold"))
         self.page_title.grid(row=0, column=0, sticky="sw")
         self.page_subtitle = ctk.CTkLabel(self.header, text="Твоя игровая библиотека в одном месте",
                                           text_color=COLORS["muted"], font=ctk.CTkFont(size=12))
         self.page_subtitle.grid(row=1, column=0, sticky="nw", pady=(2, 0))
-        badge_frame = ctk.CTkFrame(self.header, fg_color=COLORS["panel"], corner_radius=16)
-        badge_frame.grid(row=0, column=1, rowspan=2, sticky="e", padx=(12, 0))
-        self.account_badge = ctk.CTkLabel(badge_frame, text="● Локальный профиль", text_color=COLORS["gold"],
-                                          font=ctk.CTkFont(size=11, weight="bold"))
-        self.account_badge.pack(padx=13, pady=8)
 
         self.content = ctk.CTkFrame(self.workspace, fg_color="transparent")
         self.content.grid(row=1, column=0, sticky="nsew", padx=14, pady=(4, 8))
@@ -176,7 +171,7 @@ class SparkyLauncher(ctk.CTk):
 
     def show_tab(self, name):
         titles = {
-            "play": ("Добро пожаловать в SPARKY", "Выбери сборку и отправляйся в игру"),
+            "play": ("Добро пожаловать на Sparky Launcher 🩵", ""),
             "addons": ("Моды и дополнения", "Персонализируй Minecraft под себя"),
             "servers": ("Каталог серверов", "Находи миры и подключайся к друзьям"),
             "accounts": ("Игровые аккаунты", "Управляй локальными профилями игрока"),
@@ -197,6 +192,10 @@ class SparkyLauncher(ctk.CTk):
         title, subtitle = titles[name]
         self.page_title.configure(text=title)
         self.page_subtitle.configure(text=subtitle)
+        if subtitle:
+            self.page_subtitle.grid()
+        else:
+            self.page_subtitle.grid_remove()
         self.main_tabs.sync_launch_bar()
 
     def choose_background(self):
