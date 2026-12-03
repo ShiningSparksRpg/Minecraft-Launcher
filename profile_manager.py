@@ -196,3 +196,20 @@ def verify_profile(profile_id: str) -> dict:
         "missing": missing,
         "message": "Структура игровой папки выглядит корректно." if not missing else "Не найдены каталоги: " + ", ".join(missing),
     }
+
+
+def ensure_server_profile(address: str, minecraft_version: str, loader: str, ram_gb: int = 4) -> dict:
+    """Reuse a dedicated installation without changing existing user profiles."""
+    from server_version import server_profile_id
+    slug = server_profile_id(address, minecraft_version, loader)
+    existing = next((p for p in list_profiles() if p["id"] == slug), None)
+    if existing is None:
+        existing = create_profile(slug, minecraft_version, loader, ram_gb)
+    if existing.get("minecraft_version") != minecraft_version or existing.get("loader") != loader:
+        raise ValueError("Конфликт настроек серверной сборки")
+    root = PROFILE_ROOT.resolve()
+    folder = PROFILE_ROOT / slug
+    game = folder / ".minecraft"
+    if folder.is_symlink() or game.is_symlink() or game.resolve().parent != root / slug:
+        raise ValueError("Небезопасная папка серверной сборки")
+    return existing
