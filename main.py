@@ -38,7 +38,7 @@ class SparkyLauncher(ctk.CTk):
         ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
         self.configure(fg_color=COLORS["window"])
-        self.title(f"Sparky Launcher · Minecraft Java · {APP_VERSION} · Ice Overlay")
+        self.title(f"Sparky Launcher · Minecraft Java · {APP_VERSION} · Ice Side News")
         self.geometry(self.config_data.get("window_size", "1180x760"))
         self.minsize(1000, 680)
         self.resizable(True, True)
