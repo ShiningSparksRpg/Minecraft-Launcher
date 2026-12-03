@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
@@ -54,7 +55,7 @@ def verify_release_manifest(raw: bytes, public_key_b64: str, allowed_hosts: set[
     sha256 = payload.get("sha256")
     size = payload.get("size")
     parsed = urlparse(url if isinstance(url, str) else "")
-    if not isinstance(version, str) or not version or len(version) > 40:
+    if not isinstance(version, str) or len(version) > 40 or not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*)?", version):
         raise UpdateSecurityError("Некорректная версия релиза")
     if parsed.scheme != "https" or not parsed.hostname or parsed.hostname.lower() not in {h.lower() for h in allowed_hosts}:
         raise UpdateSecurityError("Адрес пакета не входит в список доверенных HTTPS-хостов")
@@ -75,7 +76,7 @@ def download_verified_package(release: dict, destination: str | Path, allowed_ho
         raise UpdateSecurityError("Разрешены только HTTPS-загрузки с доверенных хостов")
     expected_size = release.get("size")
     expected_hash = str(release.get("sha256", "")).lower()
-    if not isinstance(expected_size, int) or not 1 <= expected_size <= MAX_PACKAGE_BYTES:
+    if isinstance(expected_size, bool) or not isinstance(expected_size, int) or not 1 <= expected_size <= MAX_PACKAGE_BYTES:
         raise UpdateSecurityError("Некорректный размер пакета")
     fd, temp_name = tempfile.mkstemp(prefix="sparky-update-", suffix=".part", dir=str(destination.parent))
     digest = hashlib.sha256()
