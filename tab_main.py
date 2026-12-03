@@ -34,48 +34,69 @@ class MainAndAddonsTabs:
 
     # --- ВКЛАДКА 1: ИГРАТЬ, НОВОСТИ И СОЦСЕТИ ---
     def build_play_tab(self, parent):
-        from PIL import Image, ImageOps
+        import tkinter as tk
+        from PIL import Image, ImageOps, ImageTk
         from config import resource_path
         hero = ctk.CTkFrame(parent, fg_color="#D9F0FF", corner_radius=14)
-        hero.pack(fill="x", padx=18, pady=(12, 8))
-        self.hero_label = ctk.CTkLabel(hero, text="", height=200)
-        self.hero_label.pack(fill="x", padx=4, pady=4)
-        self._hero_size = None
+        hero.pack(fill="x", padx=12, pady=(8, 6))
+        canvas = tk.Canvas(hero, width=1, height=180, bg="#D9F0FF",
+                           highlightthickness=0, borderwidth=0)
+        canvas.pack(fill="x", padx=4, pady=4)
         self._hero_source = None
-        def render(event=None):
-            width = max(1, self.hero_label.winfo_width())
-            height = min(250, max(160, round(width * 0.30)))
-            if width < 50 or self._hero_size == (width, height):
+        self._hero_size = None
+        self._hero_pending = None
+        image_item = canvas.create_image(0, 0, anchor="center")
+
+        def render():
+            self._hero_pending = None
+            width = canvas.winfo_width()
+            if width < 50:
                 return
             if self._hero_source is None:
                 path = self.app.config_data.get("bg_path") or resource_path("default_bg.png")
                 try:
                     with Image.open(path) as image:
-                        self._hero_source = image.convert("RGB")
+                        self._hero_source = ImageOps.exif_transpose(image).convert("RGB")
                 except (OSError, ValueError):
                     with Image.open(resource_path("default_bg.png")) as image:
                         self._hero_source = image.convert("RGB")
-            fitted = ImageOps.fit(self._hero_source, (width * 2, height * 2), centering=(0.5, 0.52))
-            self._hero_image = ctk.CTkImage(light_image=fitted, size=(width, height))
+            source = self._hero_source
+            height = max(1, min(round(width * source.height / source.width),
+                                round(self.app.winfo_height() * 0.42)))
+            if self._hero_size == (width, height):
+                return
+            fitted = ImageOps.contain(source, (width, height), Image.Resampling.LANCZOS)
+            self._hero_image = ImageTk.PhotoImage(fitted, master=canvas)
             self._hero_size = (width, height)
-            self.hero_label.configure(image=self._hero_image, height=height)
-        self.hero_label.bind("<Configure>", render)
-        self.hero_label.after_idle(render)
+            canvas.configure(height=height)
+            canvas.coords(image_item, width / 2, height / 2)
+            canvas.itemconfigure(image_item, image=self._hero_image)
+
+        def schedule_render(event=None):
+            if self._hero_pending is not None:
+                canvas.after_cancel(self._hero_pending)
+            self._hero_pending = canvas.after(70, render)
+
+        canvas.bind("<Configure>", schedule_render)
+        self.app.bind("<Configure>", schedule_render, add="+")
+        canvas.after_idle(schedule_render)
+
         def refresh_background():
             self._hero_source = None
             self._hero_size = None
-            render()
+            schedule_render()
         self.refresh_background = refresh_background
         ctk.CTkButton(hero, text="Найти сервер", command=lambda: self.app.show_tab("servers"), fg_color="#398BC1").pack(anchor="e", padx=12, pady=(0, 8))
-        self.news_box = ctk.CTkScrollableFrame(parent, label_text="Новости сообщества", fg_color="#F4FAFE")
-        self.news_box.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+        ctk.CTkLabel(parent, text="Новости сообщества", text_color="#24577D", font=("Arial", 15, "bold")).pack(anchor="w", padx=14, pady=(8, 4))
+        self.news_box = ctk.CTkFrame(parent, fg_color="#F4FAFE")
+        self.news_box.pack(fill="x", padx=12, pady=(0, 12))
         self.refresh_news()
 
     def build_launch_bar(self, parent):
         bar = ctk.CTkFrame(parent, fg_color="#FFFFFF", corner_radius=14)
-        bar.grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 12))
+        bar.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 8))
         row = ctk.CTkFrame(bar, fg_color="transparent")
-        row.pack(fill="x", padx=12, pady=8)
+        row.pack(fill="x", padx=8, pady=5)
         self.current_nick_label = ctk.CTkLabel(row, text="")
         self.account_choice = ctk.CTkOptionMenu(row, values=["Player"], width=120, command=self.choose_account)
         self.account_choice.pack(side="left", padx=4)
@@ -96,7 +117,7 @@ class MainAndAddonsTabs:
         self.percent_label.pack(side="right", padx=12)
         self.progress_bar = ctk.CTkProgressBar(bar, progress_color="#69BFEA")
         self.progress_bar.set(0)
-        self.progress_bar.pack(fill="x", padx=12, pady=10)
+        self.progress_bar.pack(fill="x", padx=12, pady=5)
         self.sync_launch_bar()
 
     def sync_launch_bar(self):

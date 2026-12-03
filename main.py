@@ -105,7 +105,7 @@ class SparkyLauncher(ctk.CTk):
         self.workspace.grid_columnconfigure(0, weight=1)
 
         self.header = ctk.CTkFrame(self.workspace, fg_color="transparent", height=76)
-        self.header.grid(row=0, column=0, sticky="ew", padx=28, pady=(15, 4))
+        self.header.grid(row=0, column=0, sticky="ew", padx=20, pady=(8, 4))
         self.header.grid_columnconfigure(0, weight=1)
         self.page_title = ctk.CTkLabel(self.header, text="Добро пожаловать", text_color=COLORS["text"],
                                        font=ctk.CTkFont(size=24, weight="bold"))
@@ -120,11 +120,11 @@ class SparkyLauncher(ctk.CTk):
         self.account_badge.pack(padx=13, pady=8)
 
         self.content = ctk.CTkFrame(self.workspace, fg_color="transparent")
-        self.content.grid(row=1, column=0, sticky="nsew", padx=20, pady=(4, 18))
+        self.content.grid(row=1, column=0, sticky="nsew", padx=14, pady=(4, 8))
 
     def _build_pages(self):
         # Existing feature modules are retained; only their host layout and visual shell change.
-        self.tab_play = self._new_page()
+        self.tab_play = ctk.CTkScrollableFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
         self.tab_addons = self._new_page()
         self.tab_servers = self._new_page()
         self.tab_accounts = self._new_page()
