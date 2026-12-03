@@ -199,6 +199,13 @@ def run_minecraft(config_data, callbacks, finish_callback):
         if target_server:
             options["quickPlayMultiplayer"] = target_server
 
+        if (
+            minecraft_version == "1.21.11"
+            and target_server.lower() == str(SERVER_HOST).strip().lower()
+        ):
+            from resourcepack_manager import ensure_resourcepack
+            ensure_resourcepack(game_dir, callbacks)
+
         callbacks["setMax"](100)
         callbacks["setProgress"](100)
         callbacks["setStatus"](f"Запуск Minecraft {minecraft_version}...")
