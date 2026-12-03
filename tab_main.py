@@ -35,22 +35,30 @@ class MainAndAddonsTabs:
     # --- ВКЛАДКА 1: ИГРАТЬ, НОВОСТИ И СОЦСЕТИ ---
     def build_play_tab(self, parent):
         import tkinter as tk
-        from PIL import Image, ImageOps, ImageTk
+        from PIL import Image, ImageOps, ImageTk, ImageFilter
         from config import resource_path
-        hero = ctk.CTkFrame(parent, fg_color="#D9F0FF", corner_radius=14)
-        hero.pack(fill="x", padx=12, pady=(8, 6))
-        canvas = tk.Canvas(hero, width=1, height=180, bg="#D9F0FF",
+        canvas = tk.Canvas(parent, width=1, height=1, bg="#D9F0FF",
                            highlightthickness=0, borderwidth=0)
-        canvas.pack(fill="x", padx=4, pady=4)
+        canvas.pack(fill="both", expand=True, padx=4, pady=4)
+        image_item = canvas.create_image(0, 0, anchor="center")
+        overlay = ctk.CTkFrame(canvas, fg_color="#EAF6FF", corner_radius=14)
+        header = ctk.CTkFrame(overlay, fg_color="transparent")
+        header.pack(fill="x", padx=10, pady=6)
+        ctk.CTkLabel(header, text="Новости сообщества", text_color="#24577D",
+                     font=("Arial", 15, "bold")).pack(side="left")
+        ctk.CTkButton(header, text="Найти сервер", width=110,
+                      command=lambda: self.app.show_tab("servers")).pack(side="right")
+        self.news_box = ctk.CTkScrollableFrame(overlay, fg_color="#F4FAFE", height=100)
+        self.news_box.pack(fill="both", expand=True, padx=8, pady=(0, 8))
+        window_item = canvas.create_window(0, 0, window=overlay, anchor="center")
         self._hero_source = None
         self._hero_size = None
         self._hero_pending = None
-        image_item = canvas.create_image(0, 0, anchor="center")
 
         def render():
             self._hero_pending = None
-            width = canvas.winfo_width()
-            if width < 50:
+            width, height = canvas.winfo_width(), canvas.winfo_height()
+            if min(width, height) < 50:
                 return
             if self._hero_source is None:
                 path = self.app.config_data.get("bg_path") or resource_path("default_bg.png")
@@ -60,17 +68,20 @@ class MainAndAddonsTabs:
                 except (OSError, ValueError):
                     with Image.open(resource_path("default_bg.png")) as image:
                         self._hero_source = image.convert("RGB")
-            source = self._hero_source
-            height = max(1, min(round(width * source.height / source.width),
-                                round(self.app.winfo_height() * 0.42)))
-            if self._hero_size == (width, height):
-                return
-            fitted = ImageOps.contain(source, (width, height), Image.Resampling.LANCZOS)
-            self._hero_image = ImageTk.PhotoImage(fitted, master=canvas)
-            self._hero_size = (width, height)
-            canvas.configure(height=height)
-            canvas.coords(image_item, width / 2, height / 2)
-            canvas.itemconfigure(image_item, image=self._hero_image)
+            if self._hero_size != (width, height):
+                source = self._hero_source
+                background = ImageOps.fit(source, (width, height)).filter(ImageFilter.GaussianBlur(12))
+                foreground = ImageOps.contain(source, (width, height), Image.Resampling.LANCZOS).filter(ImageFilter.GaussianBlur(3))
+                background.paste(foreground, ((width-foreground.width)//2, (height-foreground.height)//2))
+                background = Image.blend(background, Image.new("RGB", (width, height), "#EAF6FF"), 0.18)
+                self._hero_image = ImageTk.PhotoImage(background, master=canvas)
+                self._hero_size = (width, height)
+                canvas.coords(image_item, width/2, height/2)
+                canvas.itemconfigure(image_item, image=self._hero_image)
+            panel_width = min(width-24, max(280, round(width*0.68)))
+            panel_height = min(height-20, max(100, round(height*0.48)))
+            canvas.itemconfigure(window_item, width=panel_width, height=panel_height)
+            canvas.coords(window_item, width/2, height-panel_height/2-10)
 
         def schedule_render(event=None):
             if self._hero_pending is not None:
@@ -78,7 +89,6 @@ class MainAndAddonsTabs:
             self._hero_pending = canvas.after(70, render)
 
         canvas.bind("<Configure>", schedule_render)
-        self.app.bind("<Configure>", schedule_render, add="+")
         canvas.after_idle(schedule_render)
 
         def refresh_background():
@@ -86,10 +96,6 @@ class MainAndAddonsTabs:
             self._hero_size = None
             schedule_render()
         self.refresh_background = refresh_background
-        ctk.CTkButton(hero, text="Найти сервер", command=lambda: self.app.show_tab("servers"), fg_color="#398BC1").pack(anchor="e", padx=12, pady=(0, 8))
-        ctk.CTkLabel(parent, text="Новости сообщества", text_color="#24577D", font=("Arial", 15, "bold")).pack(anchor="w", padx=14, pady=(8, 4))
-        self.news_box = ctk.CTkFrame(parent, fg_color="#F4FAFE")
-        self.news_box.pack(fill="x", padx=12, pady=(0, 12))
         self.refresh_news()
 
     def build_launch_bar(self, parent):

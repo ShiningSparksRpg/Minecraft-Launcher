@@ -38,7 +38,7 @@ class SparkyLauncher(ctk.CTk):
         ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
         self.configure(fg_color=COLORS["window"])
-        self.title(f"Sparky Launcher · Minecraft Java · {APP_VERSION}")
+        self.title(f"Sparky Launcher · Minecraft Java · {APP_VERSION} · Ice Overlay")
         self.geometry(self.config_data.get("window_size", "1180x760"))
         self.minsize(1000, 680)
         self.resizable(True, True)
@@ -124,7 +124,7 @@ class SparkyLauncher(ctk.CTk):
 
     def _build_pages(self):
         # Existing feature modules are retained; only their host layout and visual shell change.
-        self.tab_play = ctk.CTkScrollableFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
+        self.tab_play = ctk.CTkFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
         self.tab_addons = self._new_page()
         self.tab_servers = self._new_page()
         self.tab_accounts = self._new_page()
