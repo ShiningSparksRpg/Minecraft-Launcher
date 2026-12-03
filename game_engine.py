@@ -103,6 +103,7 @@ def _resolve_profile(config_data: dict):
 
 def run_minecraft(config_data, callbacks, finish_callback):
     """Install/verify selected profile and launch Minecraft in its own directory."""
+    stage = "Проверка профиля"
     try:
         nickname = config_data.get("active_nick", "")
         if not validate_nickname(nickname):
@@ -123,6 +124,7 @@ def run_minecraft(config_data, callbacks, finish_callback):
             required_java = 16
         else:
             required_java = 8
+        stage = "Поиск Java"
         java_path, java_version = find_java(required_java, required_java)
         if profile_java and os.path.isfile(profile_java):
             from java_runtime import java_major
@@ -133,6 +135,7 @@ def run_minecraft(config_data, callbacks, finish_callback):
             from runtime_install import ensure_runtime
             java_path, java_version = ensure_runtime(minecraft_version, game_dir, required_java, callbacks, mclib)
 
+        stage = "Установка Minecraft и загрузчика"
         target_version = _installed_version_id(game_dir, minecraft_version, loader)
         if not target_version:
             target_version = _install_game(minecraft_version, loader, game_dir, callbacks)
@@ -148,6 +151,7 @@ def run_minecraft(config_data, callbacks, finish_callback):
         ram_gb = max(2, min(requested_ram, 16, max(2, available_gb - 1)))
 
         callbacks["setStatus"](f"Подготовка {minecraft_version} · {loader} · Java {java_version}...")
+        stage = "Авторизация"
         stored_uuid = ""
         access_token = ""
         try:
@@ -195,7 +199,21 @@ def run_minecraft(config_data, callbacks, finish_callback):
         callbacks["setMax"](100)
         callbacks["setProgress"](100)
         callbacks["setStatus"](f"Запуск Minecraft {minecraft_version}...")
+        stage = "Формирование команды Minecraft"
+        game_dir = str(Path(game_dir).resolve())
         command = mclib.command.get_minecraft_command(target_version, game_dir, options)
+
+        if not command:
+            raise RuntimeError("Получена пустая команда запуска.")
+
+        command = list(command)
+        command[0] = java_path
+
+        if not Path(command[0]).is_file():
+            raise RuntimeError("Java executable not found.")
+
+        if not Path(game_dir).is_dir():
+            raise RuntimeError("Рабочая папка Minecraft не найдена.")
 
         startupinfo = None
         popen_options = {}
@@ -211,7 +229,17 @@ def run_minecraft(config_data, callbacks, finish_callback):
         with log_path.open("w", encoding="utf-8") as log:
             log.write(f"Sparky Launcher\nMinecraft: {minecraft_version}\nLoader: {loader}\nJava: {java_version}\nRAM: {ram_gb} GiB\nProfile directory: {game_dir}\n")
         with log_path.open("a", encoding="utf-8", errors="replace") as game_log:
-            proc = subprocess.Popen(command, cwd=game_dir, stdout=game_log, stderr=subprocess.STDOUT, **popen_options)
+            stage = "Запуск процесса Java"
+            game_log.write(f"Java executable: {java_path}\\n")
+            game_log.flush()
+            proc = subprocess.Popen(
+                command,
+                executable=java_path,
+                cwd=game_dir,
+                stdout=game_log,
+                stderr=subprocess.STDOUT,
+                **popen_options
+            )
             callbacks["setStatus"](f"Minecraft {minecraft_version} запущен. Приятной игры!")
             return_code = proc.wait()
         if return_code:
@@ -219,6 +247,25 @@ def run_minecraft(config_data, callbacks, finish_callback):
         else:
             callbacks["setStatus"]("Готов к запуску")
     except Exception as exc:
-        callbacks["setStatus"](f"Ошибка запуска: {exc}")
+        import traceback
+        import datetime
+        try:
+            diagnostic_dir = Path(GAME_DIR) / "logs"
+            diagnostic_dir.mkdir(parents=True, exist_ok=True)
+            frames = traceback.extract_tb(exc.__traceback__)
+            with (diagnostic_dir / "launch-error.log").open("a", encoding="utf-8") as diagnostic:
+                diagnostic.write(
+                    f"\\n{datetime.datetime.now().isoformat()}\\n"
+                    f"Stage: {stage}\\n"
+                    f"Error type: {type(exc).__name__}\\n"
+                    f"WinError: {getattr(exc, 'winerror', None)}\\n"
+                )
+                for frame in frames:
+                    diagnostic.write(
+                        f"{Path(frame.filename).name}:{frame.lineno} {frame.name}\\n"
+                    )
+        except Exception:
+            pass
+        callbacks["setStatus"](f"Ошибка: {stage} — {type(exc).__name__} ({getattr(exc, 'winerror', '')})")
     finally:
         finish_callback()
