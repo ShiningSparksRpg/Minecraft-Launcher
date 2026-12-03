@@ -1,4 +1,4 @@
-"""Windows Credential Manager integration for Minecraft account secrets.
+"""Native operating system credential storage for Minecraft account secrets.
 
 The launcher deliberately fails closed on unsupported credential backends. It
 never falls back to writing access tokens into a plaintext JSON file.
@@ -10,16 +10,32 @@ SERVICE = "SPARKY_LAUNCHER_MINECRAFT"
 
 
 def _backend():
-    if os.name != "nt":
-        raise RuntimeError("Защищённое хранилище учётных данных доступно в Windows.")
+    import sys
     try:
-        from keyring.backends.Windows import WinVaultKeyring
         import keyring
-        backend = WinVaultKeyring()
+
+        if os.name == "nt":
+            from keyring.backends.Windows import WinVaultKeyring
+            backend = WinVaultKeyring()
+        elif sys.platform == "darwin":
+            from keyring.backends.macOS import Keyring
+            backend = Keyring()
+        elif sys.platform.startswith("linux"):
+            from keyring.backends.SecretService import Keyring
+            backend = Keyring()
+        else:
+            raise RuntimeError("Неподдерживаемая ОС.")
+
+        if backend.priority <= 0:
+            raise RuntimeError("Хранилище недоступно.")
+
         keyring.set_keyring(backend)
         return keyring
+
     except Exception as exc:
-        raise RuntimeError("Не удалось открыть Windows Credential Manager.") from exc
+        raise RuntimeError(
+            "Защищённое хранилище аккаунтов недоступно."
+        ) from exc
 
 
 def store_secret(service: str, username: str, value: str) -> None:
