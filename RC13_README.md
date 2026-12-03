@@ -1,0 +1,2 @@
+# RC13
+Настроены публичный ключ Ed25519 и доверенный домен sparky-monitoring.ru. Приватный ключ остаётся на VPS. URL манифестов: /launcher/manifests/release.json и /launcher/manifests/mods.json. Файлы пока не опубликованы. Сборка Windows и проверка реальных обновлений обязательны. Для публикации используйте tools/publish.py с существующим ключом /root/shining-sparks-keys/private.pem, не создавайте новый ключ. 37 тестов пройдены в Linux.

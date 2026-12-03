@@ -1,0 +1,9 @@
+customtkinter
+Pillow
+psutil
+requests
+minecraft-launcher-lib
+mcstatus
+beautifulsoup4
+keyring>=25.6.0
+cryptography>=44.0.0

@@ -1,0 +1,36 @@
+name: Windows build
+on: [workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dir = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          if (!(Test-Path "$dir\ISCC.exe")) { throw 'Inno Setup missing' }
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - run: cmd /c build_windows.bat
+      - name: Verify build outputs
+        shell: pwsh
+        run: |
+          if (!(Test-Path dist/ShiningSparksRPG.exe)) { throw 'EXE missing' }
+          if (!(Get-ChildItem installer/*.exe -ErrorAction SilentlyContinue)) { throw 'Installer missing' }
+          Get-ChildItem dist/*.exe,installer/*.exe | Get-FileHash -Algorithm SHA256 | Format-List | Out-File SHA256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ShiningSparksRPG-Windows
+          if-no-files-found: error
+          path: |
+            dist/ShiningSparksRPG.exe
+            installer/*.exe
+            SHA256.txt

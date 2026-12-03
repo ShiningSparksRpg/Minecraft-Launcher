@@ -1,0 +1,460 @@
+import os
+import shutil
+import subprocess
+import sys
+import webbrowser
+import threading
+from tkinter import filedialog, messagebox, simpledialog
+import customtkinter as ctk
+from config import GAME_DIR, save_config, get_recommended_ram, validate_nickname
+from features import repair_client_files, apply_graphics_preset, import_from_default_minecraft
+from diagnostics import build_diagnostic_report
+from java_runtime import inspect_java
+from profile_manager import list_profiles, create_profile, delete_profile, export_profile, import_profile
+from microsoft_auth import microsoft_login, list_microsoft_accounts, remove_microsoft_account
+from preflight import run_preflight
+
+
+class ProfileAndSettingsTabs:
+    def __init__(self, app, nick_label_ref):
+        self.app = app
+        self.nick_label_ref = nick_label_ref  # Ссылка на надпись с ником на главном экране
+
+    # --- ВКЛАДКА 3: АККАУНТЫ И СКИНЫ ---
+    def build_accounts_tab(self, parent):
+        ctk.CTkLabel(parent, text="Управление профилями и скином", font=("Arial", 20, "bold")).pack(pady=(20, 15))
+        self.profile_combo = ctk.CTkComboBox(parent, values=self.app.config_data["profiles"], width=250, command=self.select_profile)
+        self.profile_combo.set(self.app.config_data["active_nick"])
+        self.profile_combo.pack(pady=10)
+
+        add_frame = ctk.CTkFrame(parent, fg_color="transparent")
+        add_frame.pack(pady=10)
+        self.new_nick_entry = ctk.CTkEntry(add_frame, placeholder_text="Новый никнейм", width=180)
+        self.new_nick_entry.pack(side="left", padx=5)
+        ctk.CTkButton(add_frame, text="Добавить", width=80, command=self.add_profile).pack(side="left", padx=5)
+
+        ctk.CTkButton(parent, text="Загрузить файл скина (.png)", width=250, fg_color="#2E8B57", command=self.upload_skin).pack(pady=(20, 5))
+        self.skin_status = ctk.CTkLabel(parent, text="Скин привязывается к активному нику", font=("Arial", 12), text_color="gray")
+        self.skin_status.pack()
+
+        # Официальный Microsoft / Xbox / Minecraft Java account flow.
+        ctk.CTkLabel(parent, text="Официальный аккаунт Minecraft Java", font=("Arial", 17, "bold")).pack(pady=(18, 5))
+        self.microsoft_account_status = ctk.CTkLabel(parent, text="Microsoft-аккаунт не подключён", text_color="#58788F")
+        self.microsoft_account_status.pack(pady=3)
+        auth_actions = ctk.CTkFrame(parent, fg_color="transparent")
+        auth_actions.pack(pady=5)
+        ctk.CTkButton(auth_actions, text="Войти через Microsoft", width=190, command=self.microsoft_sign_in).pack(side="left", padx=4)
+        ctk.CTkButton(auth_actions, text="Обновить список", width=130, command=self.refresh_microsoft_accounts).pack(side="left", padx=4)
+        ctk.CTkButton(auth_actions, text="Удалить аккаунт", width=130, fg_color="#B94A48", command=self.remove_selected_microsoft_account).pack(side="left", padx=4)
+        self.microsoft_accounts_combo = ctk.CTkComboBox(parent, values=[], width=300, state="readonly")
+        self.microsoft_accounts_combo.pack(pady=4)
+        self.microsoft_account_cards = ctk.CTkFrame(parent, fg_color="transparent")
+        self.microsoft_account_cards.pack(fill="x", padx=22, pady=(4, 8))
+        ctk.CTkLabel(parent, text="Для входа требуется зарегистрированный Microsoft Entra Client ID (публичное desktop/native-приложение с loopback redirect). Пароль Microsoft вводится только на официальной странице в браузере.", wraplength=720, justify="left", text_color="#58788F").pack(padx=24, pady=(0, 5))
+        self.refresh_microsoft_accounts()
+        ctk.CTkButton(parent, text="Сделать выбранный Microsoft-аккаунт активным", width=300,
+                      command=self.activate_microsoft_account).pack(pady=(0, 6))
+
+        # Отдельные игровые сборки (не затрагивают старую папку .minecraft).
+        ctk.CTkLabel(parent, text="Отдельные игровые сборки", font=("Arial", 17, "bold")).pack(pady=(22, 6))
+        self.game_profile_combo = ctk.CTkComboBox(parent, values=[], width=300, state="readonly")
+        self.game_profile_combo.pack(pady=5)
+        profile_actions = ctk.CTkFrame(parent, fg_color="transparent")
+        profile_actions.pack(pady=5)
+        ctk.CTkButton(profile_actions, text="＋ Создать", width=105, command=self.create_game_profile).pack(side="left", padx=4)
+        ctk.CTkButton(profile_actions, text="Выбрать для игры", width=130, command=self.activate_game_profile).pack(side="left", padx=4)
+        ctk.CTkButton(profile_actions, text="Экспорт", width=90, command=self.export_game_profile).pack(side="left", padx=4)
+        ctk.CTkButton(profile_actions, text="Импорт", width=90, command=self.import_game_profile).pack(side="left", padx=4)
+        ctk.CTkButton(profile_actions, text="Удалить", width=90, fg_color="#9B3434", command=self.delete_game_profile).pack(side="left", padx=4)
+        self.game_profile_status = ctk.CTkLabel(parent, text="Сборки хранятся отдельно от основной игры", text_color="gray")
+        self.game_profile_status.pack(pady=3)
+        self.refresh_game_profiles()
+
+    def refresh_microsoft_accounts(self):
+        accounts = list_microsoft_accounts()
+        names = [a.get("username", "") for a in accounts if a.get("username")]
+        self._microsoft_accounts = names
+        self._microsoft_account_data = {a.get("username"): a for a in accounts if a.get("username")}
+        self.microsoft_accounts_combo.configure(values=names or ["Нет подключённых аккаунтов"])
+        if names:
+            active = self.app.config_data.get("active_nick")
+            self.microsoft_accounts_combo.set(active if active in names else names[0])
+            self.microsoft_account_status.configure(text=f"Подключено аккаунтов Microsoft: {len(names)}", text_color="#25834A")
+        else:
+            self.microsoft_accounts_combo.set("Нет подключённых аккаунтов")
+            self.microsoft_account_status.configure(text="Microsoft-аккаунт не подключён", text_color="#58788F")
+        self._render_microsoft_account_cards(accounts)
+
+    def _render_microsoft_account_cards(self, accounts):
+        for child in self.microsoft_account_cards.winfo_children():
+            child.destroy()
+        if not accounts:
+            ctk.CTkLabel(self.microsoft_account_cards, text="Подключённые аккаунты появятся здесь",
+                         text_color="#58788F").pack(anchor="w", pady=4)
+            return
+        for account in accounts:
+            name = account.get("username", "Игрок")
+            uuid = account.get("uuid", "")
+            active = name == self.app.config_data.get("active_nick")
+            card = ctk.CTkFrame(self.microsoft_account_cards, fg_color="#EAF7FF" if active else "#F5FAFD",
+                                corner_radius=10, border_width=1, border_color="#A9DDF5" if active else "#DCEEF8")
+            card.pack(fill="x", pady=3)
+            details = ctk.CTkFrame(card, fg_color="transparent")
+            details.pack(side="left", fill="x", expand=True, padx=12, pady=8)
+            ctk.CTkLabel(details, text=("●  " if active else "○  ") + name,
+                         text_color="#17364D", font=("Arial", 13, "bold")).pack(anchor="w")
+            ctk.CTkLabel(details, text=f"UUID: {uuid[:8]}…{uuid[-4:]}" if len(uuid) > 12 else f"UUID: {uuid or 'не указан'}",
+                         text_color="#58788F", font=("Arial", 10)).pack(anchor="w")
+            ctk.CTkButton(card, text="Активировать", width=105, height=30,
+                          state="disabled" if active else "normal",
+                          command=lambda n=name: self._activate_account_by_name(n)).pack(side="right", padx=10, pady=8)
+
+    def _activate_account_by_name(self, username):
+        if username not in getattr(self, "_microsoft_accounts", []):
+            return
+        self.app.config_data["active_nick"] = username
+        if username not in self.app.config_data["profiles"]:
+            self.app.config_data["profiles"].append(username)
+        save_config(self.app.config_data)
+        self.profile_combo.configure(values=self.app.config_data["profiles"])
+        self.profile_combo.set(username)
+        self.microsoft_accounts_combo.set(username)
+        if self.nick_label_ref:
+            self.nick_label_ref.configure(text=f"Игрок: {username}")
+        self.refresh_microsoft_accounts()
+
+    def activate_microsoft_account(self):
+        self._activate_account_by_name(self.microsoft_accounts_combo.get())
+
+    def microsoft_sign_in(self):
+        client_id = simpledialog.askstring(
+            "Microsoft Client ID",
+            "Введите Client ID зарегистрированного Microsoft Entra приложения. Пароль Microsoft здесь вводить не нужно.",
+            parent=self.app,
+        )
+        if not client_id:
+            return
+        self.microsoft_account_status.configure(text="Откроется официальный вход Microsoft в браузере…", text_color="#329FD8")
+        def worker():
+            try:
+                result = microsoft_login(client_id)
+                def success():
+                    nick = result["username"]
+                    if nick not in self.app.config_data["profiles"]:
+                        self.app.config_data["profiles"].append(nick)
+                    self.app.config_data["active_nick"] = nick
+                    self.profile_combo.configure(values=self.app.config_data["profiles"])
+                    self.profile_combo.set(nick)
+                    save_config(self.app.config_data)
+                    if self.nick_label_ref:
+                        self.nick_label_ref.configure(text=f"Игрок: {nick}")
+                    self.refresh_microsoft_accounts()
+                    self.microsoft_account_status.configure(text=f"Minecraft Java подтверждён: {nick}", text_color="#25834A")
+                    messagebox.showinfo("Microsoft", f"Аккаунт Minecraft Java подключён: {nick}", parent=self.app)
+                self.app.dispatch_ui(success)
+            except Exception as exc:
+                self.app.dispatch_ui(lambda error=str(exc): self.microsoft_account_status.configure(text=f"Ошибка входа: {error[:180]}", text_color="#B94A48"))
+        threading.Thread(target=worker, daemon=True, name="SparkyMicrosoftOAuth").start()
+
+    def remove_selected_microsoft_account(self):
+        username = self.microsoft_accounts_combo.get()
+        if username not in getattr(self, "_microsoft_accounts", []):
+            return
+        if not messagebox.askyesno("Удаление аккаунта", f"Удалить сохранённую сессию {username} из этого лаунчера?", parent=self.app):
+            return
+        try:
+            remove_microsoft_account(username)
+            self.refresh_microsoft_accounts()
+            messagebox.showinfo("Аккаунт", "Сохранённые токены и данные аккаунта удалены.", parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Ошибка", str(exc), parent=self.app)
+
+    def select_profile(self, choice):
+        self.app.config_data["active_nick"] = choice
+        save_config(self.app.config_data)
+        if self.nick_label_ref:
+            self.nick_label_ref.configure(text=f"Игрок: {choice}")
+
+    def add_profile(self):
+        nick = self.new_nick_entry.get().strip()
+        if not validate_nickname(nick):
+            messagebox.showwarning("Некорректный ник", "Используйте 3–16 символов: латинские буквы, цифры и _.")
+            return
+        if nick not in self.app.config_data["profiles"]:
+            self.app.config_data["profiles"].append(nick)
+            self.profile_combo.configure(values=self.app.config_data["profiles"])
+            self.profile_combo.set(nick)
+            self.select_profile(nick)
+            self.new_nick_entry.delete(0, "end")
+
+    def refresh_game_profiles(self):
+        profiles = list_profiles()
+        self._game_profiles = profiles
+        labels = [f"{p['name']} · {p['minecraft_version']} · {p['loader']}" for p in profiles]
+        self._game_profile_labels = {label: p["id"] for label, p in zip(labels, profiles)}
+        self.game_profile_combo.configure(values=labels or ["Нет игровых сборок"])
+        active_id = self.app.config_data.get("active_game_profile")
+        active_label = next((label for label, pid in self._game_profile_labels.items() if pid == active_id), None)
+        self.game_profile_combo.set(active_label or (labels[0] if labels else "Нет игровых сборок"))
+        if active_label is None and active_id:
+            self.app.config_data.pop("active_game_profile", None)
+            save_config(self.app.config_data)
+
+    def activate_game_profile(self):
+        profile_id = self._game_profile_labels.get(self.game_profile_combo.get())
+        if not profile_id:
+            messagebox.showwarning("Сборка не выбрана", "Сначала создайте или импортируйте игровую сборку.")
+            return
+        self.app.config_data["active_game_profile"] = profile_id
+        save_config(self.app.config_data)
+        profile = next((p for p in self._game_profiles if p["id"] == profile_id), None)
+        if profile:
+            self.game_profile_status.configure(text=f"Активная сборка: {profile['name']} · {profile['minecraft_version']} · {profile['loader']}", text_color="#2ECC71")
+
+    def create_game_profile(self):
+        name = simpledialog.askstring("Новая сборка", "Название сборки:", parent=self.app)
+        if not name:
+            return
+        version = simpledialog.askstring("Версия Minecraft", "Версия (например, 1.21.11):", initialvalue="1.21.11", parent=self.app)
+        if not version:
+            return
+        loader = simpledialog.askstring("Загрузчик", "vanilla / fabric / forge / neoforge / quilt:", initialvalue="vanilla", parent=self.app)
+        if not loader:
+            return
+        try:
+            item = create_profile(name, version.strip(), loader.strip().lower(), self.app.config_data.get("ram_gb", 4))
+            self.refresh_game_profiles()
+            self.game_profile_status.configure(text=f"Создана сборка: {item['name']}. Нажмите «Выбрать для игры».")
+        except Exception as exc:
+            messagebox.showerror("Не удалось создать сборку", str(exc))
+
+    def export_game_profile(self):
+        profile_id = self._game_profile_labels.get(self.game_profile_combo.get())
+        if not profile_id:
+            return
+        path = filedialog.asksaveasfilename(defaultextension=".zip", initialfile=f"{profile_id}.zip", filetypes=[("ZIP", "*.zip")])
+        if path:
+            try:
+                export_profile(profile_id, path)
+                messagebox.showinfo("Экспорт", "Архив сборки сохранён.")
+            except Exception as exc:
+                messagebox.showerror("Ошибка экспорта", str(exc))
+
+    def import_game_profile(self):
+        path = filedialog.askopenfilename(filetypes=[("SPARKY profile", "*.zip")])
+        if path:
+            try:
+                item = import_profile(path)
+                self.refresh_game_profiles()
+                self.game_profile_status.configure(text=f"Импортирована сборка: {item['name']}")
+            except Exception as exc:
+                messagebox.showerror("Ошибка импорта", str(exc))
+
+    def delete_game_profile(self):
+        profile_id = self._game_profile_labels.get(self.game_profile_combo.get())
+        if not profile_id:
+            return
+        if messagebox.askyesno("Удаление сборки", "Удалить эту отдельную сборку вместе с её файлами? Это действие необратимо."):
+            try:
+                delete_profile(profile_id)
+                if self.app.config_data.get("active_game_profile") == profile_id:
+                    self.app.config_data.pop("active_game_profile", None)
+                    save_config(self.app.config_data)
+                self.refresh_game_profiles()
+                self.game_profile_status.configure(text="Сборка удалена")
+            except Exception as exc:
+                messagebox.showerror("Ошибка удаления", str(exc))
+
+    def upload_skin(self):
+        file_path = filedialog.askopenfilename(filetypes=[("PNG Images", "*.png")])
+        if file_path:
+            try:
+                from PIL import Image
+                with Image.open(file_path) as image:
+                    if image.format != "PNG" or image.size not in {(64, 64), (64, 32), (128, 128), (128, 64)}:
+                        raise ValueError("Ожидается PNG-скин размером 64×64 или 64×32 (либо 2x).")
+                    image.verify()
+            except Exception as exc:
+                messagebox.showerror("Некорректный скин", str(exc))
+                return
+            skins_dir = os.path.join(GAME_DIR, "CustomSkinLoader", "LocalSkin", "skins")
+            os.makedirs(skins_dir, exist_ok=True)
+            nick = self.app.config_data["active_nick"]
+            shutil.copy(file_path, os.path.join(skins_dir, f"{nick}.png"))
+            self.skin_status.configure(text=f"Скин для {nick} установлен!", text_color="#2ECC71")
+
+    # --- ВКЛАДКА 4: НАСТРОЙКИ, ОПТИМИЗАЦИЯ И ПОЧИНКА ---
+    def build_settings_tab(self, parent):
+        ctk.CTkLabel(parent, text="Настройки, оптимизация и диагностика", font=("Arial", 18, "bold")).pack(pady=(12, 10))
+
+        ram_frame = ctk.CTkFrame(parent, fg_color="#FFFFFF", corner_radius=10)
+        ram_frame.pack(fill="x", padx=30, pady=5)
+        ram = self.app.config_data.get("ram_gb", 4)
+        self.ram_label = ctk.CTkLabel(ram_frame, text=f"Оперативная память (ОЗУ): {ram} ГБ")
+        self.ram_label.pack(pady=(6, 0))
+
+        self.ram_slider = ctk.CTkSlider(ram_frame, from_=2, to=16, number_of_steps=14, width=280, command=self.change_ram)
+        self.ram_slider.set(ram)
+        self.ram_slider.pack(pady=4)
+
+        self.auto_ram_var = ctk.BooleanVar(value=self.app.config_data.get("auto_ram", True))
+        ctk.CTkCheckBox(ram_frame, text="Авто-подбор ОЗУ под мой ПК", variable=self.auto_ram_var, command=self.toggle_auto_ram).pack(pady=(2, 8))
+
+        preset_frame = ctk.CTkFrame(parent, fg_color="transparent")
+        preset_frame.pack(pady=8)
+        ctk.CTkLabel(preset_frame, text="Пресеты графики:").pack(side="left", padx=8)
+        ctk.CTkButton(preset_frame, text="🚀 Максимум FPS", width=135, fg_color="#2E8B57", command=lambda: self.set_preset("fps")).pack(side="left", padx=5)
+        ctk.CTkButton(preset_frame, text="✨ Красивая графика", width=145, command=lambda: self.set_preset("fancy")).pack(side="left", padx=5)
+
+        tools_frame = ctk.CTkFrame(parent, fg_color="transparent")
+        tools_frame.pack(pady=10)
+        ctk.CTkButton(tools_frame, text="📥 Импорт из .minecraft", width=170, command=self.do_import).pack(side="left", padx=5)
+        ctk.CTkButton(tools_frame, text="🖼 Сменить фон", width=140, command=self.app.choose_background).pack(side="left", padx=5)
+        ctk.CTkButton(tools_frame, text="🛠 Починить клиент", width=160, fg_color="#C0392B", hover_color="#962D22", command=self.do_repair).pack(side="left", padx=5)
+
+        utility_frame = ctk.CTkFrame(parent, fg_color="transparent")
+        utility_frame.pack(pady=(2, 6))
+        ctk.CTkButton(utility_frame, text="☕ Проверить Java", width=130, command=self.check_java).pack(side="left", padx=4)
+        ctk.CTkButton(utility_frame, text="📁 Папка игры", width=120, command=lambda: self.open_folder(GAME_DIR)).pack(side="left", padx=4)
+        ctk.CTkButton(utility_frame, text="📄 Папка логов", width=120, command=lambda: self.open_folder(os.path.join(GAME_DIR, "logs"))).pack(side="left", padx=4)
+
+        ctk.CTkButton(parent, text="🧪 Проверить готовность ПК", width=240, command=self.run_system_check).pack(pady=(5, 5))
+        ctk.CTkButton(parent, text="📋 Сохранить отчёт диагностики", width=240, command=self.export_diagnostics).pack(pady=(5, 10))
+
+        ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
+        ctk.CTkButton(parent, text="Синхронизировать серверные моды", command=lambda: self.release_task(True)).pack(pady=5)
+
+    def release_task(self, mods):
+        import config
+        from release_services import fetch_signed, stage_update, sync_mods
+        from game_engine import _resolve_profile
+        from pathlib import Path
+        url = config.MODS_MANIFEST_URL if mods else config.RELEASE_MANIFEST_URL
+        if not url or not config.PUBLISHER_PUBLIC_KEY or not config.TRUSTED_DOWNLOAD_HOSTS:
+            messagebox.showwarning("Обновления", "Издатель ещё не настроил адрес и ключ подписанных загрузок.")
+            return
+        if self.app.main_tabs._launching:
+            return
+        if not messagebox.askyesno("Загрузка", "Проверить и загрузить подписанные файлы?"):
+            return
+        try:
+            version, loader, directory, _, _ = _resolve_profile(self.app.config_data)
+        except Exception as exc:
+            messagebox.showerror("Профиль", str(exc))
+            return
+        self.app.main_tabs._launching = True
+        self.app.main_tabs.play_button.configure(state="disabled")
+        def worker():
+            try:
+                key, hosts = config.PUBLISHER_PUBLIC_KEY, config.TRUSTED_DOWNLOAD_HOSTS
+                if mods:
+                    count = sync_mods(fetch_signed(url, key, hosts), key, hosts, directory, version, loader)
+                    result = f"Загружено модов: {count}"
+                else:
+                    path = stage_update(url, key, hosts, config.APP_VERSION, Path(config.GAME_DIR) / "updates")
+                    result = f"Установщик сохранён: {path}. Закройте лаунчер перед установкой." if path else "У вас актуальная версия."
+                self.app.dispatch_ui(lambda: messagebox.showinfo("Обновления", result))
+            except Exception as exc:
+                self.app.dispatch_ui(lambda msg=str(exc): messagebox.showerror("Обновления", msg))
+            finally:
+                self.app.dispatch_ui(self.app.main_tabs._restore_launch_button)
+        threading.Thread(target=worker, daemon=True).start()
+
+    def change_ram(self, val):
+        ram = int(val)
+        self.auto_ram_var.set(False)
+        self.app.config_data["auto_ram"] = False
+        self.app.config_data["ram_gb"] = ram
+        self.ram_label.configure(text=f"Оперативная память (ОЗУ): {ram} ГБ")
+        save_config(self.app.config_data)
+
+    def toggle_auto_ram(self):
+        is_auto = self.auto_ram_var.get()
+        self.app.config_data["auto_ram"] = is_auto
+        if is_auto:
+            rec = get_recommended_ram()
+            self.app.config_data["ram_gb"] = rec
+            self.ram_slider.set(rec)
+            self.ram_label.configure(text=f"Оперативная память (ОЗУ): {rec} ГБ (Авто)")
+        save_config(self.app.config_data)
+
+    def set_preset(self, mode):
+        from game_engine import _resolve_profile
+        if self.app.main_tabs._launching:
+            messagebox.showwarning("Настройки", "Сначала завершите игру.")
+            return
+        try:
+            apply_graphics_preset(mode, _resolve_profile(self.app.config_data)[2])
+        except Exception as exc:
+            messagebox.showerror("Настройки", str(exc))
+            return
+        messagebox.showinfo("Пресет применён", "Настройки графики в options.txt успешно обновлены!")
+
+    def run_system_check(self):
+        result = run_preflight(21)
+        lines = []
+        for item in result["checks"]:
+            marker = "OK" if item["ok"] else ("ВНИМАНИЕ" if item["severity"] == "warning" else "ОШИБКА")
+            lines.append(f"{marker} · {item['title']}: {item['detail']}")
+        lines.append(f"\nРекомендуемое выделение RAM: {result['recommended_ram_gb']} ГБ")
+        body = "\n".join(lines)
+        if result["ready"]:
+            messagebox.showinfo("SPARKY · Проверка системы", "Компьютер прошёл предварительную проверку.\n\n" + body)
+        elif result["ok"]:
+            messagebox.showwarning("SPARKY · Есть рекомендации", "Критических ошибок нет, но перед игрой проверьте предупреждения.\n\n" + body)
+        else:
+            messagebox.showerror("SPARKY · Требуется настройка", body)
+
+    def export_diagnostics(self):
+        path = filedialog.asksaveasfilename(
+            title="Сохранить отчёт ShiningSparksRPG",
+            defaultextension=".txt",
+            initialfile="sparky-launcher-diagnostics.txt",
+            filetypes=[("Текстовый файл", "*.txt")],
+        )
+        if not path:
+            return
+        try:
+            with open(path, "w", encoding="utf-8") as stream:
+                stream.write(build_diagnostic_report())
+            messagebox.showinfo("Отчёт сохранён", "Отчёт создан. В нём нет токенов и паролей.")
+        except OSError as exc:
+            messagebox.showerror("Ошибка", f"Не удалось сохранить отчёт: {exc}")
+
+
+    def check_java(self):
+        info = inspect_java(21)
+        title = "Java готова" if info["ok"] else "Проблема с Java"
+        if info["ok"]:
+            messagebox.showinfo(title, f"{info['message']}\n\nПуть: {info['path']}")
+        else:
+            messagebox.showwarning(title, info["message"] + (f"\n\nНайденный путь: {info['path']}" if info["path"] else ""))
+
+    @staticmethod
+    def open_folder(path):
+        os.makedirs(path, exist_ok=True)
+        try:
+            if sys.platform == "win32":
+                os.startfile(path)
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", path])
+            else:
+                subprocess.Popen(["xdg-open", path])
+        except (OSError, AttributeError) as exc:
+            messagebox.showerror("Не удалось открыть папку", str(exc))
+
+    def do_import(self):
+        ok, msg = import_from_default_minecraft()
+        messagebox.showinfo("Импорт настроек", msg)
+
+    def do_repair(self):
+        if messagebox.askyesno("Починка клиента", "Переместить системные папки игры (assets, libraries, versions) в repair-backups для последующей переустановки? Это может занять дополнительное место на диске. Ваши миры, скриншоты и ресурспаки сохранятся."):
+            from game_engine import _resolve_profile
+            try:
+                if getattr(self.app, "main_tabs", None) and self.app.main_tabs._launching:
+                    raise RuntimeError("Сначала завершите Minecraft или установку игры.")
+                repair_client_files(_resolve_profile(self.app.config_data)[2])
+            except Exception as exc:
+                messagebox.showerror("Ошибка ремонта", str(exc))
+                return
+            messagebox.showinfo("Готово", "Файлы очищены! Нажмите «Играть» на главном экране для переустановки клиента.")
