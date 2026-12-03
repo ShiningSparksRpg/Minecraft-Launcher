@@ -22,7 +22,7 @@ COLORS = {
     "blue_hover": "#329FD8",
     "text": "#17364D",
     "muted": "#58788F",
-    "gold": "#F2C75C",
+    "gold": "#24577D",
 }
 
 
@@ -204,10 +204,11 @@ class SparkyLauncher(ctk.CTk):
         if path:
             self.config_data["bg_path"] = path
             save_config(self.config_data)
+            self.apply_background(path)
 
     def apply_background(self, custom_path):
-        # Kept for compatibility with older feature modules; the new shell uses a clean branded canvas.
-        return None
+        if hasattr(self, "main_tabs") and hasattr(self.main_tabs, "refresh_background"):
+            self.main_tabs.refresh_background()
 
 
 if __name__ == "__main__":

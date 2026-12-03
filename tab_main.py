@@ -34,11 +34,39 @@ class MainAndAddonsTabs:
 
     # --- ВКЛАДКА 1: ИГРАТЬ, НОВОСТИ И СОЦСЕТИ ---
     def build_play_tab(self, parent):
-        hero = ctk.CTkFrame(parent, fg_color="#D9F0FF", corner_radius=18)
-        hero.pack(fill="x", padx=18, pady=16)
-        ctk.CTkLabel(hero, text="Твой мир. Твои правила.", font=("Arial", 26, "bold"), text_color="#17364D").pack(anchor="w", padx=22, pady=(18, 4))
-        ctk.CTkLabel(hero, text="Minecraft Java · выбирай сервер или играй самостоятельно", text_color="#58788F").pack(anchor="w", padx=22)
-        ctk.CTkButton(hero, text="Найти сервер", command=lambda: self.app.show_tab("servers"), fg_color="#398BC1").pack(anchor="w", padx=22, pady=14)
+        from PIL import Image, ImageOps
+        from config import resource_path
+        hero = ctk.CTkFrame(parent, fg_color="#D9F0FF", corner_radius=14)
+        hero.pack(fill="x", padx=18, pady=(12, 8))
+        self.hero_label = ctk.CTkLabel(hero, text="", height=200)
+        self.hero_label.pack(fill="x", padx=4, pady=4)
+        self._hero_size = None
+        self._hero_source = None
+        def render(event=None):
+            width = max(1, self.hero_label.winfo_width())
+            height = min(250, max(160, round(width * 0.30)))
+            if width < 50 or self._hero_size == (width, height):
+                return
+            if self._hero_source is None:
+                path = self.app.config_data.get("bg_path") or resource_path("default_bg.png")
+                try:
+                    with Image.open(path) as image:
+                        self._hero_source = image.convert("RGB")
+                except (OSError, ValueError):
+                    with Image.open(resource_path("default_bg.png")) as image:
+                        self._hero_source = image.convert("RGB")
+            fitted = ImageOps.fit(self._hero_source, (width * 2, height * 2), centering=(0.5, 0.52))
+            self._hero_image = ctk.CTkImage(light_image=fitted, size=(width, height))
+            self._hero_size = (width, height)
+            self.hero_label.configure(image=self._hero_image, height=height)
+        self.hero_label.bind("<Configure>", render)
+        self.hero_label.after_idle(render)
+        def refresh_background():
+            self._hero_source = None
+            self._hero_size = None
+            render()
+        self.refresh_background = refresh_background
+        ctk.CTkButton(hero, text="Найти сервер", command=lambda: self.app.show_tab("servers"), fg_color="#398BC1").pack(anchor="e", padx=12, pady=(0, 8))
         self.news_box = ctk.CTkScrollableFrame(parent, label_text="Новости сообщества", fg_color="#F4FAFE")
         self.news_box.pack(fill="both", expand=True, padx=18, pady=(0, 14))
         self.refresh_news()
@@ -60,7 +88,7 @@ class MainAndAddonsTabs:
         target.pack(fill="x", padx=12)
         self.target_label = ctk.CTkLabel(target, text="", text_color="#58788F")
         self.target_label.pack(side="left")
-        ctk.CTkButton(target, text="Без сервера", width=100, fg_color="#F6DCEB", text_color="#563B50", hover_color="#EFC9DE", command=lambda: self.connect_server("")).pack(side="right", padx=4)
+        ctk.CTkButton(target, text="Без сервера", width=100, fg_color="#D9F0FF", text_color="#24577D", hover_color="#C5E5FA", command=lambda: self.connect_server("")).pack(side="right", padx=4)
         ctk.CTkButton(target, text="Серверы", width=80, command=lambda: self.app.show_tab("servers")).pack(side="right", padx=4)
         self.status_label = ctk.CTkLabel(bar, text="Готов к запуску", text_color="#58788F", wraplength=650)
         self.status_label.pack(fill="x", padx=12)
