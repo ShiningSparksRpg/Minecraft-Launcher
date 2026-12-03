@@ -144,14 +144,25 @@ def run_minecraft(config_data, callbacks, finish_callback):
             target_version = _install_game(minecraft_version, loader, game_dir, callbacks, java_path)
 
         import psutil
-        available_gb = int(psutil.virtual_memory().available / (1024 ** 3))
-        if available_gb < 3:
-            raise RuntimeError("Недостаточно свободной ОЗУ: освободите минимум 3 ГБ перед запуском.")
-        try:
-            requested_ram = int(requested_ram)
-        except (TypeError, ValueError):
-            requested_ram = 4
-        ram_gb = max(2, min(requested_ram, 16, max(2, available_gb - 1)))
+        from memory_manager import calculate_ram
+
+        requested_mb, ram_mb = calculate_ram(
+            requested_ram,
+            psutil.virtual_memory().available
+        )
+
+        ram_gb = round(ram_mb / 1024, 2)
+
+        if ram_mb < requested_mb:
+            callbacks["setStatus"](
+                f"RAM ограничена: {ram_mb} из {requested_mb} МБ. "
+                "Недостаточно свободной памяти."
+            )
+        else:
+            callbacks["setStatus"](
+                f"Выделено памяти: {ram_mb} МБ"
+            )
+
 
         callbacks["setStatus"](f"Подготовка {minecraft_version} · {loader} · Java {java_version}...")
         stage = "Авторизация"
@@ -192,7 +203,7 @@ def run_minecraft(config_data, callbacks, finish_callback):
             "username": nickname,
             "uuid": stored_uuid,
             "token": access_token,
-            "jvmArguments": [f"-Xmx{ram_gb}G", "-Xms1G"],
+            "jvmArguments": [f"-Xmx{ram_mb}M", "-Xms1G"],
             "executablePath": java_path,
         }
         target_server = str(config_data.get("selected_server_host") or SERVER_HOST or "").strip()
@@ -247,7 +258,7 @@ def run_minecraft(config_data, callbacks, finish_callback):
         log_dir.mkdir(parents=True, exist_ok=True)
         log_path = log_dir / "sparky-launcher-latest.log"
         with log_path.open("w", encoding="utf-8") as log:
-            log.write(f"Sparky Launcher\nMinecraft: {minecraft_version}\nLoader: {loader}\nJava: {java_version}\nRAM: {ram_gb} GiB\nProfile directory: {game_dir}\n")
+            log.write(f"Sparky Launcher\nMinecraft: {minecraft_version}\nLoader: {loader}\nJava: {java_version}\nRAM: {ram_mb} MiB ({ram_gb} GiB)\nProfile directory: {game_dir}\n")
         with log_path.open("a", encoding="utf-8", errors="replace") as game_log:
             stage = "Запуск процесса Java"
             game_log.write(f"Java executable: {java_path}\\n")
