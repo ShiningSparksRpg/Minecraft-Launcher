@@ -38,7 +38,7 @@ class SparkyLauncher(ctk.CTk):
         ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
         self.configure(fg_color=COLORS["window"])
-        self.title(f"Sparky Launcher · Minecraft Java · {APP_VERSION} · Ice Side News 2")
+        self.title(f"Sparky Launcher v. {APP_VERSION}")
         self.geometry(self.config_data.get("window_size", "1180x760"))
         self.minsize(1000, 680)
         self.resizable(True, True)
@@ -96,7 +96,7 @@ class SparkyLauncher(ctk.CTk):
         self.sidebar_footer.pack(side="bottom", fill="x", padx=18, pady=18)
         ctk.CTkLabel(self.sidebar_footer, text="SPARKY MONITORING", text_color=COLORS["blue"],
                      font=ctk.CTkFont(size=10, weight="bold")).pack(anchor="w")
-        ctk.CTkLabel(self.sidebar_footer, text=f"Версия {APP_VERSION}", text_color="#7895A8",
+        ctk.CTkLabel(self.sidebar_footer, text=f"v. {APP_VERSION}", text_color="#7895A8",
                      font=ctk.CTkFont(size=10)).pack(anchor="w", pady=(3, 0))
 
         self.workspace = ctk.CTkFrame(self, fg_color=COLORS["window"], corner_radius=0)
