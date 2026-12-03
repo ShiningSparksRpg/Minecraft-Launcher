@@ -168,6 +168,19 @@ def run_minecraft(config_data, callbacks, finish_callback):
             except Exception:
                 # Local/offline profiles remain usable; premium auth is never faked.
                 pass
+        # Verify the executable before starting Minecraft.
+        from java_runtime import java_major as verify_java_major
+        if not java_path or not Path(java_path).is_file() or verify_java_major(str(java_path)) != java_version:
+            from runtime_install import ensure_runtime
+            java_path, java_version = ensure_runtime(
+                minecraft_version, game_dir, None, callbacks, mclib
+            )
+
+        java_path = str(Path(java_path).resolve())
+
+        if not Path(java_path).is_file():
+            raise RuntimeError("Исполняемый файл Java не найден.")
+
         options = {
             "username": nickname,
             "uuid": stored_uuid,
