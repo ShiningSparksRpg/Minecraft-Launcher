@@ -34,81 +34,74 @@ class MainAndAddonsTabs:
 
     # --- ВКЛАДКА 1: ИГРАТЬ, НОВОСТИ И СОЦСЕТИ ---
     def build_play_tab(self, parent):
-        top_bar = ctk.CTkFrame(parent, fg_color="transparent")
-        top_bar.pack(fill="x", padx=20, pady=(15, 5))
+        hero = ctk.CTkFrame(parent, fg_color="#D9F0FF", corner_radius=18)
+        hero.pack(fill="x", padx=18, pady=16)
+        ctk.CTkLabel(hero, text="Твой мир. Твои правила.", font=("Arial", 26, "bold"), text_color="#17364D").pack(anchor="w", padx=22, pady=(18, 4))
+        ctk.CTkLabel(hero, text="Minecraft Java · выбирай сервер или играй самостоятельно", text_color="#58788F").pack(anchor="w", padx=22)
+        ctk.CTkButton(hero, text="Найти сервер", command=lambda: self.app.show_tab("servers"), fg_color="#398BC1").pack(anchor="w", padx=22, pady=14)
+        self.news_box = ctk.CTkScrollableFrame(parent, label_text="Новости сообщества", fg_color="#F4FAFE")
+        self.news_box.pack(fill="both", expand=True, padx=18, pady=(0, 14))
+        self.refresh_news()
 
-        # Кнопки соцсетей слева
-        social_frame = ctk.CTkFrame(top_bar, fg_color="transparent")
-        social_frame.pack(side="left")
-        for name, url in SOCIAL_LINKS.items():
-            ctk.CTkButton(
-                social_frame, text=name, width=95, height=30,
-                fg_color="#DCEEF8", hover_color="#C6E5F5", font=("Arial", 12),
-                command=lambda u=url: webbrowser.open(u)
-            ).pack(side="left", padx=(0, 6))
-
-        # Виджет мониторинга справа
-        monitor_frame = ctk.CTkFrame(top_bar, corner_radius=10, fg_color="#FFFFFF")
-        monitor_frame.pack(side="right")
-        self.status_dot = ctk.CTkLabel(monitor_frame, text="●", text_color="gray", font=("Arial", 16))
-        self.status_dot.pack(side="left", padx=(12, 5), pady=4)
-        self.online_label = ctk.CTkLabel(monitor_frame, text="Проверка сервера...", font=("Arial", 12, "bold"))
-        self.online_label.pack(side="left", padx=(0, 12), pady=4)
-
-        # Средний блок: слева новости, справа кнопка запуска
-        middle_frame = ctk.CTkFrame(parent, fg_color="transparent")
-        middle_frame.pack(fill="both", expand=True, padx=20, pady=5)
-
-        news_box = ctk.CTkScrollableFrame(middle_frame, width=360, label_text="📰 Новости проекта", fg_color="#F4FAFE")
-        news_box.pack(side="left", fill="y", padx=(0, 15), pady=5)
-        self.news_box = news_box
-        ctk.CTkButton(news_box, text="↻ Обновить новости", height=28,
-                      command=self.refresh_news).pack(fill="x", padx=5, pady=5)
-        threading.Thread(target=self.load_news_ui, args=(news_box,), daemon=True).start()
-
-        launch_box = ctk.CTkFrame(middle_frame, fg_color="transparent")
-        launch_box.pack(side="right", fill="both", expand=True)
-
-        ctk.CTkLabel(launch_box, text="Sparky Launcher", font=("Arial", 26, "bold")).pack(pady=(35, 5))
-        self.current_nick_label = ctk.CTkLabel(
-            launch_box, text=f"Игрок: {self.app.config_data['active_nick']}",
-            font=("Arial", 14), text_color="#58788F"
-        )
-        self.current_nick_label.pack(pady=(0, 20))
-
-        self.play_button = ctk.CTkButton(
-            launch_box, text="ИГРАТЬ", width=230, height=48,
-            font=("Arial", 18, "bold"), corner_radius=12, command=self.start_launch
-        )
-        self.play_button.pack(pady=5)
-
-        # Прогресс-бар в стиле Millida
-        self.progress_container = ctk.CTkFrame(parent, fg_color="#F4FAFE", corner_radius=10)
-        self.progress_container.pack(fill="x", side="bottom", padx=20, pady=(5, 15))
-
-        info_row = ctk.CTkFrame(self.progress_container, fg_color="transparent")
-        info_row.pack(fill="x", padx=15, pady=(8, 2))
-        self.status_label = ctk.CTkLabel(info_row, text="Готов к запуску", font=("Arial", 12), text_color="#58788F")
-        self.status_label.pack(side="left")
-        self.percent_label = ctk.CTkLabel(info_row, text="0%", font=("Arial", 12, "bold"), text_color="#329FD8")
-        self.percent_label.pack(side="right")
-
-        self.progress_bar = ctk.CTkProgressBar(
-            self.progress_container, height=9, corner_radius=5,
-            progress_color="#69BFEA", fg_color="#DCEEF8"
-        )
+    def build_launch_bar(self, parent):
+        bar = ctk.CTkFrame(parent, fg_color="#FFFFFF", corner_radius=14)
+        bar.grid(row=2, column=0, sticky="ew", padx=20, pady=(0, 12))
+        row = ctk.CTkFrame(bar, fg_color="transparent")
+        row.pack(fill="x", padx=12, pady=8)
+        self.current_nick_label = ctk.CTkLabel(row, text="")
+        self.account_choice = ctk.CTkOptionMenu(row, values=["Player"], width=120, command=self.choose_account)
+        self.account_choice.pack(side="left", padx=4)
+        self.profile_choice = ctk.CTkOptionMenu(row, values=["1.21.11 · Fabric"], width=175, command=self.choose_build)
+        self.profile_choice.pack(side="left", padx=4)
+        ctk.CTkButton(row, text="Сборки", width=65, command=lambda: self.app.show_tab("settings")).pack(side="left", padx=4)
+        self.play_button = ctk.CTkButton(row, text="ИГРАТЬ", width=130, height=42, fg_color="#398BC1", hover_color="#2678AF", font=("Arial", 18, "bold"), command=self.start_launch)
+        self.play_button.pack(side="right", padx=4)
+        target = ctk.CTkFrame(bar, fg_color="transparent")
+        target.pack(fill="x", padx=12)
+        self.target_label = ctk.CTkLabel(target, text="", text_color="#58788F")
+        self.target_label.pack(side="left")
+        ctk.CTkButton(target, text="Без сервера", width=100, fg_color="#F6DCEB", text_color="#563B50", hover_color="#EFC9DE", command=lambda: self.connect_server("")).pack(side="right", padx=4)
+        ctk.CTkButton(target, text="Серверы", width=80, command=lambda: self.app.show_tab("servers")).pack(side="right", padx=4)
+        self.status_label = ctk.CTkLabel(bar, text="Готов к запуску", text_color="#58788F", wraplength=650)
+        self.status_label.pack(fill="x", padx=12)
+        self.percent_label = ctk.CTkLabel(bar, text="0%")
+        self.percent_label.pack(side="right", padx=12)
+        self.progress_bar = ctk.CTkProgressBar(bar, progress_color="#69BFEA")
         self.progress_bar.set(0)
-        self.progress_bar.pack(fill="x", padx=15, pady=(0, 10))
+        self.progress_bar.pack(fill="x", padx=12, pady=10)
+        self.sync_launch_bar()
 
-        threading.Thread(target=self.monitor_loop, daemon=True).start()
+    def sync_launch_bar(self):
+        if not hasattr(self, "account_choice"):
+            return
+        cfg = self.app.config_data
+        self.account_choice.configure(values=cfg["profiles"])
+        self.account_choice.set(cfg["active_nick"])
+        self.build_choices = {"1.21.11 · Fabric (стандарт)": ""}
+        for p in list_profiles():
+            self.build_choices[f"{p['name']} · {p['minecraft_version']} · {p['loader']} [{p['id'][:6]}]"] = p['id']
+        self.profile_choice.configure(values=list(self.build_choices))
+        self.profile_choice.set(next((k for k,v in self.build_choices.items() if v == cfg.get("active_game_profile")), next(iter(self.build_choices))))
+        self.target_label.configure(text="Сервер: " + (cfg.get("selected_server_host") or "не выбран"))
+
+    def choose_account(self, value):
+        from config import save_config
+        self.app.config_data["active_nick"] = value
+        save_config(self.app.config_data)
+
+    def choose_build(self, value):
+        from config import save_config
+        self.app.config_data["active_game_profile"] = self.build_choices[value]
+        save_config(self.app.config_data)
 
     def load_news_ui(self, container):
         for item in fetch_news():
             self.app.dispatch_ui(lambda i=item: self._add_news_card(container, i))
 
     def refresh_news(self):
-        if not hasattr(self, "news_box"):
+        if getattr(self, "_news_loading", False) or not hasattr(self, "news_box"):
             return
+        self._news_loading = True
         for child in self.news_box.winfo_children():
             child.destroy()
         ctk.CTkLabel(self.news_box, text="Загружаем новости…", text_color="#58788F").pack(pady=8)
@@ -117,6 +110,7 @@ class MainAndAddonsTabs:
     def _reload_news_worker(self):
         items = fetch_news()
         def render():
+            self._news_loading = False
             if not hasattr(self, "news_box") or self.app._closing:
                 return
             for child in self.news_box.winfo_children():
@@ -130,6 +124,7 @@ class MainAndAddonsTabs:
     def _add_news_card(self, container, item):
         card = ctk.CTkFrame(container, fg_color="#FFFFFF", corner_radius=8)
         card.pack(fill="x", pady=5, padx=5)
+        ctk.CTkButton(card, text="Открыть Telegram", width=120, command=lambda: webbrowser.open(SOCIAL_LINKS["Telegram"])).pack(anchor="e", padx=8, pady=4)
         ctk.CTkLabel(card, text=f"{item.get('title', '')} ({item.get('date', '')})", font=("Arial", 13, "bold"), anchor="w").pack(fill="x", padx=10, pady=(6, 2))
         ctk.CTkLabel(card, text=item.get("text", ""), font=("Arial", 12), text_color="#58788F", wraplength=310, justify="left", anchor="w").pack(fill="x", padx=10, pady=(0, 8))
 
@@ -257,11 +252,15 @@ class MainAndAddonsTabs:
         self.servers_list = ctk.CTkScrollableFrame(parent, fg_color="#F4FAFE")
         self.servers_list.pack(fill="both", expand=True, padx=16, pady=10)
         self._public_servers = []
+        self._catalog_loading = False
         ctk.CTkButton(controls, text="↻ Каталог Sparky", command=self.refresh_public_catalog).pack(side="left", padx=4)
         self.refresh_servers()
         self.refresh_public_catalog()
 
     def refresh_public_catalog(self):
+        if self._catalog_loading:
+            return
+        self._catalog_loading = True
         self.servers_status.configure(text="Загружаем публичный каталог…")
         def worker():
             try:
@@ -269,7 +268,9 @@ class MainAndAddonsTabs:
             except Exception as exc:
                 rows, message = [], f"Каталог недоступен: {exc}. Локальные серверы сохранены."
             def render():
-                self._public_servers = rows
+                self._catalog_loading = False
+                if rows:
+                    self._public_servers = rows
                 self.servers_status.configure(text=message)
                 self.refresh_servers()
             self.app.dispatch_ui(render)
@@ -301,7 +302,7 @@ class MainAndAddonsTabs:
             return
         self._favorites_only = getattr(self, "_favorites_only", False)
         self._clear_list(self.servers_list)
-        rows = merge_servers(list_servers(), getattr(self, "_public_servers", []))
+        rows = merge_servers(list_servers(), [{"name": "Shining Sparks RPG", "address": SERVER_HOST}, *getattr(self, "_public_servers", [])])
         query = self.server_search.get().strip().casefold() if hasattr(self, "server_search") else ""
         if getattr(self, "_favorites_only", False):
             rows = [row for row in rows if row.get("favorite")]
@@ -315,7 +316,7 @@ class MainAndAddonsTabs:
             info = ctk.CTkFrame(row, fg_color="transparent")
             info.pack(side="left", fill="x", expand=True, padx=10, pady=7)
             ctk.CTkLabel(info, text=server["name"], font=("Arial", 14, "bold"), anchor="w").pack(fill="x")
-            ctk.CTkLabel(info, text=server["address"], text_color="#58788F", anchor="w").pack(fill="x")
+            ctk.CTkLabel(info, text=server["address"] + (f" · {server.get('players_online', 0)}/{server.get('players_max') or '?'} игроков" if server.get("online") else "") + (" · " + server["version"] if server.get("version") else ""), text_color="#58788F", anchor="w").pack(fill="x")
             ctk.CTkButton(row, text="Проверить", width=82, command=lambda a=server["address"]: self.check_server_async(a)).pack(side="right", padx=3)
             ctk.CTkButton(row, text="★" if server.get("favorite") else "☆", width=38, command=lambda a=server["address"]: self._toggle_server_favorite(a)).pack(side="right", padx=3)
             ctk.CTkButton(row, text="Играть", width=68, command=lambda a=server["address"]: self.connect_server(a)).pack(side="right", padx=3)
@@ -338,13 +339,14 @@ class MainAndAddonsTabs:
         from config import save_config
         save_config(self.app.config_data)
         self.app.show_tab("play")
-        self.status_label.configure(text=f"Выбран сервер {address}. Нажмите ИГРАТЬ для запуска и быстрого подключения.")
+        self.sync_launch_bar()
+        self.status_label.configure(text=f"Выбран сервер {address}" if address else "Запуск без быстрого подключения")
 
     def _toggle_server_favorite(self, address):
         try:
             toggle_favorite(address)
         except KeyError:
-            server = next((s for s in self._public_servers if s.get("address") == address), None)
+            server = next((s for s in [{"name": "Shining Sparks RPG", "address": SERVER_HOST}, *self._public_servers] if s.get("address") == address), None)
             if server:
                 add_server(server["name"], address)
         self.refresh_servers()

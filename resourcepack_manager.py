@@ -27,13 +27,15 @@ def file_hash(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def activate_pack(game_dir):
+def activate_pack(game_dir, enabled=True):
     options = Path(game_dir) / "options.txt"
     lines = (
         options.read_text(encoding="utf-8").splitlines()
         if options.exists() else []
     )
 
+    if not enabled and not options.exists():
+        return
     key = "resourcePacks:"
     pack = "file/" + PACK_NAME
     found = False
@@ -49,13 +51,16 @@ def activate_pack(game_dir):
             if "vanilla" not in packs:
                 packs.insert(0, "vanilla")
 
-            packs.append(pack)
+            if enabled:
+                packs.append(pack)
             lines[index] = key + json.dumps(
                 packs, ensure_ascii=False
             )
             found = True
             break
 
+    if not found and not enabled:
+        return
     if not found:
         lines.append(key + json.dumps(["vanilla", pack]))
 
@@ -134,3 +139,12 @@ def ensure_resourcepack(game_dir, callbacks):
     activate_pack(root)
     status("Ресурспак Shining Sparks RPG готов.")
     return target
+
+
+def is_official_server(address, official):
+    def normalize(value):
+        value = str(value or "").strip().lower()
+        if value.endswith(":25565"):
+            value = value[:-6]
+        return value.rstrip(".")
+    return bool(official) and normalize(address) == normalize(official)

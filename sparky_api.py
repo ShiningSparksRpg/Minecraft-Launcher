@@ -63,11 +63,13 @@ def fetch_public_catalog(url: str, session=None) -> list[dict]:
         if any(ch in host for ch in '/\\?#@ :'):
             continue
         result.append({'name': name.strip(), 'address': f'{host}:{port}',
-                       'online': item.get('online') if isinstance(item.get('online'), bool) else None,
+                       'online': bool(item['online']) if item.get('online') in (0, 1) else None,
+                       'version': str(item.get('version') or '')[:80],
+                       'players_max': item.get('players_max'),
                        'players_online': item.get('players_online') if isinstance(item.get('players_online'), int) else None})
     return result
 
 
 def configured_catalog_url() -> str | None:
-    url = os.environ.get('SPARKY_PUBLIC_CATALOG_URL', '').strip()
+    url = os.environ.get('SPARKY_PUBLIC_CATALOG_URL', 'https://sparky-monitoring.ru/launcher/catalog.json').strip()
     return validate_catalog_url(url) if url else None

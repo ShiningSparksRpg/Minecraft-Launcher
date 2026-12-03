@@ -206,26 +206,17 @@ def run_minecraft(config_data, callbacks, finish_callback):
             "jvmArguments": [f"-Xmx{ram_mb}M", "-Xms1G"],
             "executablePath": java_path,
         }
-        target_server = str(config_data.get("selected_server_host") or SERVER_HOST or "").strip()
+        target_server = str(config_data.get("selected_server_host") or "").strip()
         if target_server:
             options["quickPlayMultiplayer"] = target_server
 
-        server_address = target_server.strip().lower()
-        official_address = str(SERVER_HOST).strip().lower()
-
-        if server_address.endswith(":25565"):
-            server_address = server_address[:-6]
-
-        server_address = server_address.rstrip(".")
-
-        if (
-            minecraft_version == "1.21.11"
-            and server_address == official_address
-        ):
+        from resourcepack_manager import is_official_server, activate_pack, ensure_resourcepack
+        if minecraft_version == "1.21.11" and is_official_server(target_server, SERVER_HOST):
             stage = "Установка ресурспака"
-            callbacks["setStatus"]("Подготовка ресурспака RPG...")
-            from resourcepack_manager import ensure_resourcepack
             ensure_resourcepack(game_dir, callbacks)
+        else:
+            stage = "Настройка ресурспаков"
+            activate_pack(game_dir, enabled=False)
 
         callbacks["setMax"](100)
         callbacks["setProgress"](100)
@@ -261,7 +252,7 @@ def run_minecraft(config_data, callbacks, finish_callback):
             log.write(f"Sparky Launcher\nMinecraft: {minecraft_version}\nLoader: {loader}\nJava: {java_version}\nRAM: {ram_mb} MiB ({ram_gb} GiB)\nProfile directory: {game_dir}\n")
         with log_path.open("a", encoding="utf-8", errors="replace") as game_log:
             stage = "Запуск процесса Java"
-            game_log.write(f"Java executable: {java_path}\\n")
+            game_log.write(f"Java executable: {java_path}\n")
             game_log.flush()
             proc = subprocess.Popen(
                 command,
@@ -286,14 +277,14 @@ def run_minecraft(config_data, callbacks, finish_callback):
             frames = traceback.extract_tb(exc.__traceback__)
             with (diagnostic_dir / "launch-error.log").open("a", encoding="utf-8") as diagnostic:
                 diagnostic.write(
-                    f"\\n{datetime.datetime.now().isoformat()}\\n"
-                    f"Stage: {stage}\\n"
-                    f"Error type: {type(exc).__name__}\\n"
-                    f"WinError: {getattr(exc, 'winerror', None)}\\n"
+                    f"\n{datetime.datetime.now().isoformat()}\n"
+                    f"Stage: {stage}\n"
+                    f"Error type: {type(exc).__name__}\n"
+                    f"WinError: {getattr(exc, 'winerror', None)}\n"
                 )
                 for frame in frames:
                     diagnostic.write(
-                        f"{Path(frame.filename).name}:{frame.lineno} {frame.name}\\n"
+                        f"{Path(frame.filename).name}:{frame.lineno} {frame.name}\n"
                     )
         except Exception:
             pass

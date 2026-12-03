@@ -9,11 +9,10 @@ from tkinter import filedialog
 import customtkinter as ctk
 from PIL import Image
 
-from config import load_config, save_config, resource_path
+from config import load_config, save_config, resource_path, APP_VERSION
 from tab_main import MainAndAddonsTabs
 from tab_profile_settings import ProfileAndSettingsTabs
 
-APP_VERSION = "1.0.0-rc5"
 COLORS = {
     "window": "#EAF7FF",
     "sidebar": "#D9F0FF",
@@ -61,7 +60,7 @@ class SparkyLauncher(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        self.sidebar = ctk.CTkFrame(self, width=218, corner_radius=0, fg_color=COLORS["sidebar"])
+        self.sidebar = ctk.CTkFrame(self, width=184, corner_radius=0, fg_color=COLORS["sidebar"])
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_propagate(False)
 
@@ -77,7 +76,7 @@ class SparkyLauncher(ctk.CTk):
         ctk.CTkLabel(self.sidebar, text="МЕНЮ", text_color="#7895A8",
                      font=ctk.CTkFont(size=10, weight="bold")).pack(anchor="w", padx=20, pady=(0, 8))
         nav_items = [
-            ("play", "▶", "Играть"),
+            ("play", "▶", "Главная"),
             ("addons", "◇", "Моды и дополнения"),
             ("servers", "◎", "Серверы"),
             ("accounts", "◉", "Аккаунты"),
@@ -134,6 +133,7 @@ class SparkyLauncher(ctk.CTk):
         main_tabs = MainAndAddonsTabs(self)
         self.main_tabs = main_tabs
         main_tabs.build_play_tab(self.tab_play)
+        main_tabs.build_launch_bar(self.workspace)
         main_tabs.build_addons_tab(self.tab_addons)
         main_tabs.build_servers_tab(self.tab_servers)
         profile_tabs = ProfileAndSettingsTabs(self, main_tabs.current_nick_label)
@@ -197,6 +197,7 @@ class SparkyLauncher(ctk.CTk):
         title, subtitle = titles[name]
         self.page_title.configure(text=title)
         self.page_subtitle.configure(text=subtitle)
+        self.main_tabs.sync_launch_bar()
 
     def choose_background(self):
         path = filedialog.askopenfilename(filetypes=[("Images", "*.png *.jpg *.jpeg")])
