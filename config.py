@@ -15,7 +15,6 @@ MODLOADER = "fabric"
 SERVER_HOST = "shiningsparksrpg.millida.host"
 GITHUB_RELEASE_API = ""
 RESOURCEPACK_NAME = "shiningsparksrpg_pack.zip"
-TELEGRAM_CHANNEL_NAME = "ShiningSparksRpg"
 SOCIAL_LINKS = {
     "Telegram": "https://t.me/ShiningSparksRpg",
     "Discord": "https://discord.gg/ErcbY6jq2",

@@ -4,7 +4,7 @@ No API path is assumed: the operator must configure the exact HTTPS JSON URL.
 Never sends account credentials or Microsoft tokens.
 """
 from __future__ import annotations
-import ipaddress
+import re
 import json
 import os
 from urllib.parse import urlsplit
@@ -45,31 +45,49 @@ def fetch_public_catalog(url: str, session=None) -> list[dict]:
             chunks.append(chunk)
     data = json.loads(b''.join(chunks).decode('utf-8'))
     if isinstance(data, dict):
+        if data.get("success") is False:
+            raise ValueError("Каталог недоступен")
         data = data.get('servers')
     if not isinstance(data, list):
         raise ValueError('Ожидался список серверов или объект с полем servers')
     result = []
-    for item in data[:500]:
+    for rank, item in enumerate(data[:500], 1):
         if not isinstance(item, dict):
             continue
         name = item.get('name')
         host = item.get('host') or item.get('address')
         port = item.get('port', 25565)
-        if not isinstance(name, str) or not isinstance(host, str) or not isinstance(port, int):
+        if not isinstance(name, str) or not isinstance(host, str) or type(port) is not int:
             continue
         host = host.strip().lower()
-        if not (1 <= len(host) <= 253 and 1 <= port <= 65535 and len(name.strip()) <= 100):
+        if not (1 <= len(host) <= 253 and 1 <= port <= 65535 and 1 <= len(name.strip()) <= 100):
             continue
         if any(ch in host for ch in '/\\?#@ :'):
             continue
-        result.append({'name': name.strip(), 'address': f'{host}:{port}',
+        if not re.fullmatch(r"[a-z0-9.-]+", host):
+            continue
+        logo = item.get('logo')
+        if not isinstance(logo, str) or not re.fullmatch(r'/uploads/servers/[A-Za-z0-9_.-]+\.(?:webp|png|jpg|jpeg)', logo):
+            logo = None
+        result.append({'rank': rank, 'id': item.get('id') if type(item.get('id')) is int and item['id'] > 0 else None,
+                       'logo': 'https://sparky-monitoring.ru' + logo if logo else None,
+                       'rating_points': nonnegative(item.get('rating_points')),
+                       'name': name.strip(), 'address': f'{host}:{port}',
                        'online': bool(item['online']) if item.get('online') in (0, 1) else None,
                        'version': str(item.get('version') or '')[:80],
-                       'players_max': item.get('players_max'),
-                       'players_online': item.get('players_online') if isinstance(item.get('players_online'), int) else None})
+                       'players_max': nonnegative(item.get('players_max')),
+                       'players_online': nonnegative(item.get('players_online'))})
     return result
 
 
+def nonnegative(value):
+    if type(value) is int and 0 <= value <= 10**15:
+        return value
+    if isinstance(value, str) and re.fullmatch(r'[0-9]{1,15}', value):
+        return int(value)
+    return None
+
+
 def configured_catalog_url() -> str | None:
-    url = os.environ.get('SPARKY_PUBLIC_CATALOG_URL', 'https://sparky-monitoring.ru/launcher/catalog.json').strip()
+    url = os.environ.get('SPARKY_PUBLIC_CATALOG_URL', 'https://sparky-monitoring.ru/api/public/servers').strip()
     return validate_catalog_url(url) if url else None

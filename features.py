@@ -5,7 +5,7 @@ import time
 import xml.etree.ElementTree as ET
 import requests
 from bs4 import BeautifulSoup
-from config import GAME_DIR, TELEGRAM_CHANNEL_NAME, GAME_VERSION
+from config import GAME_DIR, GAME_VERSION
 
 
 # --- 1. ДИАГНОСТИКА И ПОЧИНКА КЛИЕНТА ---
@@ -49,10 +49,6 @@ def analyze_latest_crash():
             return f"Игра вылетела. Подробности сохранены в отчёте: {os.path.basename(latest_file)}"
     except Exception:
         return "Не удалось прочитать файл краш-лога."
-
-
-# --- 2. ЛЕНТА НОВОСТЕЙ ИЗ TELEGRAM-КАНАЛА ---
-from news_service import fetch_news
 
 
 # --- 3. КАТАЛОГ ШЕЙДЕРОВ (MODRINTH API) ---
