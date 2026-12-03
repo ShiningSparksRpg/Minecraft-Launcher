@@ -199,17 +199,20 @@ def run_minecraft(config_data, callbacks, finish_callback):
         if target_server:
             options["quickPlayMultiplayer"] = target_server
 
-        if (
-            minecraft_version == "1.21.11"
-            and target_server.lower() == str(SERVER_HOST).strip().lower()
-        ):
-            from resourcepack_manager import ensure_resourcepack
-            ensure_resourcepack(game_dir, callbacks)
+        server_address = target_server.strip().lower()
+        official_address = str(SERVER_HOST).strip().lower()
+
+        if server_address.endswith(":25565"):
+            server_address = server_address[:-6]
+
+        server_address = server_address.rstrip(".")
 
         if (
             minecraft_version == "1.21.11"
-            and target_server.lower() == str(SERVER_HOST).strip().lower()
+            and server_address == official_address
         ):
+            stage = "Установка ресурспака"
+            callbacks["setStatus"]("Подготовка ресурспака RPG...")
             from resourcepack_manager import ensure_resourcepack
             ensure_resourcepack(game_dir, callbacks)
 
