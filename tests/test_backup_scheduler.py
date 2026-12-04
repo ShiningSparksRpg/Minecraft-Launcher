@@ -51,6 +51,7 @@ class BackupSchedulerTests(unittest.TestCase):
             settings = result["schedule"]
         files = list((self.game / "backups" / "automatic").glob("sparky-auto-my-world-*.zip"))
         self.assertEqual(len(files), 7)
+        self.assertTrue(any("19700110-000000" in path.name for path in files))
 
     def test_disabled_schedule_never_creates_backups(self):
         result = run_due_backups(self.game, {"enabled": False}, now=100000)
