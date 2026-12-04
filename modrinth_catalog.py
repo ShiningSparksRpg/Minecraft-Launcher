@@ -274,8 +274,14 @@ def _commit_files(game_dir: str | Path, files: dict[str, bytes]) -> dict:
     total = sum(len(data) for data in files.values())
     if len(files) > MAX_MODPACK_FILES or total > MAX_MODPACK_BYTES:
         raise ModrinthError("Пакет превышает ограничения установки")
+    normalized_paths = set()
     for relative, data in files.items():
         rel = _safe_rel(relative)
+        key = rel.as_posix().casefold()
+        if any(key == old or key.startswith(old + "/") or old.startswith(key + "/")
+               for old in normalized_paths):
+            raise ModrinthError("Пакет содержит повторяющиеся или конфликтующие пути")
+        normalized_paths.add(key)
         target = root.joinpath(*rel.parts)
         cursor = root
         for part in rel.parts[:-1]:
@@ -293,11 +299,11 @@ def _commit_files(game_dir: str | Path, files: dict[str, bytes]) -> dict:
         for target, data in targets:
             target.parent.mkdir(parents=True, exist_ok=True)
             fd, temp = tempfile.mkstemp(prefix=".sparky-download-", suffix=".part", dir=target.parent)
+            staged.append((Path(temp), target))
             with os.fdopen(fd, "wb") as stream:
                 stream.write(data)
                 stream.flush()
                 os.fsync(stream.fileno())
-            staged.append((Path(temp), target))
         for temp, target in staged:
             if target.exists() or _is_reparse(target):
                 raise FileExistsError(f"Файл появился во время установки: {target.name}")
