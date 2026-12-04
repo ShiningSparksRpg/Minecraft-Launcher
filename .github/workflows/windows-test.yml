@@ -130,6 +130,13 @@ jobs:
 
           Write-Host "INSTALLATION PASSED"
 
+      - name: Verify installed launcher starts and updater reinstalls and restarts it
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP "SparkyLauncher-QA"
+          $version = python -c "from config import APP_VERSION; print(APP_VERSION)"
+          & ./ci/test-installed-updater.ps1 -Target $target -Installer (Resolve-Path "installer/SparkyLauncher-Setup-$version.exe").Path -Version $version
+
       - name: Uninstallation test
         shell: pwsh
         run: |

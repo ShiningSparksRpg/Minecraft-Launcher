@@ -80,6 +80,7 @@ jobs:
           $a = (Get-FileHash "dist/SparkyLauncher.exe").Hash
           $b = (Get-FileHash "$target\SparkyLauncher.exe").Hash
           if ($a -ne $b) { throw "Installed executable hash mismatch" }
+          & ./ci/test-installed-updater.ps1 -Target $target -Installer $setup -Version $version
           $uninstaller = Get-ChildItem "$target\unins*.exe" | Select-Object -First 1
           if (!$uninstaller) { throw "Uninstaller missing" }
           $u = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
