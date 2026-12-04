@@ -42,7 +42,7 @@ var
   ExistingExe: string;
 begin
   ExistingExe := ExpandConstant('{app}\SparkyLauncher.exe');
-  RollbackPath := ExpandConstant('{app}\\SparkyLauncher.exe.rollback');
+  RollbackPath := ExpandConstant('{app}\SparkyLauncher.exe.rollback');
 
   if CurStep = ssInstall then
   begin
