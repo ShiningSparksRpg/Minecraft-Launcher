@@ -23,6 +23,7 @@ class LaunchPickerTests(unittest.TestCase):
         rows = profile_rows(profiles, "1.21.11", "fabric", "b")
         self.assertEqual({r.key for r in filter_rows(rows, "fabric rpg")}, {"a", "b"})
         self.assertEqual([r.key for r in rows if r.selected], ["b"])
+        self.assertEqual(len({r.subtitle for r in filter_rows(rows, "fabric rpg")}), 2)
 
     def test_server_aliases_favorites_and_selection(self):
         public = [{"name": "Public", "address": "play.example.net", "version": "1.21.11", "online": True}]

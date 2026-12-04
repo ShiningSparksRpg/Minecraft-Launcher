@@ -259,8 +259,8 @@ class MainAndAddonsTabs:
             return
         open_picker(self.app, "Выбрать сервер", self._server_picker_rows(),
                     lambda item: self.connect_server(item.key),
-                    action_text="Открыть каталог серверов",
-                    action=lambda: self.app.show_tab("servers"),
+                    action_text="＋ Добавить сервер",
+                    action=self.add_and_select_server,
                     notice="Выбор сервера сохраняет текущую игровую сборку. Для отдельной сборки используйте «Играть» в каталоге.")
 
     def refresh_ranking(self):
@@ -484,6 +484,13 @@ class MainAndAddonsTabs:
         self._favorites_only = False
         self.refresh_servers()
 
+    def add_and_select_server(self):
+        if self._launching or self._addon_busy:
+            return
+        added = self.add_server_dialog()
+        if added:
+            self.connect_server(added["address"])
+
     def add_server_dialog(self):
         name = simpledialog.askstring("Добавить сервер", "Название сервера:", parent=self.app)
         if not name:
@@ -492,10 +499,12 @@ class MainAndAddonsTabs:
         if not address:
             return
         try:
-            add_server(name, address)
+            added = add_server(name, address)
             self.refresh_servers()
+            return added
         except Exception as exc:
             messagebox.showerror("Не удалось добавить сервер", str(exc))
+            return None
 
     def refresh_servers(self):
         if not hasattr(self, "servers_list"):

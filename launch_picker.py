@@ -53,6 +53,13 @@ def profile_rows(profiles, default_version, default_loader, active=""):
         subtitle = "Серверная сборка" if name == key and key.startswith("server-") else (
             "Быстрая сборка" if name == key and key.startswith("quick-") else name)
         rows.append(Choice(key, title, subtitle, key == active))
+    # Only add a short discriminator when names and versions are identical.
+    # This keeps visually identical custom profiles selectable without guessing.
+    from collections import Counter
+    duplicates = Counter((row.title, row.subtitle) for row in rows)
+    rows = [Choice(row.key, row.title,
+                   row.subtitle + " · " + row.key if duplicates[(row.title, row.subtitle)] > 1 else row.subtitle,
+                   row.selected) for row in rows]
     rows[1:] = sorted(rows[1:], key=lambda row: (
         tuple(int(n) for n in row.title.split()[-1].split(".")),
         row.title.casefold(), row.subtitle.casefold()), reverse=True)
@@ -203,6 +210,13 @@ def open_picker(parent, title, rows, on_select, *, action_text=None, action=None
     window.bind("<Escape>", lambda _event: close())
     window.protocol("WM_DELETE_WINDOW", close)
     render()
-    window.grab_set()
-    search.focus_set()
+    def activate():
+        if not window.winfo_exists():
+            return
+        if not window.winfo_viewable():
+            window.after(40, activate)
+            return
+        window.grab_set()
+        search.focus_set()
+    window.after(40, activate)
     return window, set_rows

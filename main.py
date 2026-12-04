@@ -267,7 +267,7 @@ class SparkyLauncher(ctk.CTk):
                 elif manual and not error:
                     messagebox.showinfo(
                         "Sparky Launcher",
-                        f"Проверка завершена. Установлена последняя версия — v. {APP_VERSION}.",
+                        f"Проверка обновлений завершена. Установлена последняя версия — v. {APP_VERSION}.",
                         parent=self,
                     )
                 # Automatic checks stay silent unless a newer signed release
