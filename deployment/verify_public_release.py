@@ -36,24 +36,19 @@ def fetch(url: str, timeout: int = 20) -> bytes:
 
 
 def verify_signature(payload: dict, signature_b64: str, public_key_b64: str) -> None:
-    raw_key = base64.b64decode(public_key_b64, validate=True)
-    signature = base64.b64decode(signature_b64, validate=True)
-    if len(raw_key) != 32 or len(signature) != 64:
-        raise RuntimeError("Invalid Ed25519 key or signature length")
-    der = bytes.fromhex("302a300506032b6570032100") + raw_key
-    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
-    with tempfile.TemporaryDirectory(prefix="sparky-public-check-") as tmp:
-        root = Path(tmp)
-        der_path, payload_path, signature_path = root / "public.der", root / "payload.json", root / "signature.bin"
-        der_path.write_bytes(der)
-        payload_path.write_bytes(canonical)
-        signature_path.write_bytes(signature)
-        pem_path = root / "public.pem"
-        subprocess.run(["openssl", "pkey", "-pubin", "-inform", "DER", "-in", str(der_path), "-out", str(pem_path)],
-                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", str(pem_path), "-rawin",
-                        "-in", str(payload_path), "-sigfile", str(signature_path)],
-                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    """Verify Ed25519 natively with cryptography on Windows, macOS and Linux."""
+    try:
+        raw_key = base64.b64decode(public_key_b64, validate=True)
+        signature = base64.b64decode(signature_b64, validate=True)
+        if len(raw_key) != 32 or len(signature) != 64:
+            raise ValueError("Invalid Ed25519 key or signature length")
+        canonical = json.dumps(
+            payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        Ed25519PublicKey.from_public_bytes(raw_key).verify(signature, canonical)
+    except Exception as exc:
+        raise RuntimeError("Ed25519 signature verification failed") from exc
 
 
 def verify_once(expected_version: str, public_key_b64: str) -> dict:
