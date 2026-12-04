@@ -151,8 +151,7 @@ class SelfUpdaterTests(unittest.TestCase):
         self.assertIn("$testMode = $true", script)
         self.assertIn("TEST MODE completed:", script)
 
-if __name__ == "__main__":
-    unittest.main()
+
 
     def test_handoff_script_signals_ready_and_resets_pyinstaller_environment(self):
         script = build_installer_handoff_script(
@@ -172,3 +171,6 @@ if __name__ == "__main__":
         )
         self.assertIn("$testMode = $true", script)
         self.assertIn("TEST MODE completed:", script)
+
+if __name__ == "__main__":
+    unittest.main()
