@@ -137,8 +137,11 @@ def apply_update_archive(archive_path: str | Path, install_root: str | Path,
     if not confirmed:
         raise UpdateSecurityError("Установка обновления требует явного подтверждения")
     archive_path = Path(archive_path)
-    root = Path(install_root).resolve()
-    if not root.is_dir() or root.is_symlink():
+    raw_root = Path(install_root).expanduser()
+    if raw_root.is_symlink() or not raw_root.is_dir():
+        raise UpdateSecurityError("Папка установки отсутствует или небезопасна")
+    root = raw_root.resolve()
+    if not root.is_dir():
         raise UpdateSecurityError("Папка установки отсутствует или небезопасна")
     raw_hash = hashlib.sha256()
     size = 0
@@ -170,7 +173,7 @@ def apply_update_archive(archive_path: str | Path, install_root: str | Path,
     try:
         with zipfile.ZipFile(archive_path, "r") as archive:
             entries = archive.infolist()
-            if len(entries) > 20000 or archive.testzip():
+            if len(entries) > 20000 or archive_path.stat().st_size > MAX_PACKAGE_BYTES or archive.testzip():
                 raise UpdateSecurityError("Архив повреждён или содержит слишком много файлов")
             if len({item.filename.casefold() for item in entries}) != len(entries):
                 raise UpdateSecurityError("В архиве обновления есть повторяющиеся пути")
@@ -183,6 +186,7 @@ def apply_update_archive(archive_path: str | Path, install_root: str | Path,
             if not files or len(files) > 10000:
                 raise UpdateSecurityError("Недопустимое количество файлов обновления")
             expected_entries = {"update-manifest.json"}
+            total_unpacked = 0
             for relative, expected in files.items():
                 rel = safe_relative(relative)
                 if rel.parts[0].lower() in {".sparky-update-backups", ".sparky-update-stage"}:
@@ -193,6 +197,9 @@ def apply_update_archive(archive_path: str | Path, install_root: str | Path,
                 mode = (info.external_attr >> 16) & 0xFFFF
                 if stat.S_ISLNK(mode) or info.is_dir() or info.file_size > 100 * 1024**2:
                     raise UpdateSecurityError("Недопустимый тип или размер файла обновления")
+                total_unpacked += info.file_size
+                if total_unpacked > MAX_PACKAGE_BYTES:
+                    raise UpdateSecurityError("Распакованный пакет обновления превышает допустимый размер")
                 data = archive.read(info)
                 if not isinstance(expected, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", expected) or hashlib.sha256(data).hexdigest() != expected.lower():
                     raise UpdateSecurityError("Контрольная сумма файла обновления не совпадает")
@@ -211,6 +218,12 @@ def apply_update_archive(archive_path: str | Path, install_root: str | Path,
                     raise UpdateSecurityError("Целевой путь содержит ссылку или junction")
             if target.exists() and (target.is_symlink() or not target.is_file()):
                 raise UpdateSecurityError("Нельзя заменять ссылку или каталог файлом обновления")
+        backup_root = root / ".sparky-update-backups"
+        if backup_root.is_symlink() or (backup_root.exists() and not backup_root.is_dir()):
+            raise UpdateSecurityError("Небезопасная папка резервных копий обновления")
+        backup_root.mkdir(exist_ok=True)
+        if backup.is_symlink():
+            raise UpdateSecurityError("Папка резервной копии является ссылкой")
         backup.mkdir(parents=True, exist_ok=True)
         for relative in files:
             rel = safe_relative(relative)
