@@ -42,3 +42,25 @@ class InstallationAuditTests(unittest.TestCase):
     def test_rejects_library_path_escape(self):
         self.write_metadata({"libraries": [{"downloads": {"artifact": {"path": "../../outside.jar"}}}]})
         self.assertIn("небезопасный путь", audit_installation(self.root, self.version)[0])
+
+    def test_inherited_version_without_own_jar(self):
+        self.write_metadata({"libraries": []})
+        child = self.root / "versions" / "fabric-test"
+        child.mkdir()
+        (child / "fabric-test.json").write_text(json.dumps({"inheritsFrom": self.version}), encoding="utf-8")
+        self.assertEqual(audit_installation(self.root, "fabric-test"), [])
+
+    def test_cycle(self):
+        self.write_metadata({"inheritsFrom": self.version})
+        self.assertTrue(any("наследование" in issue for issue in audit_installation(self.root, self.version)))
+
+    def test_bad_checksum(self):
+        path = self.root / "libraries" / "test.jar"
+        path.parent.mkdir()
+        path.write_bytes(b"wrong")
+        self.write_metadata({"libraries": [{"downloads": {"artifact": {"path": "test.jar", "sha1": "0" * 40}}}]})
+        self.assertTrue(any("Контрольная сумма" in issue for issue in audit_installation(self.root, self.version)))
+
+    def test_conditional_library(self):
+        self.write_metadata({"libraries": [{"rules": [{"action": "allow", "os": {"name": "osx"}}], "downloads": {"artifact": {"path": "missing.jar"}}}]})
+        self.assertEqual(audit_installation(self.root, self.version), [])
