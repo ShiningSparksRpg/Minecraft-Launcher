@@ -321,6 +321,7 @@ class ProfileAndSettingsTabs:
 
         ctk.CTkButton(parent, text="🧪 Проверить готовность ПК", width=240, command=self.run_system_check).pack(pady=(5, 5))
         ctk.CTkButton(parent, text="Проверить моды", width=240, command=self.check_mods).pack(pady=5)
+        ctk.CTkButton(parent, text="Проверить файлы Minecraft", width=240, command=self.audit_game_files).pack(pady=5)
         ctk.CTkButton(parent, text="📋 Сохранить отчёт диагностики", width=240, command=self.export_diagnostics).pack(pady=(5, 10))
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
@@ -430,6 +431,23 @@ class ProfileAndSettingsTabs:
             messagebox.showwarning("SPARKY · Есть рекомендации", "Критических ошибок нет, но перед игрой проверьте предупреждения.\n\n" + body)
         else:
             messagebox.showerror("SPARKY · Требуется настройка", body)
+
+    def audit_game_files(self):
+        from game_engine import _resolve_profile, _installed_version_id
+        from installation_audit import audit_installation
+        try:
+            version, loader, directory, _, _ = _resolve_profile(self.app.config_data)
+            version_id = _installed_version_id(directory, version, loader)
+            if not version_id:
+                messagebox.showwarning("Проверка Minecraft", "Установленная версия сборки не найдена. Сначала запустите установку игры.")
+                return
+            issues = audit_installation(directory, version_id)
+            if issues:
+                messagebox.showwarning("Проверка файлов Minecraft", "\\n".join(issues[:30]) + "\\n\\nФайлы не изменялись.")
+            else:
+                messagebox.showinfo("Проверка файлов Minecraft", "Основной JAR, JSON и библиотеки на месте. Проверка не изменяла файлы.")
+        except Exception as exc:
+            messagebox.showerror("Проверка файлов Minecraft", str(exc))
 
     def check_mods(self):
         from game_engine import _resolve_profile
