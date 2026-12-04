@@ -41,7 +41,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   ExistingExe: string;
 begin
-  ExistingExe := ExpandConstant('{app}\\SparkyLauncher.exe');
+  ExistingExe := ExpandConstant('{app}\SparkyLauncher.exe');
   RollbackPath := ExpandConstant('{app}\\SparkyLauncher.exe.rollback');
 
   if CurStep = ssInstall then
@@ -73,7 +73,7 @@ var
 begin
   if RollbackCreated and not InstallCompleted then
   begin
-    ExistingExe := ExpandConstant('{app}\\SparkyLauncher.exe');
+    ExistingExe := ExpandConstant('{app}\SparkyLauncher.exe');
     if FileExists(ExistingExe) then
       DeleteFile(ExistingExe);
     if FileExists(RollbackPath) then
