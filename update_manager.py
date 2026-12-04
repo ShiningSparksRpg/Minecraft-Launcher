@@ -260,7 +260,7 @@ def apply_update_archive(archive_path: str | Path, install_root: str | Path,
 
 
 def _version_key(value: str) -> tuple:
-    if not isinstance(value, str) or not re.fullmatch(r"\\d+\\.\\d+\\.\\d+(?:-[A-Za-z0-9.-]+)?", value):
+    if not isinstance(value, str) or not re.fullmatch(r"\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?", value):
         raise UpdateSecurityError("Некорректный номер версии")
     core, _, suffix = value.partition("-")
     return tuple(int(part) for part in core.split(".")), (1 if not suffix else 0), suffix
