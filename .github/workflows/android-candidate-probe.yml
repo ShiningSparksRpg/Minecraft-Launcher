@@ -40,6 +40,10 @@ jobs:
           java-version: '21'
       - name: Audit pinned Android OpenJDK independently
         run: python mobile/native-lab/audit_candidates.py runtime
+      - name: Test and stage runtime without symbolic links
+        run: |
+          python -m unittest discover -s mobile/native-lab -p test_stage_runtime.py
+          python mobile/native-lab/stage_runtime.py "$(cat candidate-audit/emulator-jre-path.txt)" candidate-work/emulator-staged
       - name: Compile real Java smoke-test class
         run: javac -d candidate-work mobile/native-lab/SparkyAndroidProbe.java
       - uses: android-actions/setup-android@v3
