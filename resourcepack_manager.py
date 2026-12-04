@@ -9,6 +9,7 @@ from pathlib import Path
 import requests
 
 PACK_NAME = "shiningsparksrpg_pack.zip"
+COMPATIBLE_PACK_PREFIX = "file/shiningsparksrpg_compatible_"
 PACK_VERSION = "1.0.0"
 PACK_URL = (
     "https://github.com/ShiningSparksRpg/"
@@ -46,7 +47,14 @@ def activate_pack(game_dir, enabled=True):
             if not isinstance(packs, list):
                 raise ValueError("Invalid resourcePacks setting")
 
-            packs = [item for item in packs if item != pack]
+            packs = [
+                item for item in packs
+                if item != pack
+                and not (
+                    isinstance(item, str)
+                    and item.lower().startswith(COMPATIBLE_PACK_PREFIX)
+                )
+            ]
 
             if "vanilla" not in packs:
                 packs.insert(0, "vanilla")
