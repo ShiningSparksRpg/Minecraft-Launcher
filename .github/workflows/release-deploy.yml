@@ -36,7 +36,7 @@ jobs:
         run: |
           choco install innosetup -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $dir = "\${env:ProgramFiles(x86)}\Inno Setup 6"
+          $dir = "${env:ProgramFiles(x86)}\Inno Setup 6"
           if (!(Test-Path "$dir\ISCC.exe")) { throw "Inno Setup missing" }
           $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Build launcher
@@ -77,11 +77,11 @@ jobs:
           Copy-Item $installer $stage
           $meta = @{
             version = $version
-            commit = "\${{ github.sha }}"
-            run_id = "\${{ github.run_id }}"
-            run_number = "\${{ github.run_number }}"
+            commit = "${{ github.sha }}"
+            run_id = "${{ github.run_id }}"
+            run_number = "${{ github.run_number }}"
           } | ConvertTo-Json -Compress
-          [System.IO.File]::WriteAllText((Join-Path $stage "release-meta.json"), $meta, [System.Text.Encoding]::UTF8)
+          [System.IO.File]::WriteAllText((Join-Path $stage "release-meta.json"), $meta, [System.Text.UTF8Encoding]::new($false))
           $lines = @()
           foreach ($name in @("SparkyLauncher.exe", "SparkyLauncher-Setup-$version.exe")) {
             $hash = (Get-FileHash (Join-Path $stage $name) -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -116,8 +116,8 @@ jobs:
           path: release
       - name: Validate deployment secrets and archive
         env:
-          SPARKY_DEPLOY_KEY: \${{ secrets.SPARKY_DEPLOY_KEY }}
-          SPARKY_DEPLOY_KNOWN_HOSTS: \${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
+          SPARKY_DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
+          SPARKY_DEPLOY_KNOWN_HOSTS: ${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
         shell: bash
         run: |
           set -euo pipefail
@@ -134,7 +134,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          archive="release-$(date -u +%Y%m%dT%H%M%SZ)-\${GITHUB_RUN_NUMBER}.zip"
+          archive="release-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_NUMBER}.zip"
           printf 'put %s %s\nls /incoming\nbye\n' "$GITHUB_WORKSPACE/release/release.zip" "$archive" |
             sftp -b - \
               -i "$HOME/.ssh/sparky_deploy" \
