@@ -71,6 +71,27 @@ class SparkyToolsTests(unittest.TestCase):
         self.assertEqual(extended_boost_plan(2560,8192,4)["recommended_ram_mib"],1536)
         self.assertIsNone(extended_boost_plan(2559,8192,4)["recommended_ram_mib"])
 
+    def test_boost_report_is_copyable_and_advisory(self):
+        from sparky_tools import extended_boost_plan, format_boost_report
+        plan=extended_boost_plan(6144,8192,4)
+        report=format_boost_report(6144,8192,4,plan)
+        self.assertIn("Память Minecraft: 4096 МиБ",report)
+        self.assertIn("Дальность прорисовки: 8 чанков",report)
+        self.assertIn("Применяйте их вручную",report)
+
+    def test_repair_rejects_symlink(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            target=root/"real.jar"
+            target.write_bytes(b"fixture")
+            link=root/"alias.jar"
+            try:
+                link.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable")
+            with self.assertRaises(ValueError):
+                inspect_file(root,"alias.jar",hashlib.sha1(b"fixture").hexdigest())
+
     def test_repair_rejects_empty_relative_path(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):
