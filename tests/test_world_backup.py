@@ -2,7 +2,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-from world_backup import create_world_backup, restore_world_backup, list_worlds, BackupError
+from world_backup import create_world_backup, restore_world_backup, list_worlds, list_world_backups, inspect_world_backup, BackupError
 
 
 class WorldBackupTests(unittest.TestCase):
@@ -21,6 +21,26 @@ class WorldBackupTests(unittest.TestCase):
             shutil.rmtree(world)
             shutil_target = restore_world_backup(game, archive)
             self.assertEqual((shutil_target / "level.dat").read_bytes(), b"level")
+
+    def test_backup_inventory_includes_verified_hash(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            game = root / "game"
+            world = game / "saves" / "World"
+            world.mkdir(parents=True)
+            (world / "level.dat").write_bytes(b"level")
+            archive = root / "World.zip"
+            create_world_backup(game, "World", archive)
+            info = inspect_world_backup(archive)
+            self.assertEqual(info["file_count"], 1)
+            self.assertEqual(len(info["sha256"]), 64)
+            self.assertEqual(list_world_backups(root)[0]["path"], str(archive))
+
+    def test_backup_inventory_skips_corrupt_archives(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "broken.zip").write_bytes(b"not a zip")
+            self.assertEqual(list_world_backups(root), [])
 
     def test_restore_never_overwrites_existing_world(self):
         with tempfile.TemporaryDirectory() as temp:
