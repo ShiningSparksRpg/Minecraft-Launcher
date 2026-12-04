@@ -12,12 +12,8 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None
 
-class FriendsWindow(ctk.CTkToplevel):
-    def __init__(self,parent,port=8765):
-        super().__init__(parent,fg_color="#EAF6FF")
-        self.title("SparkyFriends")
-        self.geometry("820x700")
-        self.minsize(720,580)
+class FriendsContent:
+    def build_content(self,port):
         self.token=None
         self.busy=False
         self.poll_id=None
@@ -312,3 +308,17 @@ class FriendsWindow(ctk.CTkToplevel):
             self.token=None
             self.login_view()
         self.request_async("/logout",{},complete)
+
+
+class FriendsPanel(FriendsContent,ctk.CTkFrame):
+    def __init__(self,parent,port=8765):
+        super().__init__(parent,fg_color="#EAF6FF")
+        self.build_content(port)
+
+class FriendsWindow(FriendsContent,ctk.CTkToplevel):
+    def __init__(self,parent,port=8765):
+        super().__init__(parent,fg_color="#EAF6FF")
+        self.title("SparkyFriends")
+        self.geometry("820x700")
+        self.minsize(720,580)
+        self.build_content(port)
