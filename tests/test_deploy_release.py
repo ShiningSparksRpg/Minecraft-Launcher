@@ -87,6 +87,15 @@ class ReleaseBundleTests(unittest.TestCase):
             page = (root / "web" / "index.html").read_text(encoding="utf-8")
             self.assertIn("Sparky Launcher", page)
             self.assertIn("/launcher/releases/1.0.0/SparkyLauncher-Setup-1.0.0.exe", page)
+            self.assertIn("Выберите платформу", page)
+            self.assertIn("Windows 10 / 11", page)
+            self.assertIn("macOS", page)
+            self.assertIn("Linux", page)
+            self.assertIn("Android", page)
+            self.assertIn("Скоро", page)
+            self.assertNotIn("Ed25519", page)
+            self.assertNotIn("SHA-256", page)
+            self.assertNotIn("Ice Side News 2", page)
 
     def test_identical_release_retry_is_idempotent(self):
         with tempfile.TemporaryDirectory() as temp:
