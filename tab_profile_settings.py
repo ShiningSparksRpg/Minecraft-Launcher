@@ -792,12 +792,10 @@ class ProfileAndSettingsTabs:
     def preview_ice_pack(self):
         from io import BytesIO
         from PIL import Image
-        from ice_pack import container_sprites, local_container_sprites, GAME_VERSION
+        from ice_pack import preview_entries, GAME_VERSION
         try:
             directory, _, version = self._active_mod_context()
-            entries = container_sprites()
-            if version == GAME_VERSION:
-                entries.update(local_container_sprites(directory))
+            entries = preview_entries(directory if version == GAME_VERSION else None)
             window = ctk.CTkToplevel(self.app)
             window.title("Sparky resurspack — предпросмотр")
             window.geometry("760x650")
