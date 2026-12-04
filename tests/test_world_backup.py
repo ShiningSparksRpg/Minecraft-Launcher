@@ -2,6 +2,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 from world_backup import create_world_backup, restore_world_backup, list_worlds, list_world_backups, inspect_world_backup, BackupError
 
 
@@ -78,6 +79,24 @@ class WorldBackupTests(unittest.TestCase):
                 z.writestr("../escape.txt", "bad")
             with self.assertRaises(BackupError):
                 restore_world_backup(root / "game", archive)
+
+    def test_rejects_windows_junction_inside_world_tree(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            game = root / "game"
+            world = game / "saves" / "World"
+            world.mkdir(parents=True)
+            junction = world / "linked-directory"
+            junction.mkdir()
+            (junction / "outside.txt").write_text("outside", encoding="utf-8")
+            from world_backup import _is_reparse_point as original_check
+
+            def mark_junction(path):
+                return Path(path) == junction or original_check(Path(path))
+
+            with patch("world_backup._is_reparse_point", side_effect=mark_junction):
+                with self.assertRaises(BackupError):
+                    create_world_backup(game, "World", root / "backup.zip")
 
     def test_rejects_symlinked_world_file(self):
         with tempfile.TemporaryDirectory() as temp:
