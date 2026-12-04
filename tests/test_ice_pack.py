@@ -75,11 +75,12 @@ class IcePackTests(unittest.TestCase):
             with zipfile.ZipFile(jar,"w") as archive:
                 for name in p.COMPLEX_GUI_NAMES:
                     archive.writestr(p.CONTAINER_ROOT+name,raw)
+            before=jar.read_bytes()
             entries=p.preview_entries(root)
             for name in p.COMPLEX_GUI_NAMES:
                 self.assertIn(p.CONTAINER_ROOT+name,entries)
             self.assertEqual(len([name for name in p.COMPLEX_GUI_NAMES if p.CONTAINER_ROOT+name in entries]),13)
-            self.assertEqual(jar.read_bytes(),jar.read_bytes())
+            self.assertEqual(jar.read_bytes(),before)
 
     def test_hud_sprites(self):
         entries=p.pack_entries()
