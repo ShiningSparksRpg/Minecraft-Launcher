@@ -15,6 +15,14 @@ SIGNALS = (
      "Возможен повреждённый JAR/ZIP-файл. Запустите проверку целостности клиента."),
     (("failed to download", "connection timed out", "unknownhostexception"), "network",
      "Ошибка загрузки или сети. Проверьте соединение и повторите попытку."),
+    (("mixin apply failed", "mixinapplyerror", "injection failure"), "mixins",
+     "Ошибка Mixin: проверьте совместимость версий модов, Fabric/Forge и Minecraft."),
+    (("noClassDefFoundError", "ClassNotFoundException"), "dependencies",
+     "Не найден класс Java. Возможна отсутствующая библиотека или зависимость мода."),
+    (("rendering overlay", "tessellator", "shader compilation"), "graphics",
+     "Ошибка рендеринга или шейдера. Отключите дополнительные шейдеры и проверьте моды графики."),
+    (("failed to load config", "malformed json", "jsonparseexception"), "config",
+     "Возможна ошибка файла конфигурации. Сделайте резервную копию и проверьте конфигурации модов."),
 )
 
 
