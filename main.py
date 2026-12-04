@@ -391,16 +391,21 @@ class SparkyLauncher(ctk.CTk):
     def _open_friends(self):
         if self._friends_panel is not None:
             return
-        from social_api.local_service import LocalFriendsService
-        from sparkyfriends_ui import FriendsPanel
+        existing=set(self.tab_friends.winfo_children())
         try:
+            from social_api.local_service import LocalFriendsService
+            from sparkyfriends_ui import FriendsPanel
             self._friends_service=LocalFriendsService()
             self._friends_panel=FriendsPanel(self.tab_friends,port=self._friends_service.port)
         except Exception:
+            self._friends_panel=None
+            for child in self.tab_friends.winfo_children():
+                if child not in existing:
+                    child.destroy()
             if self._friends_service is not None:
                 self._friends_service.close()
                 self._friends_service=None
-            messagebox.showerror("SparkyFriends","Не удалось запустить локальный тест.",parent=self)
+            messagebox.showerror("SparkyFriends","Не удалось запустить локальный тест. Попробуйте ещё раз.",parent=self)
             return
         for child in self.tab_friends.winfo_children():
             if child is not self._friends_panel:
