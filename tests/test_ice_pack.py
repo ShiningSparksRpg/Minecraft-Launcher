@@ -45,6 +45,16 @@ class IcePackTests(unittest.TestCase):
                 self.assertEqual(im.getpixel((255,255))[3],0)
                 self.assertEqual(im.getpixel((10,90))[3],255)
 
+    def test_furnace_family_slot_geometry(self):
+        entries=p.container_sprites()
+        for name in ("furnace.png","blast_furnace.png","smoker.png"):
+            with Image.open(io.BytesIO(entries[p.CONTAINER_ROOT+name])) as im:
+                for x,y in [(56,17),(56,53),(116,35)]+[(8+18*i,84+18*j) for j in range(3) for i in range(9)]+[(8+18*i,142) for i in range(9)]:
+                    self.assertEqual(im.getpixel((x+7,y+7)),(150,188,211,255),(name,x,y))
+                self.assertEqual(im.getpixel((176,90))[3],0)
+        for name in ("beacon.png","anvil.png","brewing_stand.png","smithing.png","loom.png","grindstone.png","cartography_table.png","stonecutter.png"):
+            self.assertNotIn(p.CONTAINER_ROOT+name,entries)
+
     def test_hud_sprites(self):
         entries=p.pack_entries()
         for name,size in (("hotbar.png",(182,22)),("hotbar_selection.png",(24,23))):
