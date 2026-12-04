@@ -150,23 +150,23 @@ def process(archive_path):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#eaf7ff">
-<meta name="description" content="Скачайте Sparky Launcher для Minecraft. Установка один раз, дальнейшие обновления автоматически.">
+<meta name="description" content="Скачайте Sparky Launcher для Minecraft на Windows 10 и 11.">
 <title>Sparky Launcher — скачать</title>
 <style>
-:root{{--bg:#eaf7ff;--blue:#69bfe9;--ink:#19384e;--muted:#607d91;--white:#fff}}
-*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;background:linear-gradient(145deg,#eaf7ff,#f8fcff 58%,#e4f4ff);color:var(--ink);font:16px/1.6 "Segoe UI",Arial,sans-serif;display:grid;place-items:center;padding:24px}}
-main{{width:min(760px,100%);background:var(--white);border:1px solid #d5ecfa;border-radius:28px;padding:clamp(28px,6vw,56px);box-shadow:0 24px 70px #8bbbd333}}
-.kicker{{color:#318fbe;font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:12px}}h1{{font-size:clamp(36px,7vw,56px);line-height:1.08;margin:12px 0}}p{{color:var(--muted)}}.version{{display:inline-block;background:#e8f6ff;border-radius:999px;padding:6px 14px;font-weight:700;color:#247ba8}}
-a.download{{display:inline-flex;align-items:center;justify-content:center;margin:24px 0 12px;padding:15px 25px;background:var(--blue);color:#10344b;text-decoration:none;font-weight:800;border-radius:14px;box-shadow:0 8px 20px #69bfe944}}a.download:hover{{background:#91d3f3}}
-.features{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:24px}}.feature{{background:#f4faff;border:1px solid #e0f0fa;border-radius:14px;padding:14px}}.feature strong{{display:block}}small{{color:var(--muted)}}footer{{margin-top:32px;font-size:13px;color:var(--muted)}}footer a{{color:#318fbe}}
+:root{{--blue:#69bfe9;--ink:#19384e;--muted:#607d91}}
+*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;min-height:100svh;background:linear-gradient(145deg,#eaf7ff,#f8fcff 58%,#e4f4ff);color:var(--ink);font:16px/1.6 "Segoe UI",Arial,sans-serif;display:grid;place-items:center;padding:20px}}
+main{{width:min(560px,100%);background:#fff;border:1px solid #d5ecfa;border-radius:28px;padding:clamp(24px,6vw,48px);box-shadow:0 24px 70px #8bbbd333;text-align:center}}
+h1{{font-size:clamp(28px,7vw,46px);line-height:1.15;margin:0 0 12px}}p{{color:var(--muted);margin:0 0 20px}}.version{{display:inline-block;background:#e8f6ff;border-radius:999px;padding:6px 14px;font-weight:700;color:#247ba8}}
+a.download{{display:block;margin:20px 0 10px;padding:14px 18px;background:var(--blue);color:#10344b;text-decoration:none;font-weight:800;border-radius:14px;box-shadow:0 8px 20px #69bfe944}}a.download:hover{{background:#91d3f3}}a:focus-visible{{outline:3px solid #247ba8;outline-offset:4px}}
+small{{color:var(--muted)}}footer{{margin-top:24px;font-size:13px;color:var(--muted)}}footer a{{color:#318fbe}}
 </style></head>
-<body><main><div class="kicker">Sparky Launcher</div><h1>Твой Minecraft.<br>Твои приключения.</h1>
-<p>Установи лаунчер один раз. Новые версии будут загружаться и устанавливаться прямо из приложения — без повторного ручного скачивания установщика.</p>
-<span class="version">Актуальная версия v. {html.escape(version)}</span><br>
-<a class="download" href="{installer_url}" download>Скачать установщик для Windows x64</a>
-<div><small>Windows 10 / 11 · EXE · SHA-256 проверяется лаунчером перед обновлением</small></div>
-<div class="features"><div class="feature"><strong>Автообновления</strong><small>Проверка новых версий внутри лаунчера</small></div><div class="feature"><strong>Светло-голубой дизайн</strong><small>Утверждённый интерфейс Ice Side News 2</small></div><div class="feature"><strong>Безопасная доставка</strong><small>Подпись издателя Ed25519 и SHA-256</small></div></div>
-<footer>© Sparky Launcher · <a href="https://sparky-monitoring.ru/">Sparky Monitoring</a></footer></main></body></html>
+<body><main><h1>Sparky Launcher</h1>
+<p>Твой Minecraft. Твои приключения.</p>
+<span class="version">v. {html.escape(version)}</span>
+<a class="download" href="{installer_url}" download>Скачать лаунчер</a>
+<div><small>Windows 10 / 11 · 64-бит</small></div>
+<footer>© Sparky Launcher · <a href="https://sparky-monitoring.ru/">Sparky Monitoring</a></footer>
+</main></body></html>
 """
         page_fd,page_tmp=tempfile.mkstemp(prefix="index-",suffix=".html",dir=WEBROOT)
         try:
