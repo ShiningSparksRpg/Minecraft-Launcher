@@ -84,10 +84,11 @@ def create_world_backup(game_dir: str | Path, world_name: str, destination: str 
             if total > MAX_TOTAL_BYTES or len(entries) >= MAX_FILES:
                 raise BackupError("Мир превышает ограничения резервного копирования")
             entries.append(path)
+    entries.sort(key=lambda item: item.relative_to(world).as_posix().casefold())
     fd, temp_name = tempfile.mkstemp(prefix="sparky-world-", suffix=".part", dir=destination.parent)
     os.close(fd)
     try:
-        with zipfile.ZipFile(temp_name, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(temp_name, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
             for path in entries:
                 archive.write(path, (Path(world_name) / path.relative_to(world)).as_posix())
         with zipfile.ZipFile(temp_name, "r") as archive:
