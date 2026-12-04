@@ -212,7 +212,7 @@ def _resolve_version(version: dict, minecraft_version: str, loader: str,
             continue
         dep_project = dependency.get("project_id")
         if dep_project:
-            _resolve_project(dep_project, visited_projects, visited_versions, planned)
+            _resolve_project(dep_project, minecraft_version, loader, visited_projects, visited_versions, planned)
         elif dependency.get("version_id"):
             dep_version_id = dependency["version_id"]
             if not isinstance(dep_version_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", dep_version_id):
