@@ -321,6 +321,14 @@ def pack_entries(game_dir=None):
     return entries
 
 
+def preview_entries(game_dir=None):
+    """Return generated GUI textures for a read-only launcher preview."""
+    entries = container_sprites()
+    if game_dir is not None:
+        entries.update(local_container_sprites(game_dir))
+    return dict(sorted(entries.items()))
+
+
 def build_pack(game_dir=None):
     stream=BytesIO()
     with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_DEFLATED) as z:
