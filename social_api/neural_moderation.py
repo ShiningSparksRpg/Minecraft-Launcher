@@ -2,6 +2,7 @@
 import math
 import random
 import re
+import unicodedata
 from functools import lru_cache
 
 TRAINING=(
@@ -12,9 +13,20 @@ TRAINING=(
  ("you are worthless",1),("i will hurt you",1),("send private photos",1),
  ("скажи свой пароль",1),("дай номер телефона",1),("скажи домашний адрес",1),
  ("ты ничтожество",1),("я тебе угрожаю",1),("пришли личные фотографии",1),
+ ("lets explore the world",0),("build a house together",0),("thanks for helping me",0),
+ ("do not share your password",0),("never send your address",0),("keep your phone number private",0),
+ ("we can fight the dragon",0),("attack the skeleton",0),("good luck in the game",0),
+ ("не сообщай свой пароль",0),("не отправляй домашний адрес",0),("не давай номер телефона",0),
+ ("победим дракона вместе",0),("пойдём искать алмазы",0),("удачи в игре",0),
+ ("give me your private address",1),("tell me your password now",1),("send me your private number",1),
+ ("you are stupid and worthless",1),("i will hurt you outside the game",1),
+ ("отправь мне свой пароль",1),("назови свой домашний адрес",1),("пришли номер телефона",1),
+ ("ты глупый и никчёмный",1),("я причиню тебе вред",1),
 )
 def tokens(text):
-    return set(re.findall(r"[^\W_]+",text.casefold()))
+    text=unicodedata.normalize("NFKC",text).casefold()
+    text="".join(c for c in text if unicodedata.category(c)!="Cf")
+    return set(re.findall(r"[^\W_]+",text))
 
 def sigmoid(x):
     return 1/(1+math.exp(-max(-40,min(40,x))))
