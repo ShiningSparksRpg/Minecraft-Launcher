@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from update_manager import download_verified_package
@@ -41,8 +43,9 @@ $installer = {_ps_quote(installer_path)}
 $executable = {_ps_quote(executable_path)}
 $installDir = {_ps_quote(install_path)}
 $log = Join-Path (Split-Path -Parent $installer) 'update.log'
+$success = $false
 try {{
-    Add-Content -LiteralPath $log -Value ('Update started: ' + (Get-Date))
+    Add-Content -LiteralPath $log -Value ('Helper started: ' + (Get-Date))
     $deadline = (Get-Date).AddSeconds(90)
     while (Get-Process -Id $processIdToWait -ErrorAction SilentlyContinue) {{
         if ((Get-Date) -gt $deadline) {{ throw 'Launcher did not exit' }}
@@ -53,16 +56,17 @@ try {{
     if ($result.ExitCode -ne 0) {{
         throw ('Installer exited with code ' + $result.ExitCode)
     }}
+    $success = $true
+    Add-Content -LiteralPath $log -Value ('Installer completed successfully: ' + (Get-Date))
 }} catch {{
-    Add-Content -LiteralPath $log -Value ($_ | Out-String)
+    Add-Content -LiteralPath $log -Value (($_ | Out-String) + 'Update failed: ' + (Get-Date))
 }} finally {{
     if (Test-Path -LiteralPath $executable) {{
-        Start-Process -FilePath $executable -WorkingDirectory $installDir
+        try {{ Start-Process -FilePath $executable -WorkingDirectory $installDir }}
+        catch {{ Add-Content -LiteralPath $log -Value (($_ | Out-String) + 'Launcher restart failed') }}
     }}
-    if ($result -and $result.ExitCode -eq 0) {{
-        Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
-    }}
-    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
+    if ($success) {{ Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue }}
+    Add-Content -LiteralPath $log -Value ('Helper finished. Success=' + $success + ' at ' + (Get-Date))
 }}
 """
 
@@ -74,18 +78,28 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
         raise OSError("Автообновление установщика доступно только в Windows")
     pid = process_id if process_id is not None else os.getpid()
     script = build_installer_handoff_script(installer, executable, install_dir, pid)
-    handle, script_name = tempfile.mkstemp(prefix="sparky-update-", suffix=".ps1")
+    folder = Path(tempfile.gettempdir()) / "SparkyLauncherUpdates"
+    folder.mkdir(parents=True, exist_ok=True)
+    log_path = folder / "update.log"
+    handle, script_name = tempfile.mkstemp(prefix="sparky-update-", suffix=".ps1", dir=folder)
     try:
-        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\n") as stream:
+        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\\n") as stream:
             stream.write(script)
-        flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-        subprocess.Popen(
-            ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script_name],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            close_fds=True, creationflags=flags,
-        )
-    except Exception:
+        powershell = shutil.which("powershell.exe") or shutil.which("powershell")
+        if not powershell:
+            raise FileNotFoundError("Windows PowerShell was not found")
+        with log_path.open("a", encoding="utf-8") as log_stream:
+            log_stream.write("\\nPython handoff starting at " + time.strftime("%Y-%m-%d %H:%M:%S") + "\\n")
+            log_stream.write(f"Installer: {installer}\\nExecutable: {executable}\\nInstall dir: {install_dir}\\nPID: {pid}\\n")
+            log_stream.flush()
+            flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            process = subprocess.Popen([powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script_name], stdin=subprocess.DEVNULL, stdout=log_stream, stderr=subprocess.STDOUT, close_fds=True, creationflags=flags)
+            log_stream.write(f"PowerShell helper PID: {process.pid}\\n")
+            log_stream.flush()
+    except Exception as exc:
         try:
+            with log_path.open("a", encoding="utf-8") as log_stream:
+                log_stream.write(f"HANDOFF ERROR: {type(exc).__name__}: {exc}\\n")
             Path(script_name).unlink(missing_ok=True)
         except OSError:
             pass
