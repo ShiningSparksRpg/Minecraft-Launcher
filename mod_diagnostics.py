@@ -13,6 +13,7 @@ def inspect_mods(game_dir, loader):
     ids = {}
     provided = set()
     dependencies = []
+    declared_conflicts = []
     if folder.is_symlink() or not folder.is_dir():
         return issues
     for path in sorted(folder.iterdir()):
@@ -52,8 +53,15 @@ def inspect_mods(game_dir, loader):
                     if isinstance(aliases, list):
                         provided.update(alias for alias in aliases if isinstance(alias, str))
                     required = data.get("depends", {})
+                    conflicts = data.get("conflicts", {})
+                    breaks = data.get("breaks", {})
                     if loader == "fabric" and isinstance(required, dict):
                         dependencies.append((path.name, set(required)))
+                    if loader == "fabric":
+                        if isinstance(conflicts, dict):
+                            declared_conflicts.append((path.name, "конфликтует", set(conflicts)))
+                        if isinstance(breaks, dict):
+                            declared_conflicts.append((path.name, "не поддерживает", set(breaks)))
                     if isinstance(mod_id, str) and mod_id:
                         if mod_id in ids:
                             issues.append((path.name, "Повтор ID мода: " + mod_id))
@@ -66,4 +74,8 @@ def inspect_mods(game_dir, loader):
         for filename, required in dependencies:
             for dependency in sorted(required - known):
                 issues.append((filename, "Возможно отсутствует зависимость: " + dependency))
+        for filename, relation, targets in declared_conflicts:
+            for target in sorted(targets & known):
+                if target not in {"minecraft", "java", "fabricloader"}:
+                    issues.append((filename, f"Объявлено, что мод {relation} установленный мод: {target}"))
     return issues
