@@ -148,7 +148,7 @@ class ResourcePackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             outside = root / "outside.txt"
-            outside.write_text("resourcePacks:[\\"vanilla\\"]\\n", encoding="utf-8")
+            outside.write_text('resourcePacks:["vanilla"]\n', encoding="utf-8")
             options = root / "options.txt"
             try:
                 options.symlink_to(outside)
