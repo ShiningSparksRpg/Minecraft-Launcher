@@ -263,7 +263,7 @@ def run_minecraft(config_data, callbacks, finish_callback):
         if target_server:
             from connection_history import record_confirmed_connection
             record_confirmed_connection(
-                Path(GAME_DIR) / "connection_history.json",
+                Path(game_dir) / "connection_history.json",
                 address=target_server,
                 nickname=nickname,
                 version=minecraft_version,
