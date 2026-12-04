@@ -44,6 +44,22 @@ class SocialHTTPTests(unittest.TestCase):
         token=result["token"]
         return self.call("/me",token=token)[1]["data"]["id"],token
 
+    def test_moderation_permissions(self):
+        a,ta=self.account("SnowFox")
+        b,tb=self.account("IceWolf")
+        self.assertEqual(self.call("/moderation/reports")[0],401)
+        self.assertEqual(self.call("/moderation/reports",token=ta)[0],403)
+        self.assertEqual(self.call("/report",{"target":b,"reason":"spam"},ta)[0],200)
+        self.assertEqual(self.call("/moderation/review",{"id":1,"decision":"dismissed"},ta)[0],403)
+        with self.store.db() as db:
+            db.execute("INSERT INTO moderators(user_id) VALUES(?)",(b,))
+        status,result=self.call("/moderation/reports",token=tb)
+        self.assertEqual(status,200)
+        report=result["data"][0]["id"]
+        self.assertEqual(self.call("/moderation/review",{"id":report,"decision":"escalated"},tb)[0],200)
+        self.assertEqual(self.call("/moderation/reports",token=tb)[1]["data"],[])
+        self.assertEqual(self.call("/moderation/review",{"id":report,"decision":"dismissed"},tb)[0],400)
+
     def test_auth_privacy_logout(self):
         self.assertEqual(self.call("/me")[0],401)
         _,token=self.account("SnowFox")
