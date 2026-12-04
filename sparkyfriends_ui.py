@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 from urllib.error import HTTPError
 import customtkinter as ctk
+from tkinter import messagebox
 
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
@@ -15,7 +16,8 @@ class FriendsWindow(ctk.CTkToplevel):
     def __init__(self,parent,port=8765):
         super().__init__(parent,fg_color="#EAF6FF")
         self.title("SparkyFriends")
-        self.geometry("760x640")
+        self.geometry("820x700")
+        self.minsize(720,580)
         self.token=None
         self.busy=False
         self.poll_id=None
@@ -146,7 +148,29 @@ class FriendsWindow(ctk.CTkToplevel):
 
     def render_profile(self,data):
         self.reset_cards()
-        self.card(data["nick"],"Личная анкета • скрыта от публичного поиска")
+        self.card(data["nick"],"Личная анкета • данные видны только вам")
+        frame=self.card("Игровые предпочтения","Выберите режим, язык и версию Minecraft.")
+        modes={"Не выбран":"","Выживание":"survival","Творчество":"creative","RPG":"rpg","PvP":"pvp"}
+        languages={"Не выбран":"","Русский":"ru","English":"en","Deutsch":"de","Français":"fr","Español":"es"}
+        versions={"Не выбрана":"","1.21.11":"1.21.11","1.21.1":"1.21.1","1.20.1":"1.20.1","1.16.5":"1.16.5","1.12.2":"1.12.2"}
+        current=data.get("version","")
+        if current and current not in versions.values():
+            versions[current]=current
+        fields=[]
+        for title,choices,key in (("Режим",modes,"mode"),("Язык",languages,"language"),("Версия",versions,"version")):
+            ctk.CTkLabel(frame,text=title,text_color="#24577D").pack(anchor="w",padx=12)
+            field=ctk.CTkOptionMenu(frame,values=list(choices),fg_color="#377DAA",button_color="#29658E")
+            field.set(next((label for label,value in choices.items() if value==data.get(key,"")),next(iter(choices))))
+            field.pack(fill="x",padx=12,pady=(0,8))
+            fields.append((key,choices,field))
+        def save():
+            payload={key:choices[field.get()] for key,choices,field in fields}
+            payload.update(discoverable=False,bio="")
+            self.mutate("/profile",payload,self.profile)
+        self.button(frame,"Сохранить анкету",save).pack(pady=10)
+        privacy=self.card("Конфиденциальность","Закрытый тест: публичный поиск и свободный текст отключены.")
+        ctk.CTkLabel(privacy,text="Видимость анкеты: только я",text_color="#24577D").pack(anchor="w",padx=12,pady=8)
+        self.buttons(privacy,[("Мои нарушения",self.history)])
 
     def search(self):
         self.reset_cards()
@@ -177,11 +201,15 @@ class FriendsWindow(ctk.CTkToplevel):
             self.card("Пока нет друзей")
         for player in rows:
             target=player["id"]
-            self.buttons(self.card(player["nick"]),[
+            self.buttons(self.card(player["nick"],"Взаимная дружба • общение готовыми фразами"),[
                 ("Чат",lambda t=target:self.chat(t)),
                 ("Удалить",lambda t=target:self.mutate("/friends/remove",{"target":t},self.friends)),
-                ("Блокировать",lambda t=target:self.mutate("/block",{"target":t},self.friends)),
+                ("Блокировать",lambda t=target,n=player["nick"]:self.confirm_block(t,n)),
                 ("Жалоба",lambda t=target:self.mutate("/report",{"target":t,"reason":"other"},self.friends))])
+
+    def confirm_block(self,target,nick):
+        if messagebox.askyesno("Блокировка игрока",f"Заблокировать {nick}? Дружба будет удалена, общение и совместные группы ограничены.",parent=self):
+            self.mutate("/block",{"target":target},self.friends)
 
     def chat(self,target):
         self.request_async("/messages?"+urlencode({"target":target}),None,lambda response:self.render_chat(target,response["data"]))
@@ -226,7 +254,7 @@ class FriendsWindow(ctk.CTkToplevel):
 
     def render_notifications(self,rows):
         self.reset_cards()
-        labels={"friend_match":"Новый друг","message":"Новое сообщение","party_invite":"Приглашение в группу"}
+        labels={"friend_match":"Новый друг","message":"Новое сообщение","party_invite":"Приглашение в группу","moderation_warning":"Предупреждение модерации","moderation_mute":"Временное ограничение","appeal_accepted":"Обжалование принято","appeal_rejected":"Обжалование отклонено"}
         for item in rows:
             self.buttons(self.card(labels.get(item["kind"],"Уведомление"),"Прочитано" if item["seen"] else "Новое"),[
                 ("Прочитано",lambda i=item["id"]:self.mutate("/notifications/seen",{"id":i},self.notifications))])
