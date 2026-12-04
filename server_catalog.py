@@ -28,8 +28,14 @@ def add_server(name: str, address: str):
     except ValueError as exc:
         raise ValueError("Укажите корректный домен или IPv4-адрес и порт от 1 до 65535.") from exc
     rows = _load()
-    if any(x.get("address", "").lower() == address for x in rows):
-        raise ValueError("Этот сервер уже добавлен.")
+    identity = parse_server_address(address)
+    for row in rows:
+        try:
+            existing = parse_server_address(row.get("address")) if isinstance(row, dict) else None
+        except ValueError:
+            continue
+        if existing == identity:
+            raise ValueError("Этот сервер уже добавлен.")
     rows.append({"name": name, "address": address, "favorite": True})
     _save(rows)
     return rows[-1]

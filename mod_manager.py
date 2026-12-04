@@ -20,6 +20,7 @@ from mod_diagnostics import inspect_mods
 
 MAX_MOD_BYTES = 250 * 1024 * 1024
 MAX_JAR_ENTRIES = 100000
+MAX_EXPANDED_JAR_BYTES = 1024 * 1024 * 1024
 _AUDIT_CACHE: dict[tuple, dict] = {}
 MAX_AUDIT_CACHE_ENTRIES = 24
 LOADERS = {"fabric", "forge", "neoforge", "quilt"}
@@ -68,7 +69,7 @@ def inspect_mod_package(source: str | Path, loader: str) -> dict:
     try:
         with zipfile.ZipFile(path, "r") as archive:
             entries = archive.infolist()
-            if not entries or len(entries) > MAX_JAR_ENTRIES or archive.testzip():
+            if not entries or len(entries) > MAX_JAR_ENTRIES:
                 raise ModManagerError("JAR повреждён или содержит слишком много записей")
             names = [entry.filename for entry in entries]
             if len(names) != len(set(names)):
@@ -77,10 +78,14 @@ def inspect_mod_package(source: str | Path, loader: str) -> dict:
                    (entry.compress_size and entry.file_size / entry.compress_size > 200)
                    for entry in entries):
                 raise ModManagerError("В JAR обнаружен подозрительный размер или степень сжатия")
+            if sum(entry.file_size for entry in entries) > MAX_EXPANDED_JAR_BYTES:
+                raise ModManagerError("Распакованный JAR превышает допустимый размер")
             for entry in entries:
                 mode = (entry.external_attr >> 16) & 0xFFFF
                 if stat.S_ISLNK(mode):
                     raise ModManagerError("Символические ссылки внутри JAR запрещены")
+            if archive.testzip():
+                raise ModManagerError("JAR повреждён")
             markers = {
                 "fabric": "fabric.mod.json",
                 "quilt": "quilt.mod.json",

@@ -193,7 +193,10 @@ def run_minecraft(config_data, callbacks, finish_callback):
         os.makedirs(game_dir, exist_ok=True)
 
         from java_runtime import required_java_for_version
-        required_java = required_java_for_version(minecraft_version)
+        from runtime_install import read_java_spec, ensure_runtime
+        stage = "Требования Java"
+        java_spec = read_java_spec(minecraft_version, game_dir)
+        required_java = java_spec[1] if java_spec else required_java_for_version(minecraft_version)
         stage = "Поиск Java"
         java_path, java_version = None, None
         if profile_java and os.path.isfile(profile_java):
@@ -204,8 +207,9 @@ def run_minecraft(config_data, callbacks, finish_callback):
         if not java_path:
             java_path, java_version = find_java(required_java, required_java)
         if not java_path:
-            from runtime_install import ensure_runtime
-            java_path, java_version = ensure_runtime(minecraft_version, game_dir, required_java, callbacks, mclib)
+            java_path, java_version = ensure_runtime(
+                minecraft_version, game_dir, java_spec[1] if java_spec else None, callbacks, mclib
+            )
 
         stage = "Установка Minecraft и загрузчика"
         target_version = _installed_version_id(game_dir, minecraft_version, loader)
@@ -256,18 +260,32 @@ def run_minecraft(config_data, callbacks, finish_callback):
             except Exception:
                 # Local/offline profiles remain usable; premium auth is never faked.
                 pass
-        # Verify the executable before starting Minecraft.
+        # Installation may have supplied more accurate Java requirements.
+        stage = "Проверка Java перед запуском"
+        installed_spec = read_java_spec(minecraft_version, game_dir)
+        expected_java = installed_spec[1] if installed_spec else java_version
         from java_runtime import java_major as verify_java_major
-        if not java_path or not Path(java_path).is_file() or verify_java_major(str(java_path)) != java_version:
-            from runtime_install import ensure_runtime
+        if (not java_path or not Path(java_path).is_file() or
+                java_version != expected_java or verify_java_major(str(java_path)) != expected_java):
             java_path, java_version = ensure_runtime(
-                minecraft_version, game_dir, None, callbacks, mclib
+                minecraft_version, game_dir, expected_java, callbacks, mclib
             )
 
         java_path = str(Path(java_path).resolve())
 
         if not Path(java_path).is_file():
             raise RuntimeError("Исполняемый файл Java не найден.")
+
+        stage = "Диагностика модов"
+        mod_warnings = []
+        try:
+            from mod_diagnostics import inspect_mods
+            mod_warnings = inspect_mods(game_dir, loader)
+        except (OSError, ValueError):
+            mod_warnings = [("mods", "Не удалось выполнить диагностику модов")]
+        # Warnings are advisory: do not remove or disable user mods.
+        if mod_warnings:
+            callbacks["setStatus"](f"Моды: обнаружено предупреждений — {len(mod_warnings)}")
 
         options = {
             "username": nickname,
@@ -322,6 +340,10 @@ def run_minecraft(config_data, callbacks, finish_callback):
         with log_path.open("a", encoding="utf-8", errors="replace") as game_log:
             stage = "Запуск процесса Java"
             game_log.write(f"Java executable: {java_path}\n")
+            for filename, reason in mod_warnings[:100]:
+                clean_filename = str(filename).replace("\r", " ").replace("\n", " ")[:255]
+                clean_reason = str(reason).replace("\r", " ").replace("\n", " ")[:500]
+                game_log.write(f"Mod warning: {clean_filename}: {clean_reason}\n")
             game_log.flush()
             proc = subprocess.Popen(
                 command,

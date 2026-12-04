@@ -102,8 +102,10 @@ def diagnose_fps(game_dir: str, *, total_ram_bytes: int | None = None,
     log_path = Path(game_dir) / "logs" / "latest.log"
     if log_path.is_file() and not log_path.is_symlink():
         try:
-            if log_path.stat().st_size <= 8 * 1024 * 1024:
-                text = log_path.read_text(encoding="utf-8", errors="replace")
+            # Read the newest bounded portion even when the log is large.
+            with log_path.open("rb") as stream:
+                stream.seek(max(0, log_path.stat().st_size - 8 * 1024 * 1024))
+                text = stream.read(8 * 1024 * 1024).decode("utf-8", errors="replace")
                 patterns = (
                     ("out_of_memory", "OutOfMemoryError", "Недостаточно памяти Java: проверьте выделение ОЗУ."),
                     ("gc_pressure", "GC overhead limit exceeded", "Java тратит слишком много времени на сборку мусора."),
