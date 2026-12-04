@@ -26,14 +26,14 @@ class VerifiedGameFiles(
     @Synchronized
     fun install(root: File, artifact: GameArtifact): File {
         requireOfficialUrl(artifact.url, setOf("piston-data.mojang.com", "launcher.mojang.com",
-            "libraries.minecraft.net", "resources.download.minecraft.net", "piston-meta.mojang.com"))
-        require(artifact.bytes in 1..(700L * 1024 * 1024))
+            "libraries.minecraft.net", "resources.download.minecraft.net", "piston-meta.mojang.com", "launchermeta.mojang.com"))
+        require(artifact.bytes in 0..(700L * 1024 * 1024))
         require(artifact.sha1.matches(Regex("[a-fA-F0-9]{40}")))
         val parts = artifact.relativePath.split("/")
         require(parts.isNotEmpty() && parts.all {
             it.matches(Regex("[A-Za-z0-9_.+-]{1,200}")) && it != "." && it != ".."
         })
-        require(root.isDirectory) { "Private game directory is missing" }
+        require(root.isDirectory && !Files.isSymbolicLink(root.toPath())) { "Private game directory is missing" }
         val base = root.canonicalFile
         var target = base
         for (part in parts) {

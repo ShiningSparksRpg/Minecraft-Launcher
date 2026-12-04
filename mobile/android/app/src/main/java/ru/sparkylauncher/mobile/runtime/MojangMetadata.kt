@@ -13,7 +13,8 @@ data class ClientDescriptor(
     val mainClass: String,
     val clientUrl: String,
     val clientSha1: String,
-    val clientBytes: Long
+    val clientBytes: Long,
+    val dependencies: GameDependencies = GameDependencies(emptyList(), emptyList(), null)
 )
 
 /** Resolve only official HTTPS metadata. No game files or executables are downloaded. */
@@ -48,7 +49,7 @@ class MojangMetadata(private val fetch: (String) -> ByteArray = ::fetchOfficialM
         val main = json.getString("mainClass")
         require(main.matches(Regex("[A-Za-z_$][A-Za-z0-9_$.]{0,199}")))
         return ClientDescriptor(version, major, component, main, clientUrl,
-            validatedSha1(client.getString("sha1")), size)
+            validatedSha1(client.getString("sha1")), size, DependencyPlanner.fromVersion(json))
     }
 
     companion object {
