@@ -10,7 +10,7 @@ from config import GAME_DIR, GAME_VERSION, MODLOADER, save_config, get_recommend
 from features import repair_client_files, apply_graphics_preset, import_from_default_minecraft
 from diagnostics import build_diagnostic_report
 from java_runtime import inspect_java
-from profile_manager import list_profiles, create_profile, delete_profile, export_profile, import_profile, update_profile_settings
+from profile_manager import list_profiles, create_profile, clone_profile, delete_profile, export_profile, import_profile, update_profile_settings
 from microsoft_auth import microsoft_login, list_microsoft_accounts, remove_microsoft_account
 from preflight import run_preflight
 from mod_manager import audit_mods, install_mod
@@ -69,6 +69,7 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(profile_actions, text="Экспорт", width=90, command=self.export_game_profile).pack(side="left", padx=4)
         ctk.CTkButton(profile_actions, text="Импорт", width=90, command=self.import_game_profile).pack(side="left", padx=4)
         ctk.CTkButton(profile_actions, text="Удалить", width=90, fg_color="#9B3434", command=self.delete_game_profile).pack(side="left", padx=4)
+        ctk.CTkButton(profile_actions, text="Клонировать", width=105, command=self.clone_game_profile).pack(side="left", padx=4)
         self.game_profile_status = ctk.CTkLabel(parent, text="Сборки хранятся отдельно от основной игры", text_color="gray")
         self.game_profile_status.pack(pady=3)
         ctk.CTkButton(parent, text="⚙ Настройки выбранной сборки", width=260, command=self.edit_game_profile_settings).pack(pady=(4, 4))
@@ -593,6 +594,36 @@ class ProfileAndSettingsTabs:
         except Exception as exc:
             messagebox.showerror("Не удалось создать сборку", str(exc))
 
+    def clone_game_profile(self):
+        profile_id = self._game_profile_labels.get(self.game_profile_combo.get())
+        if not profile_id:
+            messagebox.showwarning("Клонирование сборки", "Сначала выберите исходную сборку.", parent=self.app)
+            return
+        source = next((p for p in self._game_profiles if p["id"] == profile_id), None)
+        if not source:
+            return
+        name = simpledialog.askstring(
+            "Клонирование сборки",
+            f"Новое название для копии «{source['name']}»:",
+            initialvalue=f"{source['name']} Copy",
+            parent=self.app,
+        )
+        if not name:
+            return
+        try:
+            clone = clone_profile(profile_id, name)
+            self.refresh_game_profiles()
+            self.game_profile_combo.set(next(
+                (label for label, item_id in self._game_profile_labels.items() if item_id == clone["id"]),
+                clone["name"],
+            ))
+            self.game_profile_status.configure(
+                text=f"Создана независимая копия «{clone['name']}». Исходная сборка не изменена.",
+                text_color="#25834A",
+            )
+        except Exception as exc:
+            messagebox.showerror("Клонирование сборки", str(exc), parent=self.app)
+
     def export_game_profile(self):
         profile_id = self._game_profile_labels.get(self.game_profile_combo.get())
         if not profile_id:
@@ -721,7 +752,55 @@ class ProfileAndSettingsTabs:
             backup_actions, text="Посмотреть копии",
             command=self.show_world_backups_dialog,
         ).pack(side="left", padx=5)
+        self.auto_backup_status = ctk.CTkLabel(
+            backup_frame, text="Автокопирование выключено", text_color="#58788F",
+        )
+        self.auto_backup_status.pack(pady=(0, 5))
+        ctk.CTkButton(
+            backup_frame, text="⏱ Настроить автоматические копии",
+            command=self.configure_auto_backup_dialog,
+        ).pack(pady=(0, 10))
 
+
+    def configure_auto_backup_dialog(self):
+        from backup_scheduler import configure_schedule, normalize_schedule, ALLOWED_INTERVALS
+        settings = normalize_schedule(self.app.config_data.get("auto_world_backup"))
+        if settings["enabled"]:
+            enable = messagebox.askyesno(
+                "Автоматические копии",
+                "Автоматическое резервное копирование сейчас включено.\n\n"
+                "Да — изменить интервал и оставить включённым.\nНет — выключить.",
+                parent=self.app,
+            )
+            if not enable:
+                settings = configure_schedule(
+                    settings, enabled=False, interval_hours=settings["interval_hours"],
+                )
+                self.app.config_data["auto_world_backup"] = settings
+                save_config(self.app.config_data)
+                self.auto_backup_status.configure(text="Автокопирование выключено", text_color="#58788F")
+                return
+        interval = simpledialog.askstring(
+            "Интервал резервного копирования",
+            "Как часто создавать копии миров? Введите часы: 6, 12, 24, 48 или 72.",
+            initialvalue=str(settings["interval_hours"]),
+            parent=self.app,
+        )
+        if interval is None:
+            return
+        try:
+            hours = int(interval)
+            settings = configure_schedule(
+                settings, enabled=True, interval_hours=hours,
+            )
+            self.app.config_data["auto_world_backup"] = settings
+            save_config(self.app.config_data)
+            self.auto_backup_status.configure(
+                text=f"Автокопирование включено · каждые {hours} ч · до 7 копий на мир",
+                text_color="#25834A",
+            )
+        except Exception as exc:
+            messagebox.showerror("Автоматические копии", str(exc), parent=self.app)
 
     def _active_backup_game_dir(self):
         from game_engine import _resolve_profile
