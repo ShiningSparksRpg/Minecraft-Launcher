@@ -260,7 +260,7 @@ COMPLEX_GUI_NAMES = ("beacon.png", "anvil.png", "brewing_stand.png",
 def recolor_container(data):
     """Tint neutral pixels while retaining exact alpha, geometry and colored icons."""
     with Image.open(BytesIO(data)) as source:
-        if source.size != (256, 256):
+        if not (1 <= source.width <= 1024 and 1 <= source.height <= 1024):
             raise ValueError("Unexpected container atlas dimensions")
         image = source.convert("RGBA")
     pixels = []
