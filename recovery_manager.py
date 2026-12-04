@@ -122,8 +122,8 @@ def restore_quarantined_mod(game_dir: str | Path, filename: str, *, confirmed: b
         raise FileNotFoundError("Отключённый мод не найден")
     mods.mkdir(exist_ok=True)
     destination = mods / filename
-    if destination.exists():
-        raise FileExistsError("Мод с таким именем уже установлен; перезапись запрещена")
+    if destination.exists() or _is_reparse(destination):
+        raise FileExistsError("Мод с таким именем уже установлен или путь небезопасен; перезапись запрещена")
     os.replace(source, destination)
     return destination
 

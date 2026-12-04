@@ -190,6 +190,14 @@ def run_minecraft(config_data, callbacks, finish_callback):
         stage = "Проверка свободной памяти"
         initial_memory = psutil.virtual_memory()
         calculate_ram(requested_ram, initial_memory.available, initial_memory.total)
+        from recovery_manager import _is_reparse
+        stage = "Проверка игровой папки"
+        root = Path(game_dir).expanduser()
+        if _is_reparse(root):
+            raise RuntimeError("Игровая папка является ссылкой или junction.")
+        for name in ("versions", "libraries", "assets", "logs", "runtime", "mods"):
+            if _is_reparse(root / name):
+                raise RuntimeError(f"Папка {name} является ссылкой или junction.")
         os.makedirs(game_dir, exist_ok=True)
 
         from java_runtime import required_java_for_version

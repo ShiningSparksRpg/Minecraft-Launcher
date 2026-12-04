@@ -263,7 +263,7 @@ class ProfileAndSettingsTabs:
 
     def _run_profile_download(self, title, worker):
         main_tabs = getattr(self.app, "main_tabs", None)
-        if main_tabs and getattr(main_tabs, "_launching", False):
+        if main_tabs and (getattr(main_tabs, "_launching", False) or getattr(main_tabs, "_addon_busy", False)):
             messagebox.showwarning(title, "Сначала закройте Minecraft и дождитесь завершения текущей операции.", parent=self.app)
             return
         if main_tabs:
@@ -820,8 +820,8 @@ class ProfileAndSettingsTabs:
 
     def _ensure_game_stopped_for_backup(self):
         main_tabs = getattr(self.app, "main_tabs", None)
-        if main_tabs and getattr(main_tabs, "_launching", False):
-            raise RuntimeError("Сначала закройте Minecraft и дождитесь завершения запуска.")
+        if main_tabs and (getattr(main_tabs, "_launching", False) or getattr(main_tabs, "_addon_busy", False)):
+            raise RuntimeError("Закройте Minecraft и дождитесь завершения установки дополнений.")
 
     def create_world_backup_dialog(self):
         try:
@@ -1072,9 +1072,10 @@ class ProfileAndSettingsTabs:
             messagebox.showerror("SPARKY · Требуется настройка", body)
 
     def analyze_last_crash(self):
-        from crash_analyzer import analyze_latest_crash
         try:
-            name, findings = analyze_latest_crash(GAME_DIR)
+            directory, _, _ = self._active_mod_context()
+            report = recovery_report(directory)
+            name, findings = report["report"], report["findings"]
             details = "\n\n".join(
                 f"{item['category'].upper()}: {item['advice']}" for item in findings
             )
@@ -1172,8 +1173,10 @@ class ProfileAndSettingsTabs:
         from game_engine import _resolve_profile
         from java_runtime import required_java_for_version, java_major
         try:
-            version, _, _, _, custom_java = _resolve_profile(self.app.config_data)
-            required = required_java_for_version(version)
+            version, _, directory, _, custom_java = _resolve_profile(self.app.config_data)
+            from runtime_install import read_java_spec
+            spec = read_java_spec(version, directory)
+            required = spec[1] if spec else required_java_for_version(version)
             if custom_java and java_major(custom_java) == required:
                 info = {"ok": True, "path": custom_java, "message": f"Java {required} готова к запуску."}
             else:
@@ -1208,10 +1211,11 @@ class ProfileAndSettingsTabs:
         if messagebox.askyesno("Починка клиента", "Переместить системные папки игры (assets, libraries, versions) в repair-backups для последующей переустановки? Это может занять дополнительное место на диске. Ваши миры, скриншоты и ресурспаки сохранятся."):
             from game_engine import _resolve_profile
             try:
-                if getattr(self.app, "main_tabs", None) and self.app.main_tabs._launching:
-                    raise RuntimeError("Сначала завершите Minecraft или установку игры.")
-                repair_client_files(_resolve_profile(self.app.config_data)[2])
+                self._ensure_game_stopped_for_backup()
+                backup = repair_client_files(_resolve_profile(self.app.config_data)[2])
+                from game_engine import _INSTALLED_VERSION_CACHE
+                _INSTALLED_VERSION_CACHE.clear()
             except Exception as exc:
                 messagebox.showerror("Ошибка ремонта", str(exc))
                 return
-            messagebox.showinfo("Готово", "Файлы очищены! Нажмите «Играть» на главном экране для переустановки клиента.")
+            messagebox.showinfo("Готово", f"Системные файлы сохранены в:\n{backup}\n\nНажмите «Играть» для переустановки клиента." if backup else "Системные папки отсутствуют. Нажмите «Играть» для установки клиента.")
