@@ -101,7 +101,7 @@ def record_modrinth_install(game_dir: str | Path, project_id: str, title: str,
     version = max(versions, key=lambda item: str(item.get("date_published", "")))
     file_info = catalog._select_jar(version)
     filename = Path(file_info["filename"]).name
-    if filename not in installed_files or not re.fullmatch(r"[A-Za-z0-9_.-]{1,180}\\.jar", filename, re.I):
+    if filename not in installed_files or not re.fullmatch(r"[A-Za-z0-9_.-]{1,180}\.jar", filename, re.I):
         raise ModrinthUpdateError("Основной JAR проекта не найден среди установленных файлов")
     target = root / "mods" / filename
     mods = root / "mods"
@@ -164,7 +164,7 @@ def update_modrinth_project(game_dir: str | Path, project_id: str) -> dict:
     if not isinstance(item, dict):
         raise ModrinthUpdateError("Этот мод не установлен через каталог Sparky")
     filename = item.get("filename", "")
-    if not isinstance(filename, str) or Path(filename).name != filename or not re.fullmatch(r"[A-Za-z0-9_.-]{1,180}\\.jar", filename, re.I):
+    if not isinstance(filename, str) or Path(filename).name != filename or not re.fullmatch(r"[A-Za-z0-9_.-]{1,180}\.jar", filename, re.I):
         raise ModrinthUpdateError("В списке Modrinth-модов обнаружено небезопасное имя файла")
     mods = root / "mods"
     target = mods / filename
