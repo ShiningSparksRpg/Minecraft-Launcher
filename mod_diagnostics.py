@@ -77,5 +77,5 @@ def inspect_mods(game_dir, loader):
         for filename, relation, targets in declared_conflicts:
             for target in sorted(targets & known):
                 if target not in {"minecraft", "java", "fabricloader"}:
-                    issues.append((filename, f"Объявлено, что мод {relation} установленный мод: {target}"))
+                    issues.append((filename, f"Условие «{relation}» для установленного мода {target}; диапазон версии требует проверки"))
     return issues
