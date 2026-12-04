@@ -330,6 +330,100 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
         ctk.CTkButton(parent, text="Синхронизировать серверные моды", command=lambda: self.release_task(True)).pack(pady=5)
 
+        backup_frame = ctk.CTkFrame(parent, fg_color="#FFFFFF", corner_radius=10)
+        backup_frame.pack(fill="x", padx=24, pady=(12, 8))
+        ctk.CTkLabel(
+            backup_frame, text="Миры Minecraft · Резервные копии",
+            font=("Arial", 15, "bold"), text_color="#24577D",
+        ).pack(pady=(10, 3))
+        ctk.CTkLabel(
+            backup_frame,
+            text="Создавайте ZIP-копии миров и восстанавливайте их без перезаписи существующих миров.",
+            text_color="#58788F", wraplength=520,
+        ).pack(padx=12, pady=(0, 7))
+        backup_actions = ctk.CTkFrame(backup_frame, fg_color="transparent")
+        backup_actions.pack(pady=(0, 10))
+        ctk.CTkButton(
+            backup_actions, text="📦 Создать резервную копию",
+            command=self.create_world_backup_dialog,
+        ).pack(side="left", padx=5)
+        ctk.CTkButton(
+            backup_actions, text="↩ Восстановить из ZIP",
+            command=self.restore_world_backup_dialog,
+        ).pack(side="left", padx=5)
+
+
+    def _active_backup_game_dir(self):
+        from game_engine import _resolve_profile
+        return _resolve_profile(self.app.config_data)[2]
+
+    def _ensure_game_stopped_for_backup(self):
+        main_tabs = getattr(self.app, "main_tabs", None)
+        if main_tabs and getattr(main_tabs, "_launching", False):
+            raise RuntimeError("Сначала закройте Minecraft и дождитесь завершения запуска.")
+
+    def create_world_backup_dialog(self):
+        try:
+            self._ensure_game_stopped_for_backup()
+            from world_backup import list_worlds, create_world_backup, inspect_world_backup
+            game_dir = self._active_backup_game_dir()
+            worlds = list_worlds(game_dir)
+            if not worlds:
+                messagebox.showinfo("Резервная копия", "В выбранной сборке пока нет сохранённых миров.")
+                return
+            names = [item["name"] for item in worlds]
+            selected = simpledialog.askstring(
+                "Резервная копия мира",
+                "Введите точное название мира:\n\n" + "\n".join(names[:30]),
+                parent=self.app,
+            )
+            if selected is None:
+                return
+            if selected not in names:
+                raise ValueError("Мир с таким названием не найден в выбранной сборке.")
+            path = filedialog.asksaveasfilename(
+                title="Сохранить резервную копию мира",
+                defaultextension=".zip",
+                initialfile=f"{selected}-backup.zip",
+                filetypes=[("ZIP архив", "*.zip")],
+            )
+            if not path:
+                return
+            archive = create_world_backup(game_dir, selected, path)
+            report = inspect_world_backup(archive)
+            size_mb = report["total_bytes"] / (1024 * 1024)
+            messagebox.showinfo(
+                "Резервная копия создана",
+                f"Мир: {selected}\nФайлов: {report['file_count']}\nРазмер данных: {size_mb:.1f} МБ\n"
+                f"SHA-256: {report['sha256']}",
+            )
+        except Exception as exc:
+            messagebox.showerror("Резервная копия", str(exc))
+
+    def restore_world_backup_dialog(self):
+        try:
+            self._ensure_game_stopped_for_backup()
+            from world_backup import inspect_world_backup, restore_world_backup
+            game_dir = self._active_backup_game_dir()
+            source = filedialog.askopenfilename(
+                title="Выберите резервную копию мира",
+                filetypes=[("ZIP архив", "*.zip")],
+            )
+            if not source:
+                return
+            report = inspect_world_backup(source)
+            if not messagebox.askyesno(
+                "Восстановление мира",
+                f"Архив проверен.\nФайлов: {report['file_count']}\n"
+                f"Размер: {report['total_bytes'] / (1024 * 1024):.1f} МБ\n\n"
+                "Восстановить мир? Существующий мир с таким именем не будет перезаписан.",
+            ):
+                return
+            restored = restore_world_backup(game_dir, source)
+            messagebox.showinfo("Мир восстановлен", f"Мир восстановлен в папку:\n{restored}")
+        except Exception as exc:
+            messagebox.showerror("Восстановление мира", str(exc))
+
 
     def show_performance_advice(self):
         """Show hardware-based FPS/RAM guidance without silently changing game settings."""
