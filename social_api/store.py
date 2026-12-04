@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS likes(sender INTEGER REFERENCES accounts(id), recipie
 CREATE TABLE IF NOT EXISTS blocks(sender INTEGER REFERENCES accounts(id), recipient INTEGER REFERENCES accounts(id), PRIMARY KEY(sender,recipient));
 CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, reporter INTEGER REFERENCES accounts(id), target INTEGER REFERENCES accounts(id), reason TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(reporter,target));
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES accounts(id), kind TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, sender INTEGER NOT NULL REFERENCES accounts(id), recipient INTEGER NOT NULL REFERENCES accounts(id), phrase TEXT NOT NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS parties(id INTEGER PRIMARY KEY, owner INTEGER NOT NULL REFERENCES accounts(id), mode TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS party_members(party INTEGER REFERENCES parties(id) ON DELETE CASCADE, user_id INTEGER REFERENCES accounts(id), PRIMARY KEY(party,user_id));
+CREATE TABLE IF NOT EXISTS party_invites(party INTEGER REFERENCES parties(id) ON DELETE CASCADE, user_id INTEGER REFERENCES accounts(id), PRIMARY KEY(party,user_id));
 """
 class SocialError(ValueError):
     pass
@@ -161,3 +165,70 @@ class SocialStore:
     def remove_friend(self,user,target):
         with self.db() as db:
             db.execute("DELETE FROM likes WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",(user,target,target,user))
+
+    def _friends(self,db,user,target):
+        return bool(db.execute("""SELECT 1 FROM likes a JOIN likes b ON a.sender=b.recipient AND a.recipient=b.sender
+            WHERE a.sender=? AND a.recipient=? AND NOT EXISTS(SELECT 1 FROM blocks WHERE
+            (sender=? AND recipient=?) OR (sender=? AND recipient=?))""",(user,target,user,target,target,user)).fetchone())
+
+    def send_message(self,user,target,phrase):
+        # Preset gaming phrases only until free text moderation is ready.
+        if phrase not in ("hello","play_together","ready","thanks","good_game","later"):
+            raise SocialError("Unsupported message")
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not self._friends(db,user,target):
+                raise SocialError("Player unavailable")
+            now=int(time.time())
+            if db.execute("SELECT COUNT(*) FROM messages WHERE sender=? AND created>?",(user,now-60)).fetchone()[0]>=10:
+                raise SocialError("Message limit reached")
+            db.execute("INSERT INTO messages(sender,recipient,phrase,created) VALUES(?,?,?,?)",(user,target,phrase,now))
+            db.execute("INSERT INTO notifications(user_id,kind,created) VALUES(?,?,?)",(target,"message",now))
+
+    def messages(self,user,target):
+        with self.db() as db:
+            if not self._friends(db,user,target):
+                raise SocialError("Player unavailable")
+            return [dict(r) for r in db.execute("""SELECT id,sender,recipient,phrase,created FROM messages
+                WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?) ORDER BY id DESC LIMIT 50""",(user,target,target,user))]
+
+    def create_party(self,user,mode):
+        if mode not in ("survival","creative","rpg","pvp"):
+            raise SocialError("Invalid game mode")
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM parties WHERE owner=?",(user,)).fetchone():
+                raise SocialError("Party already exists")
+            party=db.execute("INSERT INTO parties(owner,mode) VALUES(?,?)",(user,mode)).lastrowid
+            db.execute("INSERT INTO party_members VALUES(?,?)",(party,user))
+            return party
+
+    def invite_party(self,user,party,target):
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if not db.execute("SELECT 1 FROM parties WHERE id=? AND owner=?",(party,user)).fetchone() or not self._friends(db,user,target):
+                raise SocialError("Party unavailable")
+            if db.execute("SELECT COUNT(*) FROM party_invites WHERE party=?",(party,)).fetchone()[0]>=8:
+                raise SocialError("Invite limit reached")
+            db.execute("INSERT OR IGNORE INTO party_invites VALUES(?,?)",(party,target))
+
+    def join_party(self,user,party):
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT owner FROM parties WHERE id=?",(party,)).fetchone()
+            if not row or not db.execute("SELECT 1 FROM party_invites WHERE party=? AND user_id=?",(party,user)).fetchone() or not self._friends(db,user,row["owner"]):
+                raise SocialError("Party unavailable")
+            members=[r[0] for r in db.execute("SELECT user_id FROM party_members WHERE party=?",(party,))]
+            if len(members)>=8 or any(db.execute("SELECT 1 FROM blocks WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",(user,m,m,user)).fetchone() for m in members):
+                raise SocialError("Party unavailable")
+            db.execute("INSERT OR IGNORE INTO party_members VALUES(?,?)",(party,user))
+            db.execute("DELETE FROM party_invites WHERE party=? AND user_id=?",(party,user))
+
+    def leave_party(self,user,party):
+        with self.db() as db:
+            db.execute("DELETE FROM parties WHERE id=? AND owner=?",(party,user))
+            db.execute("DELETE FROM party_members WHERE party=? AND user_id=?",(party,user))
+
+    def parties(self,user):
+        with self.db() as db:
+            return [dict(r) for r in db.execute("SELECT p.id,p.mode FROM parties p JOIN party_members m ON p.id=m.party WHERE m.user_id=?",(user,))]
