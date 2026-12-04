@@ -36,6 +36,18 @@ class IcePackTests(unittest.TestCase):
             self.assertTrue(im.crop((0,0,165,170)).getbbox())
             self.assertTrue(im.crop((180,0,1024,180)).getbbox())
 
+    def test_hud_sprites(self):
+        entries=p.pack_entries()
+        for name,size in (("hotbar.png",(182,22)),("hotbar_selection.png",(24,23))):
+            path=p.HUD_ROOT+name
+            with Image.open(io.BytesIO(entries[path])) as im:
+                self.assertEqual(im.size,size)
+                self.assertEqual(im.mode,"RGBA")
+                if name=="hotbar_selection.png":
+                    self.assertEqual(im.getpixel((12,11))[3],0)
+                else:
+                    self.assertEqual(im.getpixel((10,10))[3],255)
+
     def test_panorama_faces_and_seams(self):
         faces=dict(p.panorama_faces())
         self.assertEqual(len(faces),6)
