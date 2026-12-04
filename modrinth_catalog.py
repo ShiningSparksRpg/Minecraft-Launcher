@@ -131,6 +131,17 @@ def _select_jar(version: dict) -> dict:
     return next((f for f in candidates if f.get("primary")), candidates[0])
 
 
+def _is_reparse(path: Path) -> bool:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return path.is_symlink() or bool(
+        getattr(info, "st_file_attributes", 0) &
+        getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    )
+
+
 def _safe_rel(value: str) -> PurePosixPath:
     if not isinstance(value, str) or not value or "\\" in value or "\x00" in value:
         raise ModrinthError("В модпаке обнаружен некорректный путь")
@@ -257,7 +268,7 @@ def install_catalog_mod(project_id: str, game_dir: str | Path,
 
 def _commit_files(game_dir: str | Path, files: dict[str, bytes]) -> dict:
     root = Path(game_dir).expanduser()
-    if root.is_symlink() or not root.is_dir():
+    if _is_reparse(root) or not root.is_dir():
         raise ModrinthError("Игровая папка отсутствует или небезопасна")
     targets = []
     total = sum(len(data) for data in files.values())
@@ -269,9 +280,9 @@ def _commit_files(game_dir: str | Path, files: dict[str, bytes]) -> dict:
         cursor = root
         for part in rel.parts[:-1]:
             cursor = cursor / part
-            if cursor.is_symlink() or (cursor.exists() and not cursor.is_dir()):
+            if _is_reparse(cursor) or (cursor.exists() and not cursor.is_dir()):
                 raise ModrinthError("Целевой путь содержит ссылку или не является папкой")
-        if target.is_symlink() or (target.exists() and not target.is_file()):
+        if _is_reparse(target) or (target.exists() and not target.is_file()):
             raise ModrinthError("Целевой файл является ссылкой или каталогом")
         if target.exists():
             raise FileExistsError(f"Файл уже существует, перезапись запрещена: {target.name}")
@@ -288,7 +299,7 @@ def _commit_files(game_dir: str | Path, files: dict[str, bytes]) -> dict:
                 os.fsync(stream.fileno())
             staged.append((Path(temp), target))
         for temp, target in staged:
-            if target.exists() or target.is_symlink():
+            if target.exists() or _is_reparse(target):
                 raise FileExistsError(f"Файл появился во время установки: {target.name}")
             os.replace(temp, target)
             installed.append(target)
@@ -335,7 +346,7 @@ def install_modrinth_modpack(archive_path: str | Path, game_dir: str | Path,
             if not isinstance(index, dict) or index.get("formatVersion") != 1:
                 raise ModrinthError("Неподдерживаемый формат Modrinth-модпака")
             dependencies = index.get("dependencies", {})
-            if dependencies.get("minecraft") != minecraft_version:
+            if not isinstance(dependencies, dict) or dependencies.get("minecraft") != minecraft_version:
                 raise ModrinthError("Модпак предназначен для другой версии Minecraft")
             pack_loaders = dependencies.get("fabric-loader") and {"fabric"} or set()
             pack_loaders |= {"forge"} if dependencies.get("forge") else set()
@@ -350,29 +361,32 @@ def install_modrinth_modpack(archive_path: str | Path, game_dir: str | Path,
             for item in entries:
                 if not isinstance(item, dict):
                     raise ModrinthError("Некорректная запись файла модпака")
-                if item.get("env", {}).get("client") == "unsupported":
+                env = item.get("env", {})
+                if not isinstance(env, dict):
+                    raise ModrinthError("Некорректные параметры окружения файла модпака")
+                if env.get("client") in {"unsupported", "optional"}:
                     continue
                 relative = _safe_rel(item.get("path"))
                 downloads = item.get("downloads", [])
                 hashes = item.get("hashes", {})
-                if not downloads or not isinstance(hashes, dict):
+                if not isinstance(downloads, list) or not downloads or not isinstance(downloads[0], str) or not isinstance(hashes, dict):
                     raise ModrinthError("Файл модпака не содержит адреса или контрольной суммы")
                 data = _download_verified(downloads[0], hashes)
                 total += len(data)
                 if total > MAX_MODPACK_BYTES:
                     raise ModrinthError("Распакованный модпак превышает допустимый размер")
                 planned[relative.as_posix()] = data
-            # Client overrides are preferred; standard overrides are fallback.
-            override_prefix = "client-overrides/" if any(n.startswith("client-overrides/") for n in names) else "overrides/"
-            for info in infos:
-                if not info.filename.startswith(override_prefix) or info.is_dir():
-                    continue
-                relative = _safe_rel(info.filename[len(override_prefix):])
-                data = archive.read(info)
-                total += len(data)
-                if total > MAX_MODPACK_BYTES:
-                    raise ModrinthError("Распакованный модпак превышает допустимый размер")
-                planned.setdefault(relative.as_posix(), data)
+            # Apply common overrides first, then client-specific overrides on top.
+            for override_prefix in ("overrides/", "client-overrides/"):
+                for info in infos:
+                    if not info.filename.startswith(override_prefix) or info.is_dir():
+                        continue
+                    relative = _safe_rel(info.filename[len(override_prefix):])
+                    data = archive.read(info)
+                    total += len(data)
+                    if total > MAX_MODPACK_BYTES:
+                        raise ModrinthError("Распакованный модпак превышает допустимый размер")
+                    planned[relative.as_posix()] = data
         if not planned:
             raise ModrinthError("Модпак не содержит клиентских файлов")
         return _commit_files(game_dir, planned)
