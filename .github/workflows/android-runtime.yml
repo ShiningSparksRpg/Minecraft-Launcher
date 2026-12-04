@@ -1,7 +1,7 @@
 name: Sparky Launcher Android Runtime QA
 on:
   push:
-    branches: [android-runtime-integration]
+    branches: [android-runtime-integration, android-jvm-lab]
   workflow_dispatch:
 permissions:
   contents: read
@@ -77,7 +77,12 @@ jobs:
           target: google_apis
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
-          script: gradle -p mobile/android --no-daemon connectedDebugAndroidTest
+          script: |
+            status=0
+            gradle -p mobile/android --no-daemon connectedDebugAndroidTest || status=$?
+            adb logcat -d -s SparkyGLES:I AndroidRuntime:E > native-graphics.log || true
+            cat native-graphics.log
+            exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -85,4 +90,5 @@ jobs:
           path: |
             mobile/android/app/build/test-results/testDebugUnitTest/
             mobile/android/app/build/outputs/androidTest-results/
+            native-graphics.log
           if-no-files-found: ignore

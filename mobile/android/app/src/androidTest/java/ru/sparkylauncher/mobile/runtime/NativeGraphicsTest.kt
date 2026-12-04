@@ -13,9 +13,9 @@ class NativeGraphicsTest {
         assertTrue(native, native.contains("EGL OK") && native.contains("GLES OK"))
         val report = GraphicsProbe.inspect()
         assertTrue(report, report.contains("пройден (чтение пикселя)"))
-        assertTrue(report, report.contains("JNI shader: OK"))
+        assertTrue(report.replace("\n", " | "), report.contains("JNI shader: OK"))
         // A second context verifies cleanup after the first probe.
         val second = GraphicsProbe.inspect()
-        assertTrue(second, second.contains("JNI shader: OK"))
+        assertTrue(second.replace("\n", " | "), second.contains("JNI shader: OK"))
     }
 }
