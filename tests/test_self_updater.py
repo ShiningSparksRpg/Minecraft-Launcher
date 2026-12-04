@@ -58,6 +58,14 @@ class SelfUpdaterTests(unittest.TestCase):
         self.assertIn(r'log_stream.write("\nPython handoff starting', code)
         self.assertNotIn(r'log_stream.write("\\nPython handoff starting', code)
 
+    def test_update_check_reports_success_and_failure_to_user(self):
+        source = Path(__file__).resolve().parents[1] / "main.py"
+        code = source.read_text(encoding="utf-8")
+        self.assertIn("Не удалось проверить обновления", code)
+        self.assertIn("Проверка обновлений завершена", code)
+        self.assertIn("update-check.log", code)
+        self.assertNotIn(r'\\n\\n', code)
+
     def test_download_uses_verified_package_primitive_and_versioned_path(self):
         from unittest.mock import patch
         from self_updater import download_launcher_installer
