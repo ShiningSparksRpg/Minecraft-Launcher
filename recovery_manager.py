@@ -62,6 +62,15 @@ def create_recovery_snapshot(game_dir: str | Path, destination: str | Path) -> P
                     if count > MAX_RECOVERY_FILES or total > MAX_RECOVERY_BYTES:
                         raise RecoveryError("Данные для резервной копии превышают лимиты")
                     archive.write(item, item.relative_to(root).as_posix())
+            manifest = root / ".sparky-modrinth-installed.json"
+            if _is_reparse(manifest):
+                raise RecoveryError("Файл учёта Modrinth-модов является ссылкой или junction")
+            if manifest.is_file():
+                count += 1
+                total += manifest.stat().st_size
+                if count > MAX_RECOVERY_FILES or total > MAX_RECOVERY_BYTES:
+                    raise RecoveryError("Данные для резервной копии превышают лимиты")
+                archive.write(manifest, manifest.name)
         with zipfile.ZipFile(temporary, "r") as archive:
             if archive.testzip():
                 raise RecoveryError("Не удалось проверить резервную копию")
