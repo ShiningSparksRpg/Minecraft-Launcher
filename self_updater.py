@@ -46,6 +46,12 @@ $log = Join-Path (Split-Path -Parent $installer) 'update.log'
 $success = $false
 try {{
     Add-Content -LiteralPath $log -Value ('Helper started: ' + (Get-Date))
+    if (!(Test-Path -LiteralPath $installer -PathType Leaf)) {{
+        throw 'Downloaded installer is missing'
+    }}
+    if (!(Test-Path -LiteralPath $installDir -PathType Container)) {{
+        throw 'Launcher installation directory is missing'
+    }}
     $deadline = (Get-Date).AddSeconds(90)
     while (Get-Process -Id $processIdToWait -ErrorAction SilentlyContinue) {{
         if ((Get-Date) -gt $deadline) {{ throw 'Launcher did not exit' }}
@@ -56,14 +62,22 @@ try {{
     if ($result.ExitCode -ne 0) {{
         throw ('Installer exited with code ' + $result.ExitCode)
     }}
+    if (!(Test-Path -LiteralPath $executable -PathType Leaf)) {{
+        throw 'Installer exited successfully but SparkyLauncher.exe is missing'
+    }}
     $success = $true
     Add-Content -LiteralPath $log -Value ('Installer completed successfully: ' + (Get-Date))
 }} catch {{
     Add-Content -LiteralPath $log -Value (($_ | Out-String) + 'Update failed: ' + (Get-Date))
 }} finally {{
-    if (Test-Path -LiteralPath $executable) {{
-        try {{ Start-Process -FilePath $executable -WorkingDirectory $installDir }}
+    if (Test-Path -LiteralPath $executable -PathType Leaf) {{
+        try {{
+            Start-Process -FilePath $executable -WorkingDirectory $installDir
+            Add-Content -LiteralPath $log -Value ('Launcher restarted: ' + (Get-Date))
+        }}
         catch {{ Add-Content -LiteralPath $log -Value (($_ | Out-String) + 'Launcher restart failed') }}
+    }} else {{
+        Add-Content -LiteralPath $log -Value ('Launcher executable not found; restart skipped: ' + $executable)
     }}
     if ($success) {{ Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue }}
     Add-Content -LiteralPath $log -Value ('Helper finished. Success=' + $success + ' at ' + (Get-Date))
