@@ -17,6 +17,8 @@ class WorldBackupTests(unittest.TestCase):
             self.assertEqual(list_worlds(game)[0]["name"], "My World")
             archive = root / "backup.zip"
             create_world_backup(game, "My World", archive)
+            import shutil
+            shutil.rmtree(world)
             shutil_target = restore_world_backup(game, archive)
             self.assertEqual((shutil_target / "level.dat").read_bytes(), b"level")
 
