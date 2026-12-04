@@ -32,5 +32,34 @@ class DiagnosticRedactionTests(unittest.TestCase):
                 self.assertNotIn("secret", content)
                 self.assertNotIn("token123", content)
 
+
+    def test_skips_symlinked_log(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            outside = root / "outside.log"
+            outside.write_text("access_token=secret", encoding="utf-8")
+            link = root / "linked.log"
+            try:
+                link.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable")
+            output = export_support_bundle(root / "bundle.zip", "report", [link])
+            with zipfile.ZipFile(output) as archive:
+                self.assertEqual(archive.namelist(), ["support/diagnostics.txt", "support/README.txt"])
+
+    def test_rejects_symlink_destination(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "target.zip"
+            target.write_bytes(b"keep")
+            link = root / "link.zip"
+            try:
+                link.symlink_to(target)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable")
+            with self.assertRaises(ValueError):
+                export_support_bundle(link, "report")
+            self.assertEqual(target.read_bytes(), b"keep")
+
 if __name__ == '__main__':
     unittest.main()
