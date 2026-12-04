@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import ru.sparkylauncher.mobile.runtime.MojangMetadata
 import ru.sparkylauncher.mobile.runtime.GraphicsProbe
+import ru.sparkylauncher.mobile.runtime.NativeBridge
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
 import ru.sparkylauncher.mobile.runtime.LookInput
@@ -95,7 +96,8 @@ private fun SparkyMobileHome() {
                                 onSuccess = { "Minecraft " + it.id + ": Java " + it.javaMajor },
                                 onFailure = { "Не удалось получить метаданные Minecraft." }
                             )
-                            java + "\n" + graphics + "\nИгровой JVM и транслятор графики ещё не подключены."
+                            java + "\n" + graphics + "\n" + NativeBridge.inspect() +
+                                "\nИгровой JVM и транслятор графики ещё не подключены."
                         }
                     } finally {
                         checking = false
