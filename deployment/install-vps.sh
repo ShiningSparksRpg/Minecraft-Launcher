@@ -98,8 +98,11 @@ with zipfile.ZipFile(sys.argv[1], "w", compression=zipfile.ZIP_DEFLATED) as arch
 print(f"Verified existing signed release {version}; prepared a page-only refresh")
 PY
 
-cp -a /var/www/shining-sparks-launcher/index.html "$ROOT/index.html.before-refresh"
-cp -a /var/www/shining-sparks-launcher/manifests/release.json "$ROOT/release.json.before-refresh"
+backup_dir="/var/backups/sparky-launcher"
+install -d -o root -g root -m 0700 "$backup_dir"
+stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+cp -a /var/www/shining-sparks-launcher/index.html "$backup_dir/index.html.$stamp"
+cp -a /var/www/shining-sparks-launcher/manifests/release.json "$backup_dir/release.json.$stamp"
 /usr/bin/python3 - "$ROOT/deploy_release.py" "$ROOT/page-refresh.zip" <<'PY'
 import importlib.util, sys
 from pathlib import Path
@@ -120,4 +123,4 @@ if grep -Eq 'Ed25519|SHA-256|Ice Side News 2' "$WEBROOT/index.html"; then
     echo "Technical-only content remains visible; refusing to report success"
     exit 1
 fi
-echo "Public Sparky Launcher page refreshed successfully for version $version."
+echo "Public Sparky Launcher page refreshed successfully."
