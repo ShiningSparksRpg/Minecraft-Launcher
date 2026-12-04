@@ -48,6 +48,10 @@ jobs:
           $version = python -c "from config import APP_VERSION; print(APP_VERSION)"
           $installer = "installer/SparkyLauncher-Setup-$version.exe"
           if (!(Test-Path $installer)) { throw "Installer missing: $installer" }
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $tagVersion = $env:GITHUB_REF_NAME -replace "^v", ""
+            if ($tagVersion -ne $version) { throw "Git tag version $tagVersion does not match APP_VERSION $version" }
+          }
           Write-Host "Release version: $version"
           Get-FileHash "dist/SparkyLauncher.exe","$installer" -Algorithm SHA256
       - name: Installer smoke test
@@ -118,6 +122,7 @@ jobs:
 
   deploy:
     needs: build
+    if: github.ref == 'refs/heads/smart-server-connect' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
