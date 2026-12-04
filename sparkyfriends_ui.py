@@ -10,11 +10,12 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 class FriendsWindow(ctk.CTkToplevel):
-    def __init__(self,parent):
+    def __init__(self,parent,port=8765):
         super().__init__(parent,fg_color="#EAF6FF")
         self.title("SparkyFriends")
         self.geometry("760x640")
         self.token=None
+        self.base_url=f"http://127.0.0.1:{port}"
         self.opener=build_opener(ProxyHandler({}),NoRedirect())
         ctk.CTkLabel(self,text="SparkyFriends",font=("Arial",30,"bold"),text_color="#24577D").pack(pady=(18,2))
         ctk.CTkLabel(self,text="Найди своих. Играй вместе. • Локальный тест",text_color="#477EA5").pack()
@@ -30,7 +31,7 @@ class FriendsWindow(ctk.CTkToplevel):
             headers["Authorization"]="Bearer "+self.token
         if data is not None:
             headers["Content-Type"]="application/json"
-        request=Request("http://127.0.0.1:8765"+path,data=None if data is None else json.dumps(data).encode(),headers=headers)
+        request=Request(self.base_url+path,data=None if data is None else json.dumps(data).encode(),headers=headers)
         with self.opener.open(request,timeout=2) as response:
             return json.loads(response.read(262144))
 
