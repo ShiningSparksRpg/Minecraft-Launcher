@@ -45,7 +45,7 @@ class MemoryTests(unittest.TestCase):
         available = int(4 * GIB)
         requested, actual = calculate_ram(4, available, total)
         self.assertEqual(requested, 4096)
-        self.assertEqual(actual, 2432)
+        self.assertEqual(actual, 3072)
 
     def test_insufficient_memory_with_system_reserve(self):
         with self.assertRaises(RuntimeError):
@@ -53,13 +53,13 @@ class MemoryTests(unittest.TestCase):
 
     def test_diagnostic_reports_exact_shortfall(self):
         with self.assertRaises(InsufficientMemoryError) as caught:
-            calculate_ram(4, 3 * GIB, 8 * GIB)
+            calculate_ram(4, 2900 * 1024**2, 8 * GIB)
         err = caught.exception
-        self.assertEqual(err.available_mib, 3072)
-        self.assertEqual(err.reserve_mib, 1638)
+        self.assertEqual(err.available_mib, 2900)
+        self.assertEqual(err.reserve_mib, 1024)
         self.assertEqual(err.minimum_mib, 2048)
-        self.assertEqual(err.shortfall_mib, 614)
-        self.assertIn("614 МБ", str(err))
+        self.assertEqual(err.shortfall_mib, 172)
+        self.assertIn("172 МБ", str(err))
 
     def test_visible_memory_status_matches_guard(self):
         for available in (2, 3, 4, 8):
@@ -71,8 +71,23 @@ class MemoryTests(unittest.TestCase):
             else:
                 self.assertGreaterEqual(calculate_ram(4, available * GIB, 8 * GIB)[1], 2048)
 
+    def test_reported_laptop_memory_can_launch(self):
+        for total in (int(7.7 * GIB), 8 * GIB):
+            available = int(3.3 * GIB)
+            self.assertEqual(calculate_ram(4, available, total), (4096, 2304))
+            self.assertEqual(memory_status(available, total)['shortfall_mib'], 0)
+
+    def test_reserve_grows_gradually(self):
+        from memory_manager import memory_limits
+        previous = 1024
+        for total in range(8192, 16385):
+            _, reserve = memory_limits(8 * GIB, total * 1024**2)
+            self.assertGreaterEqual(reserve, previous)
+            self.assertLessEqual(reserve - previous, 1)
+            previous = reserve
+
     def test_exact_budget_boundary(self):
-        reserve = int(8192 * 0.20)
+        reserve = 1024
         self.assertEqual(calculate_ram(4, (2048 + reserve) * 1024**2, 8 * GIB), (4096, 2048))
 
 
