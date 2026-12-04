@@ -40,6 +40,19 @@ class ModrinthCatalogTests(unittest.TestCase):
             result = mc.search_mods("map", "1.21.1", "fabric")
         self.assertEqual([x["project_id"] for x in result], ["good"])
 
+    def test_search_cache_reuses_compatible_results_without_mutable_aliases(self):
+        mc._SEARCH_CACHE.clear()
+        payload = {"hits": [{
+            "project_type": "mod", "project_id": "cached", "slug": "cached",
+            "title": "Cached Mod", "loaders": ["fabric"], "versions": ["1.21.1"],
+        }]}
+        with patch.object(mc, "_get_json", return_value=payload) as fetch:
+            first = mc.search_mods("Sodium", "1.21.1", "fabric")
+            first[0]["title"] = "changed by caller"
+            second = mc.search_mods("sodium", "1.21.1", "fabric")
+        self.assertEqual(fetch.call_count, 1)
+        self.assertEqual(second[0]["title"], "Cached Mod")
+
     def test_compatible_versions_filter_response_again(self):
         data = [
             {"id": "ok", "game_versions": ["1.21.1"], "loaders": ["fabric"]},
