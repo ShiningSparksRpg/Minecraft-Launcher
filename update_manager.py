@@ -257,3 +257,46 @@ def apply_update_archive(archive_path: str | Path, install_root: str | Path,
         raise
     finally:
         shutil.rmtree(staged, ignore_errors=True)
+
+
+def _version_key(value: str) -> tuple:
+    if not isinstance(value, str) or not re.fullmatch(r"\\d+\\.\\d+\\.\\d+(?:-[A-Za-z0-9.-]+)?", value):
+        raise UpdateSecurityError("Некорректный номер версии")
+    core, _, suffix = value.partition("-")
+    return tuple(int(part) for part in core.split(".")), (1 if not suffix else 0), suffix
+
+
+def check_for_updates(manifest_url: str, current_version: str,
+                      public_key_b64: str, allowed_hosts: set[str]) -> dict | None:
+    """Fetch and verify the signed update manifest; never follows redirects."""
+    parsed = urlparse(manifest_url if isinstance(manifest_url, str) else "")
+    hosts = {host.lower() for host in allowed_hosts}
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.hostname.lower() not in hosts
+            or parsed.username or parsed.password or parsed.fragment):
+        raise UpdateSecurityError("Манифест обновлений должен находиться на доверенном HTTPS-хосте")
+    response = requests.get(manifest_url, timeout=(10, 20),
+                             headers={"User-Agent": "SparkyLauncher-Updater"},
+                             allow_redirects=False)
+    response.raise_for_status()
+    if response.status_code != 200 or len(response.content) > MAX_MANIFEST_BYTES:
+        raise UpdateSecurityError("Недопустимый ответ сервера обновлений")
+    release = verify_release_manifest(response.content, public_key_b64, hosts)
+    if _version_key(release["version"]) <= _version_key(current_version):
+        return None
+    return release
+
+
+def install_release_update(release: dict, install_root: str | Path,
+                           download_dir: str | Path, allowed_hosts: set[str],
+                           *, confirmed: bool = False) -> dict:
+    """Download a verified package and apply it transactionally after app exit."""
+    if not confirmed:
+        raise UpdateSecurityError("Обновление требует явного подтверждения")
+    folder = Path(download_dir)
+    folder.mkdir(parents=True, exist_ok=True)
+    package = folder / f"sparky-update-{release.get('version', 'unknown')}.zip"
+    download_verified_package(release, package, allowed_hosts)
+    try:
+        return apply_update_archive(package, install_root, release, confirmed=True)
+    finally:
+        package.unlink(missing_ok=True)
