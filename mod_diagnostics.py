@@ -4,6 +4,7 @@ import zipfile
 from pathlib import Path
 
 MAX_METADATA = 256 * 1024
+MAX_ARCHIVE_ENTRIES = 100000
 
 
 def inspect_mods(game_dir, loader):
@@ -19,7 +20,10 @@ def inspect_mods(game_dir, loader):
             continue
         try:
             with zipfile.ZipFile(path) as archive:
-                names = set(archive.namelist())
+                entries = archive.infolist()
+                if len(entries) > MAX_ARCHIVE_ENTRIES:
+                    raise ValueError("too many archive entries")
+                names = {entry.filename for entry in entries}
                 markers = {"fabric": "fabric.mod.json", "quilt": "quilt.mod.json",
                            "forge": "META-INF/mods.toml", "neoforge": "META-INF/neoforge.mods.toml"}
                 detected = {kind for kind, marker in markers.items() if marker in names}
