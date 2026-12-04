@@ -43,7 +43,7 @@ $installer = {_ps_quote(installer_path)}
 $executable = {_ps_quote(executable_path)}
 $installDir = {_ps_quote(install_path)}
 try {{
-    $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ('/DIR=' + $installDir))
+    $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ('/DIR="' + $installDir + '"'))
     $result = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
     if ($result.ExitCode -ne 0) {{
         throw ('Installer exited with code ' + $result.ExitCode)
