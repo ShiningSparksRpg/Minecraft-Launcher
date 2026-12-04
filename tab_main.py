@@ -27,6 +27,7 @@ class MainAndAddonsTabs:
         self._mod_search_generation = 0
         self._shader_search_generation = 0
         self._addon_busy = False
+        self._server_check_generation = 0
 
 
     def active_game_dir(self):
@@ -434,11 +435,15 @@ class MainAndAddonsTabs:
         self.server_choice.configure(state="disabled")
         self.update_progress(0)
         callbacks = {"setStatus": self.update_status, "setProgress": self.update_progress, "setMax": self.set_max_progress}
-        threading.Thread(
-            target=run_minecraft,
-            args=(dict(self.app.config_data), callbacks, self._launch_finished),
-            daemon=True
-        ).start()
+        try:
+            threading.Thread(
+                target=run_minecraft,
+                args=(dict(self.app.config_data), callbacks, self._launch_finished),
+                daemon=True
+            ).start()
+        except RuntimeError:
+            self._restore_launch_button()
+            self.update_status("Не удалось запустить игровой процесс. Повторите попытку.")
 
     def _launch_finished(self):
         self.app.dispatch_ui(self._restore_launch_button)
@@ -648,15 +653,23 @@ class MainAndAddonsTabs:
                 ctk.CTkButton(row, text="×", width=32, fg_color="#C65B67", command=lambda a=server["address"]: self._remove_server(a)).pack(side="right", padx=3)
 
     def check_server_async(self, address):
+        self._server_check_generation += 1
+        generation = self._server_check_generation
         self.servers_status.configure(text=f"Проверяем {address}…")
         def worker():
             try:
                 result = check_server(address)
                 text = f"{address}: онлайн {result['players']}/{result['maximum']} · задержка {result['latency']} мс"
             except Exception as exc:
-                text = f"{address}: сервер недоступен ({exc})"
-            self.app.dispatch_ui(lambda t=text: self.servers_status.configure(text=t))
-        threading.Thread(target=worker, daemon=True).start()
+                text = f"{address}: сервер недоступен. Проверьте адрес и соединение."
+            def apply_result():
+                if generation == self._server_check_generation:
+                    self.servers_status.configure(text=text)
+            self.app.dispatch_ui(apply_result)
+        try:
+            threading.Thread(target=worker, daemon=True).start()
+        except RuntimeError:
+            self.servers_status.configure(text="Не удалось начать проверку сервера. Повторите попытку.")
 
     def connect_server(self, address):
         if self._launching or self._addon_busy:

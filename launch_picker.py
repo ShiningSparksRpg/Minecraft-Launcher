@@ -42,6 +42,7 @@ def loader_rows():
 def profile_rows(profiles, default_version, default_loader, active=""):
     rows = [Choice("", f"{LOADERS.get(default_loader, default_loader)} {default_version}",
                    "Стандартная сборка", not active)]
+    seen_keys = set()
     for item in profiles:
         if not isinstance(item, dict):
             continue
@@ -50,6 +51,9 @@ def profile_rows(profiles, default_version, default_loader, active=""):
         loader = item.get("loader")
         if not isinstance(key, str) or not key or loader not in LOADERS or not VERSION.fullmatch(version):
             continue
+        if key in seen_keys:
+            continue
+        seen_keys.add(key)
         title = f"{LOADERS[loader]} {version}"
         name = str(item.get("name") or key)
         subtitle = "Серверная сборка" if name == key and key.startswith("server-") else (
@@ -69,7 +73,7 @@ def profile_rows(profiles, default_version, default_loader, active=""):
 
 
 def release_rows(entries, default_version):
-    versions = {default_version} if VERSION.fullmatch(default_version) else set()
+    versions = {default_version} if isinstance(default_version, str) and VERSION.fullmatch(default_version) else set()
     for entry in entries:
         if isinstance(entry, dict) and entry.get("type") == "release":
             version = entry.get("id")
@@ -81,6 +85,7 @@ def release_rows(entries, default_version):
 
 def direct_version_rows(profiles, entries, supported, default_version, default_loader, active=""):
     """Merge saved profiles and verified downloadable combinations in one menu."""
+    profiles = list(profiles)
     rows = profile_rows(profiles, default_version, default_loader, active)
     existing = {(default_version, default_loader)}
     for profile in profiles:
