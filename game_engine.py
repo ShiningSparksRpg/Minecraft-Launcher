@@ -258,6 +258,18 @@ def run_minecraft(config_data, callbacks, finish_callback):
             )
             callbacks["setStatus"](f"Minecraft {minecraft_version} запущен. Приятной игры!")
             return_code = proc.wait()
+        # A launched process is not proof of a successful multiplayer connection.
+        # Save history only when the client log contains an explicit join marker.
+        if target_server:
+            from connection_history import record_confirmed_connection
+            record_confirmed_connection(
+                Path(GAME_DIR) / "connection_history.json",
+                address=target_server,
+                nickname=nickname,
+                version=minecraft_version,
+                loader=loader,
+                log_path=log_path,
+            )
         if return_code:
             callbacks["setStatus"](f"Игра завершилась с кодом {return_code}. Проверьте {log_path}")
         else:
