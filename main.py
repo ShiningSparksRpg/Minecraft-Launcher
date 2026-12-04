@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import os
 import queue
+import threading
+import time
 import tkinter as tk
 from tkinter import filedialog
 
@@ -32,6 +34,7 @@ class SparkyLauncher(ctk.CTk):
         self.config_data = load_config()
         self._ui_queue: queue.Queue = queue.Queue()
         self._closing = False
+        self._auto_backup_running = False
         self._page_frames: dict[str, ctk.CTkFrame] = {}
         self._nav_buttons: dict[str, ctk.CTkButton] = {}
 
@@ -54,6 +57,7 @@ class SparkyLauncher(ctk.CTk):
         self._build_pages()
         self.show_tab("play")
         self.after(40, self._drain_ui_queue)
+        self.after(15000, self._check_scheduled_backups)
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build_shell(self):
@@ -132,8 +136,17 @@ class SparkyLauncher(ctk.CTk):
         main_tabs.build_addons_tab(self.tab_addons)
         main_tabs.build_servers_tab(self.tab_servers)
         profile_tabs = ProfileAndSettingsTabs(self, main_tabs.current_nick_label)
+        self.profile_tabs = profile_tabs
         profile_tabs.build_accounts_tab(self.tab_accounts)
         profile_tabs.build_settings_tab(self.tab_settings)
+        from backup_scheduler import normalize_schedule
+        schedule = normalize_schedule(self.config_data.get("auto_world_backup"))
+        self.config_data["auto_world_backup"] = schedule
+        if schedule["enabled"] and hasattr(profile_tabs, "auto_backup_status"):
+            profile_tabs.auto_backup_status.configure(
+                text=f"Автокопирование включено · каждые {schedule['interval_hours']} ч · до 7 копий на мир",
+                text_color="#25834A",
+            )
 
         self._page_frames = {
             "play": self.tab_play,
@@ -164,6 +177,67 @@ class SparkyLauncher(ctk.CTk):
             except Exception as exc:
                 print(f"UI callback error: {exc}")
         self.after(40, self._drain_ui_queue)
+
+    def _check_scheduled_backups(self):
+        """Check opt-in backup schedule without blocking Tk's UI thread."""
+        if self._closing:
+            return
+        try:
+            from backup_scheduler import normalize_schedule, run_due_backups
+            schedule = normalize_schedule(self.config_data.get("auto_world_backup"))
+            if not schedule["enabled"] or self._auto_backup_running:
+                self.after(60000, self._check_scheduled_backups)
+                return
+            if schedule["next_run"] and time.time() < schedule["next_run"]:
+                self.after(60000, self._check_scheduled_backups)
+                return
+            if getattr(self.main_tabs, "_launching", False):
+                if hasattr(self.profile_tabs, "auto_backup_status"):
+                    self.profile_tabs.auto_backup_status.configure(
+                        text="Резервная копия отложена до закрытия Minecraft",
+                        text_color="#B07824",
+                    )
+                self.after(60000, self._check_scheduled_backups)
+                return
+            game_dir = self.profile_tabs._active_backup_game_dir()
+            self._auto_backup_running = True
+
+            def worker():
+                try:
+                    result = run_due_backups(game_dir, schedule, game_running=False)
+                except Exception as exc:
+                    result = {
+                        "status": "error",
+                        "schedule": {
+                            **schedule,
+                            "next_run": time.time() + 3600,
+                            "last_status": f"Ошибка автокопирования: {str(exc)[:300]}",
+                        },
+                        "backups": [],
+                        "errors": [str(exc)],
+                    }
+
+                def finish():
+                    self._auto_backup_running = False
+                    self.config_data["auto_world_backup"] = result["schedule"]
+                    save_config(self.config_data)
+                    if hasattr(self.profile_tabs, "auto_backup_status"):
+                        status = result["schedule"].get("last_status", "")
+                        color = "#25834A" if result["status"] in {"completed", "empty"} else "#B07824"
+                        self.profile_tabs.auto_backup_status.configure(
+                            text=status or "Автоматические копии обновлены",
+                            text_color=color,
+                        )
+                self.dispatch_ui(finish)
+
+            threading.Thread(
+                target=worker, daemon=True, name="SparkyScheduledWorldBackup",
+            ).start()
+        except Exception as exc:
+            print(f"Scheduled backup check failed: {exc}")
+        finally:
+            if not self._closing:
+                self.after(60000, self._check_scheduled_backups)
 
     def _on_close(self):
         self._closing = True
