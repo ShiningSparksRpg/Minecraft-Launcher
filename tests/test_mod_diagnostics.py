@@ -4,6 +4,7 @@ import unittest
 import zipfile
 from pathlib import Path
 from mod_diagnostics import inspect_mods
+from unittest.mock import patch
 
 
 class ModDiagnosticsTests(unittest.TestCase):
@@ -38,6 +39,15 @@ class ModDiagnosticsTests(unittest.TestCase):
         path.write_bytes(b"broken")
         self.assertTrue(inspect_mods(self.root, "fabric"))
         self.assertEqual(path.read_bytes(), b"broken")
+
+    def test_archive_entry_count_is_bounded(self):
+        path = self.mods / "large.jar"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("one.txt", "x")
+            archive.writestr("two.txt", "x")
+        with patch("mod_diagnostics.MAX_ARCHIVE_ENTRIES", 1):
+            issues = inspect_mods(self.root, "fabric")
+        self.assertTrue(any(name == "large.jar" for name, _ in issues))
 
     def test_loader_warning(self):
         self.mod("a.jar", {"id": "a"})
