@@ -17,12 +17,15 @@ class RecoveryManagerTests(unittest.TestCase):
         (self.root / "config").mkdir()
         (self.root / "mods" / "example.jar").write_bytes(b"mod-binary")
         (self.root / "config" / "example.json").write_text("{}", encoding="utf-8")
+        (self.root / ".sparky-modrinth-installed.json").write_text(
+            '{"schema":1,"projects":{}}', encoding="utf-8"
+        )
 
     def test_snapshot_contains_configs_and_mods(self):
         target = self.root / "backup.zip"
         create_recovery_snapshot(self.root, target)
         with zipfile.ZipFile(target) as archive:
-            self.assertEqual(set(archive.namelist()), {"mods/example.jar", "config/example.json"})
+            self.assertEqual(set(archive.namelist()), {"mods/example.jar", "config/example.json", ".sparky-modrinth-installed.json"})
             self.assertIsNone(archive.testzip())
 
     def test_quarantine_and_restore_are_reversible(self):
