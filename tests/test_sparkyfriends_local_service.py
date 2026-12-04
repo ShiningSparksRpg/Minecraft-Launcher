@@ -18,3 +18,30 @@ class LocalServiceTests(unittest.TestCase):
         self.assertFalse(service.thread.is_alive())
         self.assertFalse(directory.exists())
         service.close()
+
+    def test_invalid_target_does_not_break_service(self):
+        from urllib.request import Request
+        from urllib.error import HTTPError
+        service=LocalFriendsService()
+        self.addCleanup(service.close)
+        opener=build_opener(ProxyHandler({}))
+        base=f"http://127.0.0.1:{service.port}"
+        def post(path, payload, token=None):
+            headers={"Content-Type":"application/json"}
+            if token:
+                headers["Authorization"]="Bearer "+token
+            return opener.open(Request(base+path,data=json.dumps(payload).encode(),
+                                       headers=headers,method="POST"),timeout=5)
+        credentials={"nick":"BoundsQA","password":"synthetic-test-password"}
+        with post("/register",credentials) as response:
+            self.assertEqual(response.status,201)
+        with post("/login",credentials) as response:
+            token=json.load(response)["token"]
+        for target in (0,-1,True,2**63,10**100):
+            with self.assertRaises(HTTPError) as caught:
+                post("/block",{"target":target},token)
+            with caught.exception as response:
+                self.assertEqual(response.code,400)
+                self.assertEqual(json.load(response)["error"],"Request rejected")
+        with opener.open(base+"/health",timeout=3) as response:
+            self.assertEqual(response.status,200)
