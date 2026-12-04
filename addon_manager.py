@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
@@ -23,11 +24,22 @@ def _game_dir() -> Path:
     return Path(GAME_DIR).resolve()
 
 
+def _is_reparse_point(path: Path) -> bool:
+    """Detect symlinks and Windows reparse points without following the target."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    attributes = getattr(info, "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return path.is_symlink() or bool(attributes & reparse_flag)
+
+
 def _mod_dir(game_dir=None) -> Path:
     root = Path(game_dir).expanduser() if game_dir else _game_dir()
     root.mkdir(parents=True, exist_ok=True)
     path = root / "mods"
-    if path.is_symlink():
+    if _is_reparse_point(path):
         raise ValueError("Папка модов является символической ссылкой")
     path.mkdir(parents=True, exist_ok=True)
     return path
@@ -136,7 +148,7 @@ def remove_installed_mod(filename: str, game_dir=None):
         raise ValueError("Недопустимое имя файла")
     folder = _mod_dir(game_dir)
     target = folder / filename
-    if target.is_symlink():
+    if _is_reparse_point(target):
         raise ValueError("Нельзя удалять мод через символическую ссылку")
     if target.parent != folder or not target.is_file():
         raise FileNotFoundError("Мод не найден")
