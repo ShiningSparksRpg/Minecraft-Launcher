@@ -188,9 +188,30 @@ class SparkyLauncher(ctk.CTk):
                 print(f"UI callback error: {exc}")
         self.after(40, self._drain_ui_queue)
 
+    def _write_update_log(self, message):
+        """Persist updater diagnostics so silent startup failures are actionable."""
+        try:
+            base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or os.path.expanduser("~")
+            folder = os.path.join(base, "SparkyLauncher", "logs")
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, "update-check.log")
+            with open(path, "a", encoding="utf-8") as stream:
+                stream.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\\n")
+            return path
+        except Exception:
+            return "не удалось создать журнал"
+
     def _check_launcher_updates(self, manual=False):
         """Check the publisher-signed release manifest without blocking the UI."""
-        if self._closing or self._update_check_running:
+        if self._closing:
+            return
+        if self._update_check_running:
+            if manual:
+                messagebox.showinfo(
+                    "Проверка обновлений",
+                    "Проверка уже выполняется. Подождите несколько секунд.",
+                    parent=self,
+                )
             return
         if not getattr(sys, "frozen", False):
             if manual:
@@ -201,6 +222,7 @@ class SparkyLauncher(ctk.CTk):
                 )
             return
         self._update_check_running = True
+        log_path = self._write_update_log(f"Проверка запущена; версия лаунчера: {APP_VERSION}")
 
         def worker():
             release = None
@@ -211,8 +233,13 @@ class SparkyLauncher(ctk.CTk):
                     RELEASE_MANIFEST_URL, APP_VERSION,
                     PUBLISHER_PUBLIC_KEY, TRUSTED_DOWNLOAD_HOSTS,
                 )
+                if release:
+                    self._write_update_log(f"Найдено обновление: {release.get('version')}")
+                else:
+                    self._write_update_log(f"Проверка успешна; обновлений новее {APP_VERSION} нет")
             except Exception as exc:
-                error = str(exc)
+                error = f"{type(exc).__name__}: {exc}"
+                self._write_update_log(f"ОШИБКА проверки: {error}")
 
             def finish():
                 self._update_check_running = False
@@ -220,23 +247,33 @@ class SparkyLauncher(ctk.CTk):
                     version = release.get("version", "новая версия")
                     if messagebox.askyesno(
                         "Sparky Launcher — Обновление",
-                        f"Доступно новое обновление Sparky Launcher v. {version}!\n\n"
+                        f"Доступно новое обновление Sparky Launcher v. {version}!\\n\\n"
                         "Для более комфортной и стабильной игры рекомендуем обновить "
-                        "лаунчер до последней версии.\n\n"
+                        "лаунчер до последней версии.\\n\\n"
                         "Обновим лаунчер сейчас?",
                         parent=self,
                     ):
                         self._install_launcher_update(release)
-                elif manual and error:
-                    messagebox.showerror("Проверка обновлений", error[:500], parent=self)
+                elif error:
+                    messagebox.showerror(
+                        "Не удалось проверить обновления",
+                        f"Версия лаунчера: {APP_VERSION}\\n\\n"
+                        f"Причина: {error[:500]}\\n\\n"
+                        f"Журнал диагностики: {log_path}",
+                        parent=self,
+                    )
                 elif manual:
                     messagebox.showinfo(
                         "Sparky Launcher",
-                        f"У вас последняя версия — v. {APP_VERSION}.",
+                        f"Проверка завершена. Установлена последняя версия — v. {APP_VERSION}.",
                         parent=self,
                     )
-                elif error:
-                    print(f"Launcher update check failed: {error}")
+                else:
+                    messagebox.showinfo(
+                        "Sparky Launcher",
+                        f"Проверка обновлений завершена. Версия v. {APP_VERSION} актуальна.",
+                        parent=self,
+                    )
 
             self.dispatch_ui(finish)
 
