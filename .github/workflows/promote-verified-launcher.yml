@@ -1,0 +1,150 @@
+name: Promote verified Sparky Launcher
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/promote-verified-launcher.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Activate verified release (requires protected environment approval)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparky-launcher-promotion
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      QA_RUN: '47424854107'
+      QA_COMMIT: a233f8d8cc564c473dda5ac73efb21426c248e23
+      QA_ARTIFACT: '15890770308'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a233f8d8cc564c473dda5ac73efb21426c248e23
+          persist-credentials: false
+      - name: Verify provenance and download exact tested artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QA_RUN" | jq -e --arg sha "$QA_COMMIT" '.head_sha == $sha and .conclusion == "success" and .workflow_id == 441321341 and .event == "push"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47426199493" | jq -e '.conclusion == "success" and .head_sha == "b38ab33784457dbc10764a12580cb6a0b2f2a6ca" and .workflow_id == 441321341'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$QA_ARTIFACT" | jq -e --arg sha "$QA_COMMIT" '.expired == false and .workflow_run.head_sha == $sha and .name == "SparkyLauncher-1.0.22-Windows-QA"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$QA_ARTIFACT/zip" > tested.zip
+          echo 'd4d2f646ea098b224ed5597013ebd84c7561b6811fd691c5b82ba2222bac8d09  tested.zip' | sha256sum -c
+          mkdir stage
+          unzip -p tested.zip dist/SparkyLauncher.exe > stage/SparkyLauncher.exe
+          unzip -p tested.zip installer/SparkyLauncher-Setup-1.0.22.exe > stage/SparkyLauncher-Setup-1.0.22.exe
+          cd stage
+          printf '%s\n' '240eb27dbd6ec2d986b2996e8cd52df04bbd90c4c09b42e3e9e79694dc09ea9b  SparkyLauncher.exe' '39240da30a5777dea8b51974aeb3d17a6329c7c915049c3c07e6cc96e7c8dead  SparkyLauncher-Setup-1.0.22.exe' > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          jq -n --arg commit "$QA_COMMIT" --arg run_id "$QA_RUN" '{version:"1.0.22",commit:$commit,run_id:$run_id}' > release-meta.json
+          zip -q ../release.zip SparkyLauncher.exe SparkyLauncher-Setup-1.0.22.exe SHA256SUMS release-meta.json
+          cd ..
+          python -c 'from pathlib import Path; import tempfile; from deployment.deploy_release import safe_extract; t=tempfile.TemporaryDirectory(); safe_extract(Path("release.zip"),Path(t.name)); t.cleanup()'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Verified-promotion-bundle
+          path: release.zip
+          if-no-files-found: error
+  preflight:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a233f8d8cc564c473dda5ac73efb21426c248e23
+          persist-credentials: false
+      - name: Read and verify existing public release without changing it
+        run: |
+          python - <<'PY'
+          import json,re
+          from deployment.verify_public_release import fetch,verify_signature,verify_once,MANIFEST_URL
+          key="BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg="
+          envelope=json.loads(fetch(MANIFEST_URL))
+          verify_signature(envelope["payload"],envelope["signature"],key)
+          version=envelope["payload"]["version"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",version) or tuple(map(int,version.split("."))) >= (1,0,22):
+              raise SystemExit("Current version is not older than candidate")
+          print(json.dumps(verify_once(version,key)))
+          PY
+      - name: Read-only SFTP authentication check
+        env:
+          DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_KEY"
+          test -n "$KNOWN_HOSTS"
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          printf 'cd /incoming\npwd\nbye\n' | sftp -b - -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" sparky-deploy@193.232.53.40
+  publish:
+    needs: [prepare, preflight]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: launcher-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a233f8d8cc564c473dda5ac73efb21426c248e23
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-promotion-bundle
+      - name: Preflight current signed public release and immutable target
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, re
+          from deployment.verify_public_release import fetch,verify_signature,verify_once,MANIFEST_URL
+          key="BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg="
+          envelope=json.loads(fetch(MANIFEST_URL))
+          verify_signature(envelope["payload"],envelope["signature"],key)
+          version=envelope["payload"]["version"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",version) or tuple(map(int,version.split("."))) >= (1,0,22):
+              raise SystemExit("Current version is not older than candidate")
+          verify_once(version,key)
+          from urllib.error import HTTPError
+          try:
+              fetch("https://sparky-monitoring.ru/launcher/releases/1.0.22/SparkyLauncher-Setup-1.0.22.exe")
+          except HTTPError as exc:
+              if exc.code != 404: raise
+          else:
+              raise SystemExit("Candidate version already exists")
+          PY
+      - name: Transfer exact approved bundle to existing isolated watcher
+        env:
+          DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_KEY"
+          test -n "$KNOWN_HOSTS"
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          archive="release-1.0.22-${GITHUB_RUN_ID}.zip"
+          printf 'put release.zip /incoming/%s.part\nrename /incoming/%s.part /incoming/%s\n' "$archive" "$archive" "$archive" | sftp -b - -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" sparky-deploy@193.232.53.40
+      - name: Verify public signature and exact approved installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python deployment/verify_public_release.py --version 1.0.22 --public-key BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg= --attempts 18 --delay 5 > verified.json
+          jq -e '.sha256 == "39240da30a5777dea8b51974aeb3d17a6329c7c915049c3c07e6cc96e7c8dead"' verified.json
+          cat verified.json
