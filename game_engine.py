@@ -57,37 +57,64 @@ def _installed_version_id(game_dir: str, minecraft_version: str, loader: str) ->
     return ""
 
 
-def _install_game(minecraft_version: str, loader: str, game_dir: str, callbacks: dict, java_path: str) -> str:
-    os.makedirs(game_dir, exist_ok=True)
-    java_path = str(Path(java_path).resolve())
-    if not Path(java_path).is_file():
-        raise RuntimeError("Java для установки загрузчика не найдена.")
-    callbacks["setStatus"](f"Подготовка Minecraft {minecraft_version} ({loader})...")
-    if loader == "vanilla":
-        mclib.install.install_minecraft_version(minecraft_version, game_dir, callback=callbacks)
-    elif loader == "fabric":
-        mclib.fabric.install_fabric(minecraft_version, game_dir, callback=callbacks, java=java_path)
-    elif loader == "forge":
-        forge_version = mclib.forge.find_forge_version(minecraft_version)
-        if not forge_version:
-            raise RuntimeError(f"Для Minecraft {minecraft_version} не найдена совместимая версия Forge.")
-        mclib.forge.install_forge_version(forge_version, game_dir, callback=callbacks, java=java_path)
-    elif loader == "neoforge":
-        module = getattr(mclib, "neoforge", None)
-        installer = getattr(module, "install_neoforge", None) or getattr(module, "install_neoforge_version", None)
-        if not callable(installer):
-            raise RuntimeError("Установщик NeoForge отсутствует в установленной версии minecraft-launcher-lib. Обновите библиотеку.")
-        installer(minecraft_version, game_dir, callback=callbacks)
-    elif loader == "quilt":
-        module = getattr(mclib, "quilt", None)
-        installer = getattr(module, "install_quilt", None) or getattr(module, "install_quilt_loader", None)
-        if not callable(installer):
-            raise RuntimeError("Установщик Quilt отсутствует в установленной версии minecraft-launcher-lib. Обновите библиотеку.")
-        installer(minecraft_version, game_dir, callback=callbacks, java=java_path)
-    else:
-        raise ValueError(f"Неизвестный загрузчик: {loader}")
+def _call_loader_installer(installer, minecraft_version: str, game_dir: str,
+                           callbacks: dict, java_path: str) -> None:
+    """Pass only supported optional arguments across launcher-lib versions."""
+    import inspect
+    try:
+        parameters = inspect.signature(installer).parameters
+    except (TypeError, ValueError):
+        parameters = {}
+    kwargs = {}
+    if not parameters or "callback" in parameters:
+        kwargs["callback"] = callbacks
+    if not parameters or "java" in parameters:
+        kwargs["java"] = java_path
+    installer(minecraft_version, game_dir, **kwargs)
 
-    version_id = _installed_version_id(game_dir, minecraft_version, loader)
+
+def _install_game(minecraft_version: str, loader: str, game_dir: str, callbacks: dict, java_path: str) -> str:
+    game_root = Path(game_dir).expanduser()
+    if game_root.is_symlink():
+        raise RuntimeError("Игровая папка является символической ссылкой.")
+    game_root.mkdir(parents=True, exist_ok=True)
+    java_file = Path(java_path).expanduser()
+    if java_file.is_symlink() or not java_file.is_file():
+        raise RuntimeError("Java для установки загрузчика не найдена или путь небезопасен.")
+    java_path = str(java_file.resolve())
+    callbacks["setStatus"](f"Подготовка Minecraft {minecraft_version} ({loader})...")
+    try:
+        if loader == "vanilla":
+            mclib.install.install_minecraft_version(minecraft_version, str(game_root), callback=callbacks)
+        elif loader == "fabric":
+            _call_loader_installer(mclib.fabric.install_fabric, minecraft_version, str(game_root), callbacks, java_path)
+        elif loader == "forge":
+            forge_version = mclib.forge.find_forge_version(minecraft_version)
+            if not forge_version:
+                raise RuntimeError(f"Для Minecraft {minecraft_version} не найдена совместимая версия Forge.")
+            mclib.forge.install_forge_version(forge_version, str(game_root), callback=callbacks, java=java_path)
+        elif loader == "neoforge":
+            module = getattr(mclib, "neoforge", None)
+            installer = (getattr(module, "install_neoforge", None) or
+                         getattr(module, "install_neoforge_version", None))
+            if not callable(installer):
+                raise RuntimeError("Установщик NeoForge недоступен. Обновите minecraft-launcher-lib.")
+            _call_loader_installer(installer, minecraft_version, str(game_root), callbacks, java_path)
+        elif loader == "quilt":
+            module = getattr(mclib, "quilt", None)
+            installer = (getattr(module, "install_quilt", None) or
+                         getattr(module, "install_quilt_loader", None))
+            if not callable(installer):
+                raise RuntimeError("Установщик Quilt недоступен. Обновите minecraft-launcher-lib.")
+            _call_loader_installer(installer, minecraft_version, str(game_root), callbacks, java_path)
+        else:
+            raise ValueError(f"Неизвестный загрузчик: {loader}")
+    except Exception as exc:
+        if isinstance(exc, (ValueError, RuntimeError)) and str(exc).startswith(("Для Minecraft", "Установщик", "Неизвестный")):
+            raise
+        raise RuntimeError(f"Не удалось установить {loader} для Minecraft {minecraft_version}: {exc}") from exc
+
+    version_id = _installed_version_id(str(game_root), minecraft_version, loader)
     if not version_id:
         raise RuntimeError(f"Установка завершилась, но профиль {loader} для Minecraft {minecraft_version} не найден. Проверьте лог установки.")
     return version_id
