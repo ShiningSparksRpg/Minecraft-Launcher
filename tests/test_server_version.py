@@ -28,3 +28,37 @@ class ServerVersionTests(unittest.TestCase):
         for address in ("../escape", "https://example.net", "example.net:65536", "example.net:0"):
             with self.assertRaises(ValueError):
                 server_profile_id(address, "1.21.11", "fabric")
+
+
+class ServerProfileFilesystemTests(unittest.TestCase):
+    def test_separate_addons_and_reuse(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import profile_manager as pm
+
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp) / "profiles"
+            with patch.object(pm, "PROFILE_ROOT", root), patch.object(pm, "PROFILE_INDEX", root / "profiles.json"):
+                first = pm.ensure_server_profile("play.example.net", "1.21.11", "fabric")
+                game = Path(first["game_dir"])
+                for name in ("mods", "resourcepacks"):
+                    (game / name).mkdir()
+                    (game / name / "local-test.txt").write_text("local", encoding="utf-8")
+                for address, version, loader in (
+                    ("other.example.net", "1.21.11", "fabric"),
+                    ("play.example.net:25566", "1.21.11", "fabric"),
+                    ("play.example.net", "1.21.4", "fabric"),
+                    ("play.example.net", "1.21.11", "vanilla"),
+                ):
+                    other = pm.ensure_server_profile(address, version, loader)
+                    other_game = Path(other["game_dir"])
+                    self.assertNotEqual(game, other_game)
+                    self.assertTrue(other_game.is_dir())
+                    for name in ("mods", "resourcepacks"):
+                        self.assertFalse((other_game / name / "local-test.txt").exists())
+                reused = pm.ensure_server_profile("PLAY.example.net:25565", "1.21.11", "fabric")
+                self.assertEqual(first["id"], reused["id"])
+                for name in ("mods", "resourcepacks"):
+                    self.assertEqual((game / name / "local-test.txt").read_text(encoding="utf-8"), "local")
+                self.assertEqual(len(pm.list_profiles()), 5)
