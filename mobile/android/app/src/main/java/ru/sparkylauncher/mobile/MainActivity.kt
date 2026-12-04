@@ -3,7 +3,8 @@ package ru.sparkylauncher.mobile
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,11 +14,22 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import ru.sparkylauncher.mobile.runtime.MojangMetadata
+import ru.sparkylauncher.mobile.runtime.GraphicsProbe
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -49,9 +61,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun SparkyMobileHome() {
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var report by remember { mutableStateOf("") }
     Surface(modifier = Modifier.fillMaxSize(), color = Pale) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 32.dp),
+            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 32.dp),
             verticalArrangement = Arrangement.Center
         ) {
             Text("✦ SPARKY", color = Ink, fontSize = 34.sp, fontWeight = FontWeight.Bold)
@@ -63,6 +78,27 @@ private fun SparkyMobileHome() {
             MobileFeatureCard("Аккаунт", "Скоро — единый аккаунт Sparky")
             MobileFeatureCard("Новости", "Скоро — обновления и события проекта")
             Spacer(Modifier.height(20.dp))
+            Button(enabled = !checking, onClick = {
+                checking = true
+                scope.launch {
+                    try {
+                        report = withContext(Dispatchers.IO) {
+                            val graphics = GraphicsProbe.inspect()
+                            val metadata = runCatching { MojangMetadata().resolve("1.21.11") }
+                            val java = metadata.fold(
+                                onSuccess = { "Minecraft " + it.id + ": Java " + it.javaMajor },
+                                onFailure = { "Не удалось получить метаданные Minecraft." }
+                            )
+                            java + "\n" + graphics + "\nИгровой JVM и транслятор графики ещё не подключены."
+                        }
+                    } finally {
+                        checking = false
+                    }
+                }
+            }) { Text(if (checking) "Проверка..." else "Проверить совместимость") }
+            if (report.isNotEmpty()) {
+                Text(report, color = Ink, fontSize = 13.sp)
+            }
             Text(
                 "Мобильная версия находится в разработке. Запуск Minecraft Java Edition пока не поддерживается.",
                 color = Muted, fontSize = 12.sp
