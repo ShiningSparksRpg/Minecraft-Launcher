@@ -47,3 +47,19 @@ def audit_manifest(root, entries):
             status = "invalid"
         report[status].append(relative)
     return report
+
+def extended_boost_plan(available_mib, total_mib, logical_cpus):
+    """Advisory settings only; reserve memory for the OS and other apps."""
+    plan=boost_plan(available_mib)
+    if isinstance(total_mib, bool) or not isinstance(total_mib,(int,float)) or not math.isfinite(total_mib) or total_mib <= 0 or available_mib > total_mib:
+        raise ValueError("Invalid total memory")
+    if isinstance(logical_cpus,bool) or not isinstance(logical_cpus,int) or logical_cpus < 1:
+        raise ValueError("Invalid CPU count")
+    budget=min(8192, int(total_mib*.5), max(0,int(available_mib)-1536))
+    plan["recommended_ram_mib"]=(budget//512)*512 if budget >= 2048 else None
+    if logical_cpus <= 4:
+        plan["render_distance"]=min(8,plan["render_distance"])
+        plan["simulation_distance"]=min(4,plan["simulation_distance"])
+    plan["fps_limit"]=60
+    plan["clouds"]="off" if available_mib < 5120 or logical_cpus <= 4 else "fast"
+    return plan
