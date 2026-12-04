@@ -188,8 +188,9 @@ def _download_verified(url: str, hashes: dict, max_bytes: int = MAX_SINGLE_FILE)
     return bytes(data)
 
 
-def _resolve_version(version: dict, visited_projects: set[str],
-                    visited_versions: set[str], planned: dict[str, tuple[dict, bytes]]) -> None:
+def _resolve_version(version: dict, minecraft_version: str, loader: str,
+                    visited_projects: set[str], visited_versions: set[str],
+                    planned: dict[str, tuple[dict, bytes]]) -> None:
     version_id = version.get("id")
     if isinstance(version_id, str):
         if version_id in visited_versions:
@@ -206,10 +207,9 @@ def _resolve_version(version: dict, visited_projects: set[str],
             if not isinstance(dep_version_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", dep_version_id):
                 raise ModrinthError("Некорректный ID обязательной версии")
             dep_version = _get_json(f"{API}/version/{dep_version_id}")
-            if not _compatible(dep_version, version.get("game_versions", [""])[0],
-                               version.get("loaders", [""])[0]):
+            if not _compatible(dep_version, minecraft_version, loader):
                 raise ModrinthError("Обязательная зависимость несовместима с выбранной сборкой")
-            _resolve_version(dep_version, visited_projects, visited_versions, planned)
+            _resolve_version(dep_version, minecraft_version, loader, visited_projects, visited_versions, planned)
         else:
             raise ModrinthError("У обязательной зависимости отсутствует идентификатор")
     _add_version_file(version, planned)
@@ -228,7 +228,7 @@ def _resolve_project(project_id: str, minecraft_version: str, loader: str,
     versions = compatible_versions(project_id, minecraft_version, loader)
     if not versions:
         raise ModrinthError(f"Для обязательной зависимости {project_id} нет совместимой версии")
-    _resolve_version(versions[0], visited_projects, visited_versions, planned)
+    _resolve_version(versions[0], minecraft_version, loader, visited_projects, visited_versions, planned)
 
 
 def _add_version_file(version: dict, planned: dict[str, tuple[dict, bytes]]) -> None:
