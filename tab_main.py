@@ -317,7 +317,7 @@ class MainAndAddonsTabs:
                     lambda item: self.connect_server(item.key),
                     action_text="＋ Добавить сервер",
                     action=self.add_and_select_server,
-                    notice="Выбор сервера сохраняет текущую игровую сборку. Для отдельной сборки используйте «Играть» в каталоге.")
+                    notice="Выбор сервера сохраняет текущую игровую сборку. Для отдельной сборки используйте «Сборка» в каталоге.")
 
     def refresh_ranking(self):
         if self.app._closing or getattr(self, "_ranking_loading", False):
@@ -512,11 +512,22 @@ class MainAndAddonsTabs:
         ctk.CTkLabel(parent, text="Избранные серверы и проверка Java-онлайна", text_color="#58788F").pack(pady=(0, 10))
         controls = ctk.CTkFrame(parent, fg_color="transparent")
         controls.pack(fill="x", padx=16, pady=5)
-        ctk.CTkButton(controls, text="＋ Добавить сервер", command=self.add_server_dialog).pack(side="left", padx=4)
-        ctk.CTkButton(controls, text="Обновить статусы", command=self.refresh_servers).pack(side="left", padx=4)
-        ctk.CTkButton(controls, text="★ Избранное", command=self.show_favorite_servers).pack(side="left", padx=4)
-        ctk.CTkButton(controls, text="Все серверы", command=self.show_all_servers).pack(side="left", padx=4)
-        ctk.CTkButton(controls, text="Открыть сайт", command=lambda: webbrowser.open(SOCIAL_LINKS.get("Sparky Monitoring", "https://sparky-monitoring.ru"))).pack(side="right", padx=4)
+        for column in range(3):
+            controls.grid_columnconfigure(column, weight=1, uniform="server-controls")
+        buttons = [
+            ("＋ Добавить сервер", self.add_server_dialog),
+            ("Все серверы", self.show_all_servers),
+            ("★ Избранное", self.show_favorite_servers),
+            ("↻ Каталог Sparky", self.refresh_public_catalog),
+            ("Обновить список", self.refresh_servers),
+            ("Открыть сайт", lambda: webbrowser.open(SOCIAL_LINKS.get("Sparky Monitoring", "https://sparky-monitoring.ru"))),
+        ]
+        for index, (label, action) in enumerate(buttons):
+            ctk.CTkButton(controls, text=label, width=100, height=32, command=action,
+                          fg_color="#287EAE" if index == 0 else "#D9F0FF",
+                          text_color="#FFFFFF" if index == 0 else "#24577D",
+                          hover_color="#216C99" if index == 0 else "#C8E8FA").grid(
+                row=index//3, column=index%3, sticky="ew", padx=3, pady=3)
         self.server_search = ctk.CTkEntry(parent, placeholder_text="Поиск по названию или адресу сервера…")
         self.server_search.pack(fill="x", padx=18, pady=(2, 5))
         self.server_search.bind("<KeyRelease>", lambda _event: self.refresh_servers())
@@ -524,9 +535,8 @@ class MainAndAddonsTabs:
         self.servers_status.pack(fill="x", padx=18, pady=4)
         self.servers_list = ctk.CTkScrollableFrame(parent, fg_color="#F4FAFE")
         self.servers_list.pack(fill="both", expand=True, padx=16, pady=10)
-        self._public_servers = []
+        self._public_servers = getattr(self, "_public_servers", [])
         self._catalog_loading = False
-        ctk.CTkButton(controls, text="↻ Каталог Sparky", command=self.refresh_public_catalog).pack(side="left", padx=4)
         self.refresh_servers()
 
     def refresh_public_catalog(self):
@@ -543,24 +553,63 @@ class MainAndAddonsTabs:
     def add_and_select_server(self):
         if self._launching or self._addon_busy:
             return
-        added = self.add_server_dialog()
-        if added:
-            self.connect_server(added["address"])
+        self.add_server_dialog(on_added=lambda item: self.connect_server(item["address"]))
 
-    def add_server_dialog(self):
-        name = simpledialog.askstring("Добавить сервер", "Название сервера:", parent=self.app)
-        if not name:
+    def add_server_dialog(self, on_added=None):
+        if self._launching or self._addon_busy:
             return
-        address = simpledialog.askstring("Добавить сервер", "Адрес (например play.example.net:25565):", parent=self.app)
-        if not address:
-            return
-        try:
-            added = add_server(name, address)
+        window = ctk.CTkToplevel(self.app)
+        window.title("Добавить сервер")
+        window.geometry("440x310")
+        window.minsize(360, 310)
+        window.configure(fg_color="#F4FAFE")
+        window.transient(self.app)
+        ctk.CTkLabel(window, text="Добавить сервер", font=("Arial", 19, "bold"),
+                     text_color="#24577D").pack(anchor="w", padx=20, pady=(16, 8))
+        fields = ctk.CTkFrame(window, fg_color="#FFFFFF", corner_radius=12)
+        fields.pack(fill="both", expand=True, padx=16, pady=(0, 6))
+        ctk.CTkLabel(fields, text="Адрес сервера", anchor="w", text_color="#17364D").pack(fill="x", padx=14, pady=(9, 2))
+        address = ctk.CTkEntry(fields, placeholder_text="play.example.net:25565", height=36)
+        address.pack(fill="x", padx=14)
+        ctk.CTkLabel(fields, text="Название (необязательно)", anchor="w", text_color="#58788F").pack(fill="x", padx=14, pady=(8, 2))
+        name = ctk.CTkEntry(fields, placeholder_text="Мой сервер", height=36)
+        name.pack(fill="x", padx=14)
+        error = ctk.CTkLabel(fields, text="", wraplength=320, justify="left", text_color="#BA4054")
+        error.pack(fill="x", padx=14, pady=(5, 6))
+        def close():
+            if window.winfo_exists():
+                window.destroy()
+        def submit(*_):
+            if self._launching or self._addon_busy:
+                return
+            host = address.get().strip()
+            try:
+                added = add_server(name.get().strip() or host, host)
+            except (ValueError, OSError) as exc:
+                error.configure(text=str(exc))
+                return
+            close()
             self.refresh_servers()
-            return added
-        except Exception as exc:
-            messagebox.showerror("Не удалось добавить сервер", str(exc))
-            return None
+            if on_added:
+                on_added(added)
+        footer = ctk.CTkFrame(window, fg_color="transparent")
+        footer.pack(fill="x", padx=16, pady=(4, 12))
+        ctk.CTkButton(footer, text="Отмена", width=95, fg_color="#D9F0FF",
+                      text_color="#24577D", hover_color="#C5E5FA", command=close).pack(side="left")
+        ctk.CTkButton(footer, text="Добавить и выбрать" if on_added else "Добавить",
+                      fg_color="#287EAE", hover_color="#216C99", command=submit).pack(side="right")
+        window.bind("<Return>", submit)
+        window.bind("<Escape>", lambda _event: close())
+        window.protocol("WM_DELETE_WINDOW", close)
+        def activate():
+            if not window.winfo_exists():
+                return
+            if not window.winfo_viewable():
+                window.after(40, activate)
+                return
+            window.grab_set()
+            address.focus_set()
+        window.after(40, activate)
 
     def refresh_servers(self):
         if not hasattr(self, "servers_list"):
@@ -576,16 +625,25 @@ class MainAndAddonsTabs:
             rows = [row for row in rows if query in row.get("name", "").casefold() or query in row.get("address", "").casefold()]
         if not rows:
             ctk.CTkLabel(self.servers_list, text="Ничего не найдено. Добавьте сервер или измените поиск.").pack(pady=18)
+        from server_version import parse_server_address
+        try:
+            active = parse_server_address(self.app.config_data.get("selected_server_host") or "")
+        except ValueError:
+            active = None
+        rows.sort(key=lambda server: (parse_server_address(server["address"]) != active,
+                                      not bool(server.get("favorite")), server["name"].casefold()))
         for server in rows:
-            row = ctk.CTkFrame(self.servers_list, fg_color="#FFFFFF", corner_radius=12, border_width=1, border_color="#D4E7F2")
+            selected = parse_server_address(server["address"]) == active
+            row = ctk.CTkFrame(self.servers_list, fg_color="#EAF7FF" if selected else "#FFFFFF", corner_radius=12, border_width=1, border_color="#9BD2F2" if selected else "#D4E7F2")
             row.pack(fill="x", padx=5, pady=4)
             info = ctk.CTkFrame(row, fg_color="transparent")
             info.pack(side="left", fill="x", expand=True, padx=10, pady=7)
-            ctk.CTkLabel(info, text=server["name"], font=("Arial", 14, "bold"), anchor="w").pack(fill="x")
+            ctk.CTkLabel(info, text=("✓  " if selected else "") + short_label(server["name"], 40), font=("Arial", 14, "bold"), anchor="w").pack(fill="x")
             ctk.CTkLabel(info, text=server["address"] + (f" · {server.get('players_online', 0)}/{server.get('players_max') or '?'} игроков" if server.get("online") else "") + (" · " + server["version"] if server.get("version") else ""), text_color="#58788F", anchor="w").pack(fill="x")
             ctk.CTkButton(row, text="Проверить", width=82, fg_color="#F4FAFE", hover_color="#C8E8FA", text_color="#17364D", command=lambda a=server["address"]: self.check_server_async(a)).pack(side="right", padx=3)
             ctk.CTkButton(row, text="★" if server.get("favorite") else "☆", width=38, command=lambda a=server["address"]: self._toggle_server_favorite(a)).pack(side="right", padx=3)
-            ctk.CTkButton(row, text="Играть", width=68, fg_color="#287EAE", hover_color="#216C99", command=lambda item=server: self.select_smart_server(item)).pack(side="right", padx=3)
+            ctk.CTkButton(row, text="Выбран" if selected else "Выбрать", width=80, fg_color="#287EAE", hover_color="#216C99", command=lambda a=server["address"]: self.connect_server(a)).pack(side="right", padx=3)
+            ctk.CTkButton(row, text="Сборка", width=65, fg_color="#D9F0FF", text_color="#24577D", hover_color="#C8E8FA", command=lambda item=server: self.select_smart_server(item)).pack(side="right", padx=3)
             if server.get("source") == "local":
                 ctk.CTkButton(row, text="×", width=32, fg_color="#C65B67", command=lambda a=server["address"]: self._remove_server(a)).pack(side="right", padx=3)
 
