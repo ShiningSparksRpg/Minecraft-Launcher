@@ -138,7 +138,13 @@ def apply_update_archive(archive_path: str | Path, install_root: str | Path,
         raise UpdateSecurityError("Установка обновления требует явного подтверждения")
     archive_path = Path(archive_path)
     raw_root = Path(install_root).expanduser()
-    if raw_root.is_symlink() or not raw_root.is_dir():
+    try:
+        root_info = raw_root.lstat()
+    except OSError as exc:
+        raise UpdateSecurityError("Папка установки отсутствует или недоступна") from exc
+    if (raw_root.is_symlink() or
+            getattr(root_info, "st_file_attributes", 0) & 0x400 or
+            not raw_root.is_dir()):
         raise UpdateSecurityError("Папка установки отсутствует или небезопасна")
     root = raw_root.resolve()
     if not root.is_dir():
