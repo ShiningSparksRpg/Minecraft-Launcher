@@ -235,7 +235,9 @@ def run_minecraft(config_data, callbacks, finish_callback):
 
         ram_gb = round(ram_mb / 1024, 2)
 
-        if ram_mb < requested_mb:
+        if ram_mb < 2048:
+            callbacks["setStatus"](f"Облегчённый режим: {ram_mb} МБ Java. Возможны задержки и вылеты тяжёлых сборок.")
+        elif ram_mb < requested_mb:
             callbacks["setStatus"](
                 f"RAM ограничена: {ram_mb} из {requested_mb} МБ. "
                 "Недостаточно свободной памяти."
@@ -321,6 +323,8 @@ def run_minecraft(config_data, callbacks, finish_callback):
         ram_mb = min(ram_mb, final_ram_mb)
         ram_gb = round(ram_mb / 1024, 2)
         options["jvmArguments"] = [f"-Xmx{ram_mb}M", "-Xms512M"]
+        if ram_mb < 2048:
+            callbacks["setStatus"](f"Запуск с ограниченной памятью: {ram_mb} МБ Java. Возможны задержки.")
 
         callbacks["setMax"](100)
         callbacks["setProgress"](100)

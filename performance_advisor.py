@@ -44,7 +44,8 @@ def recommend_performance_profile(total_ram_bytes: int, available_ram_bytes: int
     requested_gb = 2 if key == "low" else 4 if key == "balanced" else 6
     try:
         requested_mb, allocated_mb = calculate_ram(requested_gb, available, total)
-        warning = None
+        warning = ("Облегчённый режим: менее 2 ГБ Java heap; возможны задержки и вылеты тяжёлых сборок."
+                   if allocated_mb < 2048 else None)
     except RuntimeError as exc:
         requested_mb, allocated_mb = requested_gb * 1024, 0
         warning = str(exc)

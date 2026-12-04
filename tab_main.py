@@ -184,6 +184,8 @@ class MainAndAddonsTabs:
             detail = f"ОЗУ: свободно {status['available_mib']} МБ · нужно {status['required_mib']} МБ"
             if status["shortfall_mib"]:
                 detail += f" · освободите {status['shortfall_mib']} МБ"
+            elif status["low_memory_mode"]:
+                detail += " · облегчённый режим (возможны задержки)"
             self.memory_label.configure(text=detail, text_color="#A34450" if status["shortfall_mib"] else "#58788F")
         except Exception:
             self.memory_label.configure(text="Не удалось проверить доступную память", text_color="#58788F")
