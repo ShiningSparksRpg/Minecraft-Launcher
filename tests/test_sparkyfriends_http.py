@@ -44,6 +44,35 @@ class SocialHTTPTests(unittest.TestCase):
         token=result["token"]
         return self.call("/me",token=token)[1]["data"]["id"],token
 
+    def test_http_boundary_security(self):
+        import http.client
+        def raw(headers, method="GET", path="/health", body=None):
+            conn=http.client.HTTPConnection("127.0.0.1",self.server.server_port,timeout=5)
+            try:
+                conn.putrequest(method,path,skip_host=True)
+                for key,value in headers:
+                    conn.putheader(key,value)
+                conn.endheaders(body)
+                response=conn.getresponse()
+                response.read()
+                return response.status
+            finally:
+                conn.close()
+        host=("Host","127.0.0.1:"+str(self.server.server_port))
+        self.assertEqual(raw([host]),200)
+        self.assertEqual(raw([("Host","example.org")]),403)
+        self.assertEqual(raw([]),403)
+        self.assertEqual(raw([host,host]),403)
+        self.assertEqual(raw([host,("Origin","https://example.org")]),403)
+        _,token=self.account("SecurityFox")
+        auth=("Authorization","Bearer "+token)
+        content=("Content-Type","application/json")
+        self.assertEqual(raw([host,auth,content,("Content-Length","2"),("Content-Length","2")],"POST","/logout",b"{}"),400)
+        self.assertEqual(raw([host,auth,content,("Content-Length","8193")],"POST","/logout"),400)
+        self.assertEqual(raw([host,auth,content,("Transfer-Encoding","chunked")],"POST","/logout"),400)
+        self.assertEqual(raw([host,auth],path="/players?"+"&".join("x"+str(i)+"=1" for i in range(17))),400)
+        self.assertEqual(self.call("/me",token=token)[0],200)
+
     def test_moderation_permissions(self):
         a,ta=self.account("SnowFox")
         b,tb=self.account("IceWolf")
