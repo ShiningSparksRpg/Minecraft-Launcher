@@ -5,6 +5,7 @@ on:
       - main
     paths:
       - '.github/workflows/promote-verified-launcher.yml'
+      - 'deployment/requests/promote-1.0.22.json'
   workflow_dispatch:
     inputs:
       publish:
@@ -90,9 +91,43 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
           printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
           printf 'cd /incoming\npwd\nbye\n' | sftp -b - -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" sparky-deploy@193.232.53.40
-  publish:
+  authorization:
     needs: [prepare, preflight]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      approved_request: ${{ steps.request.outputs.request }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: request
+        name: Validate explicit release request and mandatory reviewer rule
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL_PUBLISH: ${{ inputs.publish }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MANUAL_PUBLISH" == true ]]; then
+            requested=true
+          elif [[ "$GITHUB_EVENT_NAME" == push ]] && [[ -f deployment/requests/promote-1.0.22.json ]]; then
+            # Only the commit that creates the release request can trigger publication.
+            if ! git diff-tree --no-commit-id --name-only --diff-filter=A -r HEAD | grep -Fxq deployment/requests/promote-1.0.22.json; then
+              echo 'request=false' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            jq -e '.version == "1.0.22" and .artifact_id == 15890770308 and .installer_sha256 == "39240da30a5777dea8b51974aeb3d17a6329c7c915049c3c07e6cc96e7c8dead"' deployment/requests/promote-1.0.22.json
+            requested=true
+          else
+            echo 'request=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/environments/launcher-production" | jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length) > 0)'
+          echo 'request=true' >> "$GITHUB_OUTPUT"
+  publish:
+    needs: [prepare, preflight, authorization]
+    if: needs.authorization.outputs.approved_request == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: launcher-production
     steps:
@@ -103,6 +138,23 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: Verified-promotion-bundle
+      - name: Verify protected environment and exact bundle again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/launcher-production" | jq -e 'any(.protection_rules[]?; .type == "required_reviewers" and (.reviewers | length) > 0)'
+          python - <<'PY'
+          import hashlib,tempfile
+          from pathlib import Path
+          from deployment.deploy_release import safe_extract
+          with tempfile.TemporaryDirectory() as tmp:
+              meta,files=safe_extract(Path("release.zip"),Path(tmp))
+              assert meta["version"]=="1.0.22" and meta["commit"]=="a233f8d8cc564c473dda5ac73efb21426c248e23" and meta["run_id"]=="47424854107"
+              assert hashlib.sha256(files["SparkyLauncher-Setup-1.0.22.exe"].read_bytes()).hexdigest()=="39240da30a5777dea8b51974aeb3d17a6329c7c915049c3c07e6cc96e7c8dead"
+              assert hashlib.sha256(files["SparkyLauncher.exe"].read_bytes()).hexdigest()=="240eb27dbd6ec2d986b2996e8cd52df04bbd90c4c09b42e3e9e79694dc09ea9b"
+          PY
       - name: Preflight current signed public release and immutable target
         shell: bash
         run: |
