@@ -36,6 +36,14 @@ class IcePackTests(unittest.TestCase):
             self.assertTrue(im.crop((0,0,165,170)).getbbox())
             self.assertTrue(im.crop((180,0,1024,180)).getbbox())
 
+    def test_container_sprites(self):
+        for path,data in p.container_sprites().items():
+            with Image.open(io.BytesIO(data)) as im:
+                self.assertEqual(im.size,(256,256),path)
+                self.assertEqual(im.mode,"RGBA")
+                self.assertEqual(im.getpixel((255,255))[3],0)
+                self.assertEqual(im.getpixel((10,90))[3],255)
+
     def test_hud_sprites(self):
         entries=p.pack_entries()
         for name,size in (("hotbar.png",(182,22)),("hotbar_selection.png",(24,23))):
