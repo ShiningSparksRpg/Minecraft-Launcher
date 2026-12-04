@@ -1,7 +1,7 @@
-name: Sparky Launcher pack validation
+name: Sparky resurspack validation
 "on":
   push:
-    branches: [game-readiness-1.0.19-sparky-brand]
+    branches: [game-readiness-1.0.19-compact-top]
 permissions:
   contents: read
 jobs:
@@ -43,6 +43,6 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Sparky-Launcher-Resources
-          path: Sparky-Launcher-Resources-1.21.11.zip
+          name: Sparky-resurspack
+          path: "Sparky resurspack.zip"
           if-no-files-found: error

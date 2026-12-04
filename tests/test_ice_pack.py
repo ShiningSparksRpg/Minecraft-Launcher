@@ -15,6 +15,8 @@ class IcePackTests(unittest.TestCase):
             self.assertIsNone(z.testzip())
             self.assertEqual(set(z.namelist()),set(p.pack_entries()))
             meta=json.loads(z.read("pack.mcmeta"))["pack"]
+            self.assertEqual(meta["description"],"Sparky resurspack")
+            self.assertEqual(p.PACK_NAME,"Sparky resurspack.zip")
             self.assertEqual(meta["min_format"],[75,0])
             self.assertEqual(meta["max_format"],[75,0])
             for name in p.BUTTON_STATES:

@@ -5,7 +5,7 @@ import tempfile
 import time
 from pathlib import Path
 import requests
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageDraw
 from config import GAME_DIR
 from sparky_api import configured_catalog_url, fetch_public_catalog, server_image_url
 from concurrent.futures import ThreadPoolExecutor
@@ -86,3 +86,29 @@ def load_ranking_images(rows):
             jobs.append((row["rank"], pool.submit(load_logo, row.get("logo")),
                          pool.submit(load_banner, row.get("banner"))))
         return {rank: (logo.result(), banner.result()) for rank, logo, banner in jobs}
+
+
+def compose_ranking_artwork(logo, banner):
+    """Compact original banner with a server logo layered over it; never mutate cache."""
+    size = (640, 136)
+    if banner is None:
+        canvas = Image.new("RGBA", size, "#D9F0FF")
+        draw = ImageDraw.Draw(canvas)
+        for y in range(size[1]):
+            t = y / (size[1] - 1)
+            draw.line((0, y, size[0], y), fill=(int(217-35*t), int(240-22*t), int(255-8*t), 255))
+    else:
+        canvas = ImageOps.fit(banner.convert("RGBA"), size, Image.Resampling.LANCZOS)
+    # Opaque light border keeps the logo legible on every banner.
+    canvas = Image.alpha_composite(Image.new("RGBA",size,"#D9F0FF"), canvas)
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle((13, 9, 131, 127), radius=20, fill="#FFFFFF", outline="#9CCDE8", width=3)
+    if logo is not None:
+        fitted = ImageOps.pad(logo.convert("RGBA"), (100,100), Image.Resampling.LANCZOS, color=(0,0,0,0))
+        canvas.alpha_composite(fitted, (22,18))
+    else:
+        draw.rounded_rectangle((22,18,121,117),radius=15,fill="#C2E5FA")
+        draw.polygon([(72,29),(109,49),(109,86),(72,107),(35,86),(35,49)],fill="#478AB4")
+        draw.polygon([(72,29),(109,49),(72,69),(35,49)],fill="#8DC9E9")
+        draw.polygon([(72,69),(109,49),(109,86),(72,107)],fill="#31698F")
+    return canvas.convert("RGB")

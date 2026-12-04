@@ -1,4 +1,4 @@
-# Sparky Launcher — implementation plan
+# Sparky resurspack — implementation plan
 
 ## Visual direction
 - Preserve the approved Ice Side News 2 launcher shell: light ice-blue, white surfaces, soft blue shadows, centered mascot, compact header and right-side news on wide screens.
@@ -20,4 +20,6 @@
 - Loading/splash artwork
 
 ## Current state
+Public pack name: **Sparky resurspack**. Launcher branding remains **Sparky Launcher**.
+
 First experimental slice: original ice-blue button sprites and branded splash text for Java 1.21.11 (resource pack format 75.0). The pack is generated locally by the launcher, opt-in and installed into the selected instance. The game itself controls activation. No vanilla JAR or options.txt is modified. Panorama, mascot art, title logo, settings-specific assets and loading screen artwork remain pending. A client launch and visual QA are required before advertising full compatibility.
