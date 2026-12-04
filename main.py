@@ -308,7 +308,7 @@ class SparkyLauncher(ctk.CTk):
                         self._write_update_log(f"ОШИБКА передачи управления установщику: {type(exc).__name__}: {exc}")
                         messagebox.showerror(
                             "Не удалось запустить обновление",
-                            f"Установщик скачан и проверен, но не удалось передать ему управление:\\n{exc}\\n\\n"
+                            f"Установщик скачан и проверен, но не удалось передать ему управление:\n{exc}\n\n"
                             "Диагностика: %LOCALAPPDATA%\\SparkyLauncher\\logs\\update-check.log",
                             parent=self,
                         )
