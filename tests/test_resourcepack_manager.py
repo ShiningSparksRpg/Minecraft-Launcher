@@ -125,7 +125,10 @@ class ResourcePackTests(unittest.TestCase):
             (directory / compatible_name).write_bytes(b"compatible pack")
             main_data = b"main pack"
             main = directory / manager.PACK_NAME
-            with (patch.object(manager, "detect_pack_tier", return_value="full"),\n                  patch.object(manager, "PACK_SHA256", hashlib.sha256(main_data).hexdigest()),\n                  patch.object(manager.requests, "get") as get):\n                main.write_bytes(main_data)
+            with (patch.object(manager, "detect_pack_tier", return_value="full"),
+                  patch.object(manager, "PACK_SHA256", hashlib.sha256(main_data).hexdigest()),
+                  patch.object(manager.requests, "get") as get):
+                main.write_bytes(main_data)
                 chosen = manager.ensure_resourcepack(
                     folder, {"setStatus": lambda value: None}
                 )
