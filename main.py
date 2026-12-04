@@ -291,20 +291,25 @@ class SparkyLauncher(ctk.CTk):
             try:
                 from self_updater import download_launcher_installer, hand_off_to_installer
                 installer = download_launcher_installer(release, TRUSTED_DOWNLOAD_HOSTS)
+                self._write_update_log(f"Установщик скачан и проверен: {installer}")
 
                 def finish():
                     try:
-                        hand_off_to_installer(
+                        self._write_update_log("Передача управления установщику началась")
+                        helper_script = hand_off_to_installer(
                             installer, sys.executable, os.path.dirname(sys.executable),
                             process_id=os.getpid(),
                         )
+                        self._write_update_log(f"Помощник обновления запущен: {helper_script}")
                         self._closing = True
                         self.destroy()
                     except Exception as exc:
                         self._update_install_running = False
+                        self._write_update_log(f"ОШИБКА передачи управления установщику: {type(exc).__name__}: {exc}")
                         messagebox.showerror(
                             "Не удалось запустить обновление",
-                            f"Установщик скачан и проверен, но не удалось передать ему управление:\n{exc}",
+                            f"Установщик скачан и проверен, но не удалось передать ему управление:\\n{exc}\\n\\n"
+                            "Диагностика: %LOCALAPPDATA%\\SparkyLauncher\\logs\\update-check.log",
                             parent=self,
                         )
                 self.dispatch_ui(finish)
