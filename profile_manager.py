@@ -327,7 +327,7 @@ def update_profile_settings(profile_id: str, *, ram_gb: int | None = None,
 
 
 def clone_profile(profile_id: str, new_name: str) -> dict:
-    """Create an independent copy of a profile without following links/junctions."""
+    """Create an independent staged copy; publish it only after every file is copied."""
     slug = _slug(profile_id)
     source_profile = next((item for item in list_profiles() if item["id"] == slug), None)
     if not source_profile:
@@ -344,6 +344,7 @@ def clone_profile(profile_id: str, new_name: str) -> dict:
     destination_root = PROFILE_ROOT / new_slug
     if _is_reparse_point(destination_root) or destination_root.exists():
         raise FileExistsError("Папка для новой сборки уже существует")
+
     count = 0
     total = 0
     for current, dirs, files in os.walk(source_game, topdown=True, followlinks=False):
@@ -364,13 +365,16 @@ def clone_profile(profile_id: str, new_name: str) -> dict:
             total += size
             if count > MAX_PROFILE_FILES or total > MAX_PROFILE_BYTES or size > MAX_PROFILE_FILE_BYTES:
                 raise ValueError("Сборка превышает ограничения клонирования")
-    destination_game = destination_root / ".minecraft"
-    destination_game.mkdir(parents=True, exist_ok=False)
+
+    staging_root = PROFILE_ROOT / f".clone-{uuid.uuid4().hex}"
+    staging_game = staging_root / ".minecraft"
+    staging_game.mkdir(parents=True, exist_ok=False)
+    published = False
     try:
         for current, dirs, files in os.walk(source_game, topdown=True, followlinks=False):
             current_path = Path(current)
             relative = current_path.relative_to(source_game)
-            target_dir = destination_game / relative
+            target_dir = staging_game / relative
             for name in dirs:
                 child = current_path / name
                 if _is_reparse_point(child):
@@ -384,6 +388,7 @@ def clone_profile(profile_id: str, new_name: str) -> dict:
                 if target.exists() or _is_reparse_point(target):
                     raise ValueError("Целевой файл уже существует или небезопасен")
                 shutil.copy2(source, target)
+
         metadata = {
             "name": str(new_name).strip()[:48],
             "minecraft_version": source_profile["minecraft_version"],
@@ -393,10 +398,16 @@ def clone_profile(profile_id: str, new_name: str) -> dict:
             "created_at": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
             "cloned_from": slug,
         }
+        if _is_reparse_point(destination_root) or destination_root.exists():
+            raise FileExistsError("Папка для новой сборки появилась во время клонирования")
+        staging_root.rename(destination_root)
+        published = True
         index["profiles"][new_slug] = metadata
         _write_index(index)
     except Exception:
-        shutil.rmtree(destination_root, ignore_errors=True)
+        shutil.rmtree(staging_root, ignore_errors=True)
+        if published:
+            shutil.rmtree(destination_root, ignore_errors=True)
         raise
-    return {"id": new_slug, **metadata, "game_dir": str(destination_game)}
+    return {"id": new_slug, **metadata, "game_dir": str(destination_root / ".minecraft")}
 
