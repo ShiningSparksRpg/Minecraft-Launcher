@@ -134,8 +134,11 @@ def _select_jar(version: dict) -> dict:
 def _safe_rel(value: str) -> PurePosixPath:
     if not isinstance(value, str) or not value or "\\" in value or "\x00" in value:
         raise ModrinthError("В модпаке обнаружен некорректный путь")
+    raw_parts = value.split("/")
     path = PurePosixPath(value)
-    if path.is_absolute() or any(part in ("", ".", "..") for part in path.parts):
+    if (path.is_absolute() or not raw_parts
+            or any(part in ("", ".", "..") for part in raw_parts)
+            or any(part in ("", ".", "..") for part in path.parts)):
         raise ModrinthError("Модпак пытается выйти за пределы игровой папки")
     reserved = {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1, 10)), *(f"LPT{i}" for i in range(1, 10))}
     for part in path.parts:
@@ -203,7 +206,10 @@ def _resolve_project(project_id: str, minecraft_version: str, loader: str,
         if dep_project:
             _resolve_project(dep_project, minecraft_version, loader, visited, planned)
         elif dependency.get("version_id"):
-            dep_version = _get_json(f"{API}/version/{dependency['version_id']}")
+            version_id = dependency["version_id"]
+            if not isinstance(version_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", version_id):
+                raise ModrinthError("Некорректный ID обязательной версии")
+            dep_version = _get_json(f"{API}/version/{version_id}")
             if not _compatible(dep_version, minecraft_version, loader):
                 raise ModrinthError("Обязательная зависимость несовместима с выбранной сборкой")
             _add_version_file(dep_version, planned)
