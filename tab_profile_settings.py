@@ -595,6 +595,7 @@ class ProfileAndSettingsTabs:
 
         ctk.CTkButton(parent, text="🧪 Проверить готовность ПК", width=240, command=self.run_system_check).pack(pady=(5, 5))
         ctk.CTkButton(parent, text="⚡ Рекомендации производительности", width=260, command=self.show_performance_advice).pack(pady=5)
+        ctk.CTkButton(parent, text="📊 Диагностика FPS и узких мест", width=260, command=self.run_fps_diagnostics).pack(pady=5)
         ctk.CTkButton(parent, text="Проверить моды", width=240, command=self.check_mods).pack(pady=5)
         ctk.CTkButton(parent, text="Проверить файлы Minecraft", width=240, command=self.audit_game_files).pack(pady=5)
         ctk.CTkButton(parent, text="Анализировать последний вылет", width=240, command=self.analyze_last_crash).pack(pady=5)
@@ -700,7 +701,7 @@ class ProfileAndSettingsTabs:
 
 
     def show_performance_advice(self):
-        """Show hardware-based FPS/RAM guidance without silently changing game settings."""
+        """Show conservative hardware recommendations without changing game settings."""
         try:
             import psutil
             from performance_advisor import recommend_performance_profile
@@ -719,11 +720,37 @@ class ProfileAndSettingsTabs:
                 f"Облака: {settings['clouds']}",
             ]
             if result["warning"]:
-                lines.append("\nВНИМАНИЕ: " + result["warning"])
-            lines.append("\nЭто рекомендации. Настройки не изменены.")
-            messagebox.showinfo("SPARKY · Производительность", "\n".join(lines))
+                lines.append("\\nВНИМАНИЕ: " + result["warning"])
+            lines.append("\\nЭто рекомендации. Настройки не изменены.")
+            messagebox.showinfo("SPARKY · Производительность", "\\n".join(lines))
         except Exception as exc:
             messagebox.showerror("Производительность", str(exc))
+
+    def run_fps_diagnostics(self):
+        """Inspect system pressure and Minecraft log symptoms; never invent an FPS number."""
+        try:
+            from performance_advisor import diagnose_fps
+            game_dir, _loader, _version = self._active_mod_context()
+            report = diagnose_fps(game_dir)
+            rec = report["recommendation"]
+            lines = [
+                f"Рекомендуемый профиль: {rec['label']}",
+                f"Загрузка CPU в момент проверки: {report['cpu_percent_sample']:.1f}%",
+                f"Логических потоков: {report['cpu_cores']}",
+                f"Свободная ОЗУ: {report['available_ram_gb']:.1f} ГБ",
+                f"Рекомендуемая ОЗУ для игры: {rec['requested_ram_mb'] // 1024} ГБ",
+                f"Дальность прорисовки: {rec['settings']['render_distance']} чанков",
+                "",
+                "НАЙДЕННЫЕ ПРИЗНАКИ:",
+            ]
+            if report["findings"]:
+                lines.extend(f"• {item['message']}" for item in report["findings"])
+            else:
+                lines.append("Явных признаков перегрузки в доступных данных не найдено.")
+            lines.extend(["", report["fps_note"], "Изменения настроек не применялись."])
+            messagebox.showinfo("SPARKY · Диагностика FPS", "\\n".join(lines), parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Диагностика FPS", str(exc), parent=self.app)
 
     def release_task(self, mods):
         import config
