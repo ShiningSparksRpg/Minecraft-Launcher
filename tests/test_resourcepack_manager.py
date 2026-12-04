@@ -95,5 +95,49 @@ class ResourcePackTests(unittest.TestCase):
             self.assertIn("file/custom.zip", packs)
 
 
+    def test_detect_pack_tier_for_weak_and_powerful_pcs(self):
+        self.assertEqual(manager.detect_pack_tier(4, 2), "light")
+        self.assertEqual(manager.detect_pack_tier(8, 8), "light")
+        self.assertEqual(manager.detect_pack_tier(16, 8), "full")
+        self.assertEqual(manager.detect_pack_tier(16, 4), "light")
+
+    def test_weak_pc_uses_installed_compatible_pack(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder) / "resourcepacks"
+            directory.mkdir()
+            compatible_name = "shiningsparksrpg_compatible_1.0.0.zip"
+            compatible = directory / compatible_name
+            compatible.write_bytes(b"compatible pack")
+            with patch.object(manager, "detect_pack_tier", return_value="light"):
+                chosen = manager.ensure_resourcepack(
+                    folder, {"setStatus": lambda value: None}
+                )
+            self.assertEqual(chosen.name, compatible_name)
+            options = (Path(folder) / "options.txt").read_text(encoding="utf-8")
+            self.assertIn("file/" + compatible_name, options)
+            self.assertNotIn("file/" + manager.PACK_NAME, options)
+
+    def test_powerful_pc_uses_main_pack(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder) / "resourcepacks"
+            directory.mkdir()
+            compatible_name = "shiningsparksrpg_compatible_1.0.0.zip"
+            (directory / compatible_name).write_bytes(b"compatible pack")
+            main_data = b"main pack"
+            main = directory / manager.PACK_NAME
+            with patch.object(manager, "detect_pack_tier", return_value="full"), \\
+                 patch.object(manager, "PACK_SHA256", hashlib.sha256(main_data).hexdigest()), \\
+                 patch.object(manager.requests, "get") as get:
+                main.write_bytes(main_data)
+                chosen = manager.ensure_resourcepack(
+                    folder, {"setStatus": lambda value: None}
+                )
+                get.assert_not_called()
+            self.assertEqual(chosen.name, manager.PACK_NAME)
+            options = (Path(folder) / "options.txt").read_text(encoding="utf-8")
+            self.assertIn("file/" + manager.PACK_NAME, options)
+            self.assertNotIn("file/" + compatible_name, options)
+
+
 if __name__ == "__main__":
     unittest.main()
