@@ -21,6 +21,7 @@ class SelfUpdaterTests(unittest.TestCase):
         self.assertIn("/VERYSILENT", script)
         self.assertIn("/SUPPRESSMSGBOXES", script)
         self.assertIn("/DIR=", script)
+        self.assertIn("/DIR=\"\' + $installDir + \'\"", script)
         self.assertIn("Start-Process -FilePath $executable", script)
 
     def test_download_uses_verified_package_primitive_and_versioned_path(self):
