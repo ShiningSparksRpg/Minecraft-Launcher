@@ -44,7 +44,7 @@ def create_recovery_snapshot(game_dir: str | Path, destination: str | Path) -> P
     os.close(fd)
     count = total = 0
     try:
-        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:
+        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED, compresslevel=3) as archive:
             for folder_name in ("config", "mods"):
                 folder = root / folder_name
                 if _is_reparse(folder):
