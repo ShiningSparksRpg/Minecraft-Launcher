@@ -281,7 +281,11 @@ def local_container_sprites(game_dir):
     if not jar.is_file() or not jar.resolve().is_relative_to(root):
         return {}
     entries={}
-    with zipfile.ZipFile(jar) as archive:
+    try:
+        archive = zipfile.ZipFile(jar)
+    except (OSError, zipfile.BadZipFile):
+        return {}
+    with archive:
         for name in COMPLEX_GUI_NAMES:
             path=CONTAINER_ROOT+name
             try:
@@ -292,7 +296,7 @@ def local_container_sprites(game_dir):
                 continue
             try:
                 entries[path]=recolor_container(archive.read(info))
-            except (ValueError, OSError):
+            except (ValueError, OSError, zipfile.BadZipFile, RuntimeError):
                 continue
     return entries
 
