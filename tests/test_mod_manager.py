@@ -66,6 +66,32 @@ class ModManagerTests(unittest.TestCase):
         self.assertEqual(report["status"], "attention")
         self.assertTrue(any("missing-lib" in reason for _, reason in report["issues"]))
 
+    def test_audit_reports_declared_mod_conflicts(self):
+        self.make_mod(
+            path=self.game / "mods" / "alpha.jar",
+            metadata={"id": "alpha", "depends": {"minecraft": "*"}, "conflicts": {"beta": "*"}},
+        )
+        self.make_mod(
+            path=self.game / "mods" / "beta.jar",
+            metadata={"id": "beta", "depends": {"minecraft": "*"}},
+        )
+        report = audit_mods(self.game, "fabric")
+        self.assertTrue(any("конфликт" in reason.lower() and "beta" in reason
+                            for _, reason in report["issues"]))
+
+    def test_audit_reports_declared_breaks_relationships(self):
+        self.make_mod(
+            path=self.game / "mods" / "alpha.jar",
+            metadata={"id": "alpha", "depends": {"minecraft": "*"}, "breaks": {"beta": ">=2.0.0"}},
+        )
+        self.make_mod(
+            path=self.game / "mods" / "beta.jar",
+            metadata={"id": "beta", "version": "1.0.0", "depends": {"minecraft": "*"}},
+        )
+        report = audit_mods(self.game, "fabric")
+        self.assertTrue(any("не поддерживает" in reason.lower() and "beta" in reason
+                            for _, reason in report["issues"]))
+
     def test_remove_rejects_path_traversal(self):
         with self.assertRaises(ModManagerError): remove_mod(self.game, "../important.jar")
 
