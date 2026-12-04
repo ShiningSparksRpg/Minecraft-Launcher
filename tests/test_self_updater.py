@@ -34,9 +34,14 @@ class SelfUpdaterTests(unittest.TestCase):
         self.assertIn("$success = $false", script)
         self.assertIn("Helper started:", script)
         self.assertIn("Installer completed successfully:", script)
+        self.assertIn("Downloaded installer is missing", script)
+        self.assertIn("Launcher installation directory is missing", script)
+        self.assertIn("SparkyLauncher.exe is missing", script)
         self.assertIn("Update failed:", script)
         self.assertIn("Helper finished. Success=", script)
+        self.assertIn("Launcher restarted:", script)
         self.assertIn("Launcher restart failed", script)
+        self.assertIn("Launcher executable not found; restart skipped:", script)
 
     def test_handoff_uses_explicit_powershell_path_and_persistent_log(self):
         source = Path(__file__).resolve().parents[1] / "self_updater.py"
