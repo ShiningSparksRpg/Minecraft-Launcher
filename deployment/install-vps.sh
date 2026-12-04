@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 test "$(id -u)" -eq 0 || { echo "Run as root"; exit 1; }
 test -f /root/shining-sparks-keys/private.pem
 test -f /root/shining-sparks-keys/public.pem
