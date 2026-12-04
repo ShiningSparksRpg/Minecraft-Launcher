@@ -210,7 +210,10 @@ class SocialStore:
                 raise SocialError("Party unavailable")
             if db.execute("SELECT COUNT(*) FROM party_invites WHERE party=?",(party,)).fetchone()[0]>=8:
                 raise SocialError("Invite limit reached")
-            db.execute("INSERT OR IGNORE INTO party_invites VALUES(?,?)",(party,target))
+            if db.execute("SELECT 1 FROM party_members WHERE party=? AND user_id=?",(party,target)).fetchone():
+                return
+            if db.execute("INSERT OR IGNORE INTO party_invites VALUES(?,?)",(party,target)).rowcount:
+                db.execute("INSERT INTO notifications(user_id,kind,created) VALUES(?,?,?)",(target,"party_invite",int(time.time())))
 
     def join_party(self,user,party):
         with self.db() as db:
@@ -232,3 +235,14 @@ class SocialStore:
     def parties(self,user):
         with self.db() as db:
             return [dict(r) for r in db.execute("SELECT p.id,p.mode FROM parties p JOIN party_members m ON p.id=m.party WHERE m.user_id=?",(user,))]
+
+    def invitations(self,user):
+        with self.db() as db:
+            return [dict(r) for r in db.execute("""SELECT p.id,p.mode FROM parties p JOIN party_invites i ON p.id=i.party
+                WHERE i.user_id=? AND NOT EXISTS(SELECT 1 FROM blocks b WHERE
+                (b.sender=? AND b.recipient=p.owner) OR (b.recipient=? AND b.sender=p.owner))
+                ORDER BY p.id LIMIT 50""",(user,user,user))]
+
+    def decline_invitation(self,user,party):
+        with self.db() as db:
+            db.execute("DELETE FROM party_invites WHERE party=? AND user_id=?",(party,user))
