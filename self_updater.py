@@ -96,24 +96,62 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
     folder.mkdir(parents=True, exist_ok=True)
     log_path = folder / "update.log"
     handle, script_name = tempfile.mkstemp(prefix="sparky-update-", suffix=".ps1", dir=folder)
+
+    def write_log(message: str) -> None:
+        line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\\n"
+        destinations = [log_path]
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            persistent = Path(local_app_data) / "SparkyLauncher" / "logs" / "update-handoff.log"
+            try:
+                persistent.parent.mkdir(parents=True, exist_ok=True)
+                destinations.append(persistent)
+            except OSError:
+                pass
+        for destination in destinations:
+            try:
+                with destination.open("a", encoding="utf-8") as stream:
+                    stream.write(line)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            except OSError:
+                continue
+
     try:
-        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\n") as stream:
+        write_log("Python handoff entered")
+        write_log(f"Installer exists={Path(installer).is_file()}; executable={executable}; install_dir={install_dir}; pid={pid}")
+        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\\n") as stream:
             stream.write(script)
+            stream.flush()
+            os.fsync(stream.fileno())
         powershell = shutil.which("powershell.exe") or shutil.which("powershell")
         if not powershell:
             raise FileNotFoundError("Windows PowerShell was not found")
+        write_log(f"PowerShell resolved: {powershell}; script: {script_name}")
         with log_path.open("a", encoding="utf-8") as log_stream:
-            log_stream.write("\nPython handoff starting at " + time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
-            log_stream.write(f"Installer: {installer}\nExecutable: {executable}\nInstall dir: {install_dir}\nPID: {pid}\n")
+            log_stream.write("PowerShell output follows\\n")
             log_stream.flush()
-            flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-            process = subprocess.Popen([powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script_name], stdin=subprocess.DEVNULL, stdout=log_stream, stderr=subprocess.STDOUT, close_fds=True, creationflags=flags)
-            log_stream.write(f"PowerShell helper PID: {process.pid}\n")
+            startupinfo = None
+            if hasattr(subprocess, "STARTUPINFO"):
+                startupinfo = subprocess.STARTUPINFO()
+                startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+                startupinfo.wShowWindow = getattr(subprocess, "SW_HIDE", 0)
+            flags = (
+                getattr(subprocess, "DETACHED_PROCESS", 0x00000008)
+                | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+            )
+            process = subprocess.Popen(
+                [powershell, "-NoLogo", "-NoProfile", "-NonInteractive",
+                 "-ExecutionPolicy", "Bypass", "-File", script_name],
+                stdin=subprocess.DEVNULL, stdout=log_stream,
+                stderr=subprocess.STDOUT, close_fds=True,
+                creationflags=flags, startupinfo=startupinfo,
+            )
+            write_log(f"PowerShell helper started; pid={process.pid}")
             log_stream.flush()
     except Exception as exc:
+        write_log(f"HANDOFF ERROR: {type(exc).__name__}: {exc}")
         try:
-            with log_path.open("a", encoding="utf-8") as log_stream:
-                log_stream.write(f"HANDOFF ERROR: {type(exc).__name__}: {exc}\n")
             Path(script_name).unlink(missing_ok=True)
         except OSError:
             pass
