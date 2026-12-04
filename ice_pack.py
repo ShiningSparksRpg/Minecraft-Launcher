@@ -175,6 +175,23 @@ def settings_sprites():
     return {WIDGET_ROOT+k:v for k,v in out.items()}
 
 
+HUD_ROOT = "assets/minecraft/textures/gui/sprites/hud/"
+
+def hud_sprites():
+    """Original hotbar frame and selection; preserve item slot geometry."""
+    bar=Image.new("RGBA",(182,22))
+    d=ImageDraw.Draw(bar)
+    d.rectangle((0,0,181,21),fill="#193C58",outline="#A4D9F1")
+    for i in range(9):
+        x=2+i*20
+        d.rectangle((x,2,x+17,19),fill="#345F80",outline="#739FBD")
+    selected=Image.new("RGBA",(24,23))
+    d=ImageDraw.Draw(selected)
+    d.rectangle((0,0,23,22),outline="#E4F6FF",width=2)
+    d.rectangle((2,2,21,20),outline="#57A9DA")
+    return {HUD_ROOT+"hotbar.png":png(bar),HUD_ROOT+"hotbar_selection.png":png(selected)}
+
+
 def pack_entries():
     metadata={"pack":{"description":"Sparky resurspack",
                       "min_format":list(PACK_FORMAT),"max_format":list(PACK_FORMAT)}}
@@ -188,6 +205,7 @@ def pack_entries():
     for name,palette in BUTTON_STATES.items():
         entries[WIDGET_ROOT+name]=button_texture(*palette)
     entries.update(settings_sprites())
+    entries.update(hud_sprites())
     entries.update(panorama_faces())
     return entries
 
