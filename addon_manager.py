@@ -136,7 +136,9 @@ def remove_installed_mod(filename: str, game_dir=None):
         raise ValueError("Недопустимое имя файла")
     folder = _mod_dir(game_dir)
     target = folder / filename
-    if target.is_symlink() or target.parent != folder or not target.is_file():
+    if target.is_symlink():
+        raise ValueError("Нельзя удалять мод через символическую ссылку")
+    if target.parent != folder or not target.is_file():
         raise FileNotFoundError("Мод не найден")
     target.unlink()
     return True
