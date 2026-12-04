@@ -176,6 +176,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="$(python -c 'import re; s=open("config.py",encoding="utf-8").read(); print(re.search(r"^APP_VERSION\\s*=\\s*[\"\\x27]([^\"\\x27]+)", s, re.M).group(1))')"
-          public_key="$(python -c 'import re; s=open("config.py",encoding="utf-8").read(); print(re.search(r"^PUBLISHER_PUBLIC_KEY\\s*=\\s*[\"\\x27]([^\"\\x27]+)", s, re.M).group(1))')"
+          version="$(python -c 'import re; s=open("config.py",encoding="utf-8").read(); print(re.search(r"^APP_VERSION\s*=\s*[\"\x27]([^\"\x27]+)", s, re.M).group(1))')"
+          public_key="$(python -c 'import re; s=open("config.py",encoding="utf-8").read(); print(re.search(r"^PUBLISHER_PUBLIC_KEY\s*=\s*[\"\x27]([^\"\x27]+)", s, re.M).group(1))')"
           python deployment/verify_public_release.py --version "$version" --public-key "$public_key" --attempts 18 --delay 5
