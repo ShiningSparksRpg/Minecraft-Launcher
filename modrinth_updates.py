@@ -10,6 +10,7 @@ import json
 import os
 import re
 import stat
+import stat
 import tempfile
 from pathlib import Path
 
@@ -23,9 +24,20 @@ class ModrinthUpdateError(ValueError):
     """An update cannot be applied safely."""
 
 
+def _is_reparse(path: Path) -> bool:
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return path.is_symlink() or bool(
+        getattr(info, "st_file_attributes", 0) &
+        getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    )
+
+
 def _root(game_dir: str | Path) -> Path:
     root = Path(game_dir).expanduser()
-    if root.is_symlink() or not root.is_dir():
+    if _is_reparse(root) or not root.is_dir():
         raise ModrinthUpdateError("Игровая папка отсутствует или небезопасна")
     return root
 
@@ -40,7 +52,7 @@ def _sha256(path: Path) -> str:
 
 def _manifest_path(root: Path) -> Path:
     path = root / MANIFEST_NAME
-    if path.is_symlink() or (path.exists() and not path.is_file()):
+    if _is_reparse(path) or (path.exists() and not path.is_file()):
         raise ModrinthUpdateError("Файл списка Modrinth-модов небезопасен")
     return path
 
@@ -68,7 +80,7 @@ def _write_manifest(root: Path, data: dict) -> None:
             json.dump(data, stream, ensure_ascii=False, indent=2)
             stream.flush()
             os.fsync(stream.fileno())
-        if destination.is_symlink():
+        if _is_reparse(destination):
             raise ModrinthUpdateError("Файл списка Modrinth-модов стал небезопасным")
         os.replace(temporary, destination)
     except Exception:
@@ -151,9 +163,12 @@ def update_modrinth_project(game_dir: str | Path, project_id: str) -> dict:
     item = manifest["projects"].get(project_id)
     if not isinstance(item, dict):
         raise ModrinthUpdateError("Этот мод не установлен через каталог Sparky")
+    filename = item.get("filename", "")
+    if not isinstance(filename, str) or Path(filename).name != filename or not re.fullmatch(r"[A-Za-z0-9_.-]{1,180}\\.jar", filename, re.I):
+        raise ModrinthUpdateError("В списке Modrinth-модов обнаружено небезопасное имя файла")
     mods = root / "mods"
-    target = mods / item.get("filename", "")
-    if mods.is_symlink() or target.is_symlink() or not target.is_file():
+    target = mods / filename
+    if _is_reparse(mods) or _is_reparse(target) or not target.is_file():
         raise ModrinthUpdateError("Установленный JAR отсутствует или небезопасен")
     if _sha256(target) != item.get("sha256"):
         raise ModrinthUpdateError("Файл мода изменён вручную. Автообновление отменено, чтобы сохранить ваши изменения.")
@@ -175,7 +190,7 @@ def update_modrinth_project(game_dir: str | Path, project_id: str) -> dict:
             stream.write(payload)
             stream.flush()
             os.fsync(stream.fileno())
-        if target.is_symlink() or not target.is_file() or _sha256(target) != item.get("sha256"):
+        if _is_reparse(target) or not target.is_file() or _sha256(target) != item.get("sha256"):
             raise ModrinthUpdateError("Файл мода изменился во время обновления")
         os.replace(temporary, target)
     except Exception:
