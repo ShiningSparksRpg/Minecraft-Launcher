@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Root-only, fail-closed activation of launcher releases uploaded over SFTP."""
 from __future__ import annotations
-import base64, hashlib, json, os, re, shutil, subprocess, tempfile, zipfile
+import base64, hashlib, html, json, os, re, shutil, subprocess, tempfile, zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -105,28 +105,35 @@ def process(archive_path):
         meta,files=safe_extract(archive_path,staging)
         version=meta["version"]
         final_dir=RELEASES/version
-        if final_dir.exists():
-            raise FileExistsError(f"Release {version} already exists; refusing to overwrite")
         installer=f"SparkyLauncher-Setup-{version}.exe"
         digest=hashlib.sha256(files[installer].read_bytes()).hexdigest()
+        already_published = final_dir.exists()
+        if already_published:
+            existing_installer = final_dir/installer
+            existing_launcher = final_dir/"SparkyLauncher.exe"
+            if (not existing_installer.is_file() or not existing_launcher.is_file()
+                or hashlib.sha256(existing_installer.read_bytes()).hexdigest()!=digest
+                or hashlib.sha256(existing_launcher.read_bytes()).hexdigest()!=hashlib.sha256(files["SparkyLauncher.exe"].read_bytes()).hexdigest()):
+                raise FileExistsError(f"Release {version} already exists with different bytes; refusing to overwrite")
         payload={"version":version,
                  "url":f"https://sparky-monitoring.ru/launcher/releases/{version}/{installer}",
                  "sha256":digest,"size":files[installer].stat().st_size,
                  "commit":meta["commit"],
                  "published_at":datetime.now(timezone.utc).isoformat(timespec="seconds")}
         manifest=sign_manifest(payload,staging)
-        release_tmp=Path(tempfile.mkdtemp(prefix=f".{version}-",dir=RELEASES))
-        try:
-            for name,source in files.items():
-                shutil.copyfile(source,release_tmp/name)
-            for path in release_tmp.iterdir():
-                os.chmod(path,0o644)
-            # Nginx must be able to traverse the published version directory.
-            os.chmod(release_tmp,0o755)
-            os.replace(release_tmp,final_dir)
-        finally:
-            if release_tmp.exists():
-                shutil.rmtree(release_tmp,ignore_errors=True)
+        if not already_published:
+            release_tmp=Path(tempfile.mkdtemp(prefix=f".{version}-",dir=RELEASES))
+            try:
+                for name,source in files.items():
+                    shutil.copyfile(source,release_tmp/name)
+                for path in release_tmp.iterdir():
+                    os.chmod(path,0o644)
+                # Nginx must be able to traverse the published version directory.
+                os.chmod(release_tmp,0o755)
+                os.replace(release_tmp,final_dir)
+            finally:
+                if release_tmp.exists():
+                    shutil.rmtree(release_tmp,ignore_errors=True)
         fd,tmp_name=tempfile.mkstemp(prefix="release-",suffix=".json",dir=MANIFESTS)
         try:
             with os.fdopen(fd,"wb") as stream:
@@ -135,6 +142,42 @@ def process(archive_path):
             os.replace(tmp_name,MANIFESTS/"release.json")
         finally:
             if os.path.exists(tmp_name): os.unlink(tmp_name)
+
+        installer_url=html.escape(payload["url"],quote=True)
+        page=f"""<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#eaf7ff">
+<meta name="description" content="Скачайте Sparky Launcher для Minecraft. Установка один раз, дальнейшие обновления автоматически.">
+<title>Sparky Launcher — скачать</title>
+<style>
+:root{{--bg:#eaf7ff;--blue:#69bfe9;--ink:#19384e;--muted:#607d91;--white:#fff}}
+*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;background:linear-gradient(145deg,#eaf7ff,#f8fcff 58%,#e4f4ff);color:var(--ink);font:16px/1.6 "Segoe UI",Arial,sans-serif;display:grid;place-items:center;padding:24px}}
+main{{width:min(760px,100%);background:var(--white);border:1px solid #d5ecfa;border-radius:28px;padding:clamp(28px,6vw,56px);box-shadow:0 24px 70px #8bbbd333}}
+.kicker{{color:#318fbe;font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:12px}}h1{{font-size:clamp(36px,7vw,56px);line-height:1.08;margin:12px 0}}p{{color:var(--muted)}}.version{{display:inline-block;background:#e8f6ff;border-radius:999px;padding:6px 14px;font-weight:700;color:#247ba8}}
+a.download{{display:inline-flex;align-items:center;justify-content:center;margin:24px 0 12px;padding:15px 25px;background:var(--blue);color:#10344b;text-decoration:none;font-weight:800;border-radius:14px;box-shadow:0 8px 20px #69bfe944}}a.download:hover{{background:#91d3f3}}
+.features{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:24px}}.feature{{background:#f4faff;border:1px solid #e0f0fa;border-radius:14px;padding:14px}}.feature strong{{display:block}}small{{color:var(--muted)}}footer{{margin-top:32px;font-size:13px;color:var(--muted)}}footer a{{color:#318fbe}}
+</style></head>
+<body><main><div class="kicker">Sparky Launcher</div><h1>Твой Minecraft.<br>Твои приключения.</h1>
+<p>Установи лаунчер один раз. Новые версии будут загружаться и устанавливаться прямо из приложения — без повторного ручного скачивания установщика.</p>
+<span class="version">Актуальная версия v. {html.escape(version)}</span><br>
+<a class="download" href="{installer_url}" download>Скачать установщик для Windows x64</a>
+<div><small>Windows 10 / 11 · EXE · SHA-256 проверяется лаунчером перед обновлением</small></div>
+<div class="features"><div class="feature"><strong>Автообновления</strong><small>Проверка новых версий внутри лаунчера</small></div><div class="feature"><strong>Светло-голубой дизайн</strong><small>Утверждённый интерфейс Ice Side News 2</small></div><div class="feature"><strong>Безопасная доставка</strong><small>Подпись издателя Ed25519 и SHA-256</small></div></div>
+<footer>© Sparky Launcher · <a href="https://sparky-monitoring.ru/">Sparky Monitoring</a></footer></main></body></html>
+"""
+        page_fd,page_tmp=tempfile.mkstemp(prefix="index-",suffix=".html",dir=WEBROOT)
+        try:
+            with os.fdopen(page_fd,"w",encoding="utf-8") as stream:
+                stream.write(page)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.chmod(page_tmp,0o644)
+            os.replace(page_tmp,WEBROOT/"index.html")
+        finally:
+            if os.path.exists(page_tmp): os.unlink(page_tmp)
 
 def main():
     INCOMING.mkdir(mode=0o700,parents=True,exist_ok=True)
