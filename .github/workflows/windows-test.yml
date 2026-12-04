@@ -36,9 +36,6 @@ jobs:
       - name: Automated tests
         run: python -m pytest tests -v --junitxml=test-results.xml
 
-      - name: Release deployment security tests
-        run: python -m pytest tests/test_deploy_release.py -v
-
       - name: Install Inno Setup
         shell: pwsh
         run: |
