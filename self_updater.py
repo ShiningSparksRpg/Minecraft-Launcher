@@ -36,25 +36,32 @@ def build_installer_handoff_script(installer: str | Path, executable: str | Path
     install_path = Path(install_dir).resolve()
     return f"""$ErrorActionPreference = 'Stop'
 $processIdToWait = {process_id}
-while (Get-Process -Id $processIdToWait -ErrorAction SilentlyContinue) {{
-    Start-Sleep -Milliseconds 400
-}}
+
 $installer = {_ps_quote(installer_path)}
 $executable = {_ps_quote(executable_path)}
 $installDir = {_ps_quote(install_path)}
+$log = Join-Path (Split-Path -Parent $installer) 'update.log'
 try {{
-    $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ('/DIR="' + $installDir + '"'))
+    Add-Content -LiteralPath $log -Value ('Update started: ' + (Get-Date))
+    $deadline = (Get-Date).AddSeconds(90)
+    while (Get-Process -Id $processIdToWait -ErrorAction SilentlyContinue) {{
+        if ((Get-Date) -gt $deadline) {{ throw 'Launcher did not exit' }}
+        Start-Sleep -Milliseconds 400
+    }}
+    $arguments = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', ('/DIR="' + $installDir + '"'), ('/LOG="' + $log + '.installer.log"'))
     $result = Start-Process -FilePath $installer -ArgumentList $arguments -Wait -PassThru
     if ($result.ExitCode -ne 0) {{
         throw ('Installer exited with code ' + $result.ExitCode)
     }}
 }} catch {{
-    Write-Error $_
+    Add-Content -LiteralPath $log -Value ($_ | Out-String)
 }} finally {{
     if (Test-Path -LiteralPath $executable) {{
-        Start-Process -FilePath $executable
+        Start-Process -FilePath $executable -WorkingDirectory $installDir
     }}
-    Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
+    if ($result -and $result.ExitCode -eq 0) {{
+        Remove-Item -LiteralPath $installer -Force -ErrorAction SilentlyContinue
+    }}
     Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
 }}
 """
@@ -69,7 +76,7 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
     script = build_installer_handoff_script(installer, executable, install_dir, pid)
     handle, script_name = tempfile.mkstemp(prefix="sparky-update-", suffix=".ps1")
     try:
-        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\r\n") as stream:
+        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\n") as stream:
             stream.write(script)
         flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
         subprocess.Popen(
