@@ -61,7 +61,8 @@ jobs:
       - name: Silent installation test
         shell: pwsh
         run: |
-          $setup = Get-Item "installer/SparkyLauncher-Setup-1.0.0.exe"
+          $version = python -c "from config import APP_VERSION; print(APP_VERSION)"
+          $setup = Get-Item "installer/SparkyLauncher-Setup-$version.exe"
           $target = Join-Path $env:RUNNER_TEMP "SparkyLauncher-QA"
           $log = Join-Path $env:GITHUB_WORKSPACE "install-test.log"
 
@@ -132,4 +133,4 @@ jobs:
           if-no-files-found: error
           path: |
             dist/SparkyLauncher.exe
-            installer/SparkyLauncher-Setup-1.0.0.exe
+            installer/SparkyLauncher-Setup-*.exe
