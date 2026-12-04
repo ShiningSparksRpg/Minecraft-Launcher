@@ -117,22 +117,27 @@ def delete_profile(profile_id: str, *, permanent: bool = False) -> None:
     index = _read_index()
     if slug not in index["profiles"]:
         raise KeyError("Сборка не найдена")
-    # Restrict deletion to a direct child of PROFILE_ROOT.
     if _is_reparse_point(PROFILE_ROOT / slug):
         raise ValueError("Папка сборки является ссылкой или junction")
     target = (PROFILE_ROOT / slug).resolve()
-    if target.parent != PROFILE_ROOT.resolve():
+    if target.parent != PROFILE_ROOT.resolve() or not target.is_dir():
         raise ValueError("Недопустимый путь сборки")
-    if permanent:
-        shutil.rmtree(target)
-    else:
-        trash = PROFILE_ROOT / "_trash"
-        trash.mkdir(exist_ok=True)
-        if _is_reparse_point(trash) or trash.resolve().parent != PROFILE_ROOT.resolve():
-            raise ValueError("Небезопасная папка резервных копий")
-        target.rename(trash / f"{slug}-{uuid.uuid4().hex}")
+    trash = PROFILE_ROOT / "_trash"
+    if _is_reparse_point(trash):
+        raise ValueError("Небезопасная папка резервных копий")
+    trash.mkdir(exist_ok=True)
+    if trash.resolve().parent != PROFILE_ROOT.resolve():
+        raise ValueError("Небезопасная папка резервных копий")
+    staged = trash / f"{slug}-{uuid.uuid4().hex}"
+    target.rename(staged)
     del index["profiles"][slug]
-    _write_index(index)
+    try:
+        _write_index(index)
+    except Exception:
+        staged.rename(target)
+        raise
+    if permanent:
+        shutil.rmtree(staged)
 
 
 def export_profile(profile_id: str, destination: str) -> None:
