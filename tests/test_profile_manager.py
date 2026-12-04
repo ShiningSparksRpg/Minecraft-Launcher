@@ -112,5 +112,22 @@ class ProfileManagerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             pm.import_profile(str(archive))
 
+
+    def test_update_profile_settings_are_isolated_and_validated(self):
+        first = pm.create_profile("First", "1.21.1", "fabric", 4)
+        second = pm.create_profile("Second", "1.21.1", "forge", 6)
+        java = Path(self.tmp.name) / "java.exe"
+        java.write_bytes(b"runtime")
+        updated = pm.update_profile_settings(first["id"], ram_gb=8, java_path=str(java))
+        self.assertEqual(updated["ram_gb"], 8)
+        self.assertEqual(updated["java_path"], str(java.resolve()))
+        untouched = next(p for p in pm.list_profiles() if p["id"] == second["id"])
+        self.assertEqual(untouched["ram_gb"], 6)
+        with self.assertRaises(ValueError):
+            pm.update_profile_settings(first["id"], ram_gb=32)
+        with self.assertRaises(ValueError):
+            pm.update_profile_settings(first["id"], java_path=str(Path(self.tmp.name) / "missing.exe"))
+
+
 if __name__ == "__main__":
     unittest.main()
