@@ -18,6 +18,7 @@ class TouchKeys {
         val code = pointers.remove(pointer) ?: return emptyList()
         return if (code in pointers.values) emptyList() else listOf(KeyTransition(code, false))
     }
+    fun activeCodes(): Set<Int> = pointers.values.toSet()
     fun cancelAll(): List<KeyTransition> {
         val result = pointers.values.toSet().sorted().map { KeyTransition(it, false) }
         pointers.clear()

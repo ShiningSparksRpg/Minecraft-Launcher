@@ -1,0 +1,18 @@
+{
+  "status": "candidate-only-not-approved-for-distribution",
+  "source": {
+    "repository": "PojavLauncherTeam/android-openjdk-build-multiarch",
+    "ref": "buildjre17-21",
+    "commit": "f3936fba6fcf14f45202c5dd8d2d8179dde051b2",
+    "workflow": ".github/workflows/build.yml",
+    "target": "21/aarch64"
+  },
+  "requirements": [
+    "review source and dependency revisions",
+    "reproducible build or independently approved binary hashes",
+    "review OpenJDK and dependent licenses",
+    "Android linker and 16 KiB compatibility",
+    "isolated process and device smoke test"
+  ],
+  "approvedRuntime": null
+}

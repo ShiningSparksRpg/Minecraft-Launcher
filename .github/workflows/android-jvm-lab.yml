@@ -1,0 +1,57 @@
+name: Sparky Launcher JNI JVM Lab
+on:
+  push:
+    branches: [android-jvm-lab]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  jni:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile standalone JNI Invocation API probe
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" mobile/native-lab/jvm_invocation_probe.cpp -ldl -o /tmp/sparky-jvm-probe
+      - name: Create actual Java 21 VM through JNI
+        run: |
+          timeout 45 /tmp/sparky-jvm-probe "$JAVA_HOME/lib/server/libjvm.so"
+          if /tmp/sparky-jvm-probe /nonexistent/libjvm.so; then exit 1; fi
+      - name: Verify native upstream reference
+        run: |
+          python - <<'PY'
+          import json, re
+          with open("mobile/native-lab/upstream-lock.json") as f:
+              data = json.load(f)
+          assert re.fullmatch(r"[a-f0-9]{40}", data["source"]["commit"])
+          assert data["approvedRuntime"] is None
+          print("Android candidate pinned, not approved for distribution")
+          PY
+  android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+      - name: Compile mobile input prototype and execute unit tests
+        run: gradle -p mobile/android --no-daemon testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SparkyLauncher-android-jvm-lab
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

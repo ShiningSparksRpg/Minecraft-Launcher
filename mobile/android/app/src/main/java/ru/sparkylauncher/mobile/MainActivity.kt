@@ -5,6 +5,9 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.size
+import ru.sparkylauncher.mobile.runtime.TouchKeys
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -118,6 +121,7 @@ private fun SparkyMobileHome() {
             }
             Spacer(Modifier.height(12.dp))
             TouchLookPreview()
+            TouchKeysPreview()
             Text(
                 "Мобильная версия находится в разработке. Запуск Minecraft Java Edition пока не поддерживается.",
                 color = Muted, fontSize = 12.sp
@@ -168,5 +172,53 @@ private fun TouchLookPreview() {
     ) {
         Text("Проведи пальцем\nX: " + "%.2f".format(look.yaw) + "  Y: " + "%.2f".format(look.pitch),
             color = Muted, fontSize = 14.sp)
+    }
+}
+
+
+@Composable
+private fun TouchKeysPreview() {
+    val keys = remember { TouchKeys() }
+    var pressed by remember { mutableStateOf(setOf<Int>()) }
+    Text("Тест кнопок движения", color = Ink, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TouchTestButton("W", 87, keys, pressed) { pressed = it }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TouchTestButton("A", 65, keys, pressed) { pressed = it }
+            TouchTestButton("S", 83, keys, pressed) { pressed = it }
+            TouchTestButton("D", 68, keys, pressed) { pressed = it }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TouchTestButton("Прыжок", 32, keys, pressed) { pressed = it }
+        }
+    }
+}
+
+@Composable
+private fun TouchTestButton(label: String, code: Int, keys: TouchKeys,
+                            pressed: Set<Int>, update: (Set<Int>) -> Unit) {
+    // All buttons share the same controller. A gesture cancellation releases
+    // its key; snapshot state lives in the controller, not a stale UI closure.
+    val latestUpdate by androidx.compose.runtime.rememberUpdatedState(update)
+    Box(
+        modifier = Modifier.padding(vertical = 3.dp).size(width = if (code == 32) 128.dp else 58.dp, height = 48.dp)
+            .background(if (code in pressed) IceBlue else Color.White, RoundedCornerShape(12.dp))
+            .pointerInput(code, keys) {
+                detectTapGestures(onPress = {
+                    keys.press(code, code)
+                    latestUpdate(keys.activeCodes())
+                    try {
+                        tryAwaitRelease()
+                    } finally {
+                        keys.release(code)
+                        latestUpdate(keys.activeCodes())
+                    }
+                })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, color = Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
