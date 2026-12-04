@@ -1,0 +1,42 @@
+"""Bounded, read-only inspection of local mod archives."""
+import json
+import zipfile
+from pathlib import Path
+
+MAX_METADATA = 256 * 1024
+
+
+def inspect_mods(game_dir, loader):
+    folder = Path(game_dir) / "mods"
+    issues = []
+    ids = {}
+    if not folder.is_dir():
+        return issues
+    for path in sorted(folder.iterdir()):
+        if path.suffix.lower() != ".jar" or path.is_symlink() or not path.is_file():
+            continue
+        try:
+            with zipfile.ZipFile(path) as archive:
+                names = set(archive.namelist())
+                markers = {"fabric": "fabric.mod.json", "quilt": "quilt.mod.json",
+                           "forge": "META-INF/mods.toml", "neoforge": "META-INF/neoforge.mods.toml"}
+                detected = {kind for kind, marker in markers.items() if marker in names}
+                compatible = {loader}
+                if loader == "quilt":
+                    compatible.add("fabric")
+                if detected and not detected.intersection(compatible):
+                    issues.append((path.name, "Возможная несовместимость загрузчика"))
+                if "fabric.mod.json" in names:
+                    info = archive.getinfo("fabric.mod.json")
+                    if info.file_size > MAX_METADATA:
+                        raise ValueError("metadata too large")
+                    data = json.loads(archive.read(info))
+                    mod_id = data.get("id") if isinstance(data, dict) else None
+                    if isinstance(mod_id, str) and mod_id:
+                        if mod_id in ids:
+                            issues.append((path.name, "Повтор ID мода: " + mod_id))
+                        else:
+                            ids[mod_id] = path.name
+        except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, NotImplementedError):
+            issues.append((path.name, "Не удалось прочитать архив или метаданные"))
+    return issues
