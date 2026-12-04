@@ -161,7 +161,9 @@ jobs:
         run: |
           set -euo pipefail
           archive="release-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_NUMBER}.zip"
-          { printf 'put %s %s\n' "$GITHUB_WORKSPACE/release/release.zip" "$archive.part"; printf 'rename %s %s\n' "$archive.part" "$archive"; printf 'put %s %s\n' "$GITHUB_WORKSPACE/vps-setup/vps-setup.zip" "sparky-vps-setup.zip.part"; printf 'rename %s %s\n' "sparky-vps-setup.zip.part" "sparky-vps-setup.zip"; printf 'ls /incoming\nbye\n'; } |
+          # SFTP is chrooted at /var/lib/sparky-deploy; the systemd watcher
+          # monitors its /incoming directory, not the chroot root.
+          { printf 'put %s %s\\n' "$GITHUB_WORKSPACE/release/release.zip" "/incoming/$archive.part"; printf 'rename %s %s\\n' "/incoming/$archive.part" "/incoming/$archive"; printf 'put %s %s\\n' "$GITHUB_WORKSPACE/vps-setup/vps-setup.zip" "/incoming/sparky-vps-setup.zip.part"; printf 'rename %s %s\\n' "/incoming/sparky-vps-setup.zip.part" "/incoming/sparky-vps-setup.zip"; printf 'ls -l /incoming\\nbye\\n'; } |
             sftp -b - \
               -i "$HOME/.ssh/sparky_deploy" \
               -o BatchMode=yes \
