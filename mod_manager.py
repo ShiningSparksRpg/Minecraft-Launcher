@@ -89,7 +89,7 @@ def inspect_mod_package(source: str | Path, loader: str) -> dict:
                 raise ModManagerError("JAR не содержит метаданные выбранного загрузчика")
             metadata = {}
             marker = markers.get(loader)
-            if marker == "fabric" and marker in names:
+            if loader == "fabric" and marker in names:
                 info = archive.getinfo(marker)
                 if info.file_size > 256 * 1024:
                     raise ModManagerError("Метаданные мода слишком велики")
