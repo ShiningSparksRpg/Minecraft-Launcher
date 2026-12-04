@@ -10,7 +10,6 @@ import json
 import os
 import re
 import stat
-import stat
 import tempfile
 from pathlib import Path
 
@@ -105,7 +104,7 @@ def record_modrinth_install(game_dir: str | Path, project_id: str, title: str,
         raise ModrinthUpdateError("Основной JAR проекта не найден среди установленных файлов")
     target = root / "mods" / filename
     mods = root / "mods"
-    if mods.is_symlink() or target.is_symlink() or not target.is_file():
+    if _is_reparse(mods) or _is_reparse(target) or not target.is_file():
         raise ModrinthUpdateError("Установленный JAR отсутствует или небезопасен")
     data = _read_manifest(root)
     data["projects"][project_id] = {
@@ -133,7 +132,7 @@ def check_modrinth_updates(game_dir: str | Path) -> list[dict]:
             results.append({"project_id": project_id, "title": item.get("title", project_id), "status": "invalid_record"})
             continue
         target = root / "mods" / filename
-        if target.is_symlink() or not target.is_file():
+        if _is_reparse(root / "mods") or _is_reparse(target) or not target.is_file():
             results.append({"project_id": project_id, "title": item.get("title", project_id), "status": "missing"})
             continue
         if _sha256(target) != item.get("sha256"):
