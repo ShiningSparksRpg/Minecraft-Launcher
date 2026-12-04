@@ -6,6 +6,7 @@ selected profile's mods directory.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -19,6 +20,8 @@ from mod_diagnostics import inspect_mods
 
 MAX_MOD_BYTES = 250 * 1024 * 1024
 MAX_JAR_ENTRIES = 100000
+_AUDIT_CACHE: dict[tuple, dict] = {}
+MAX_AUDIT_CACHE_ENTRIES = 24
 LOADERS = {"fabric", "forge", "neoforge", "quilt"}
 
 
@@ -162,22 +165,38 @@ def remove_mod(game_dir: str | Path, filename: str) -> bool:
 
 
 def audit_mods(game_dir: str | Path, loader: str) -> dict:
-    """Return read-only loader/dependency findings for installed mods."""
+    """Return read-only findings, reusing an audit while the JAR inventory is unchanged."""
     if loader not in LOADERS:
         raise ModManagerError("Неизвестный модлоадер")
     folder = _mods_dir(game_dir)
     if not folder.is_dir():
         return {"mods": [], "issues": [], "status": "empty"}
+    paths = sorted(folder.glob("*.jar"), key=lambda item: item.name.casefold())
+    signature = tuple(
+        (path.name.casefold(), path.stat().st_size, path.stat().st_mtime_ns)
+        for path in paths if not _is_reparse(path) and path.is_file()
+    )
+    cache_key = (str(folder.resolve()), loader, signature)
+    cached = _AUDIT_CACHE.get(cache_key)
+    if cached is not None:
+        return copy.deepcopy(cached)
     mods = []
     issues = list(inspect_mods(game_dir, loader))
-    for path in sorted(folder.glob("*.jar")):
+    for path in paths:
+        if _is_reparse(path) or not path.is_file():
+            issues.append((path.name, "Файл является ссылкой или недоступен"))
+            continue
         try:
             mods.append(inspect_mod_package(path, loader))
         except ModManagerError as exc:
             issues.append((path.name, str(exc)))
-    return {
+    report = {
         "mods": mods,
         "issues": issues,
         "status": "ok" if not issues else "attention",
         "minecraft_version_check": "not_available_from_jar_metadata",
     }
+    if len(_AUDIT_CACHE) >= MAX_AUDIT_CACHE_ENTRIES:
+        _AUDIT_CACHE.pop(next(iter(_AUDIT_CACHE)))
+    _AUDIT_CACHE[cache_key] = copy.deepcopy(report)
+    return report
