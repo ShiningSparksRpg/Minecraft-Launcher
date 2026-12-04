@@ -7,6 +7,12 @@ import customtkinter as ctk
 from sparkyfriends_ui import FriendsWindow
 
 class FriendsGuiSmoke(unittest.TestCase):
+    def close_root(self,root):
+        # The test owns the entire Tcl interpreter; cancel library timers before teardown.
+        for callback in root.tk.splitlist(root.tk.call("after","info")):
+            root.after_cancel(callback)
+        root.destroy()
+
     def drain(self,root,window):
         deadline=time.monotonic()+5
         while window.busy and time.monotonic()<deadline:
@@ -47,7 +53,7 @@ class FriendsGuiSmoke(unittest.TestCase):
         finally:
             release.set()
             window.destroy()
-            root.destroy()
+            self.close_root(root)
 
     def test_window_and_cards(self):
         root=ctk.CTk()
@@ -72,7 +78,7 @@ class FriendsGuiSmoke(unittest.TestCase):
         finally:
             if window is not None:
                 window.destroy()
-            root.destroy()
+            self.close_root(root)
 
 if __name__=="__main__":
     unittest.main()
