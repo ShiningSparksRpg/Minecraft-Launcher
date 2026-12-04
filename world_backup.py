@@ -6,6 +6,7 @@ to overwrite an existing world and rejects traversal, symlinks and oversized dat
 from __future__ import annotations
 
 import os
+import hashlib
 import re
 import shutil
 import tempfile
@@ -79,6 +80,50 @@ def create_world_backup(game_dir: str | Path, world_name: str, destination: str 
     except Exception:
         Path(temp_name).unlink(missing_ok=True)
         raise
+
+
+
+def inspect_world_backup(source: str | Path) -> dict:
+    """Verify archive CRC and return a bounded inventory and SHA-256 digest."""
+    source = Path(source)
+    if source.is_symlink() or not source.is_file():
+        raise BackupError("Архив резервной копии не найден или небезопасен")
+    digest = hashlib.sha256()
+    with source.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    try:
+        with zipfile.ZipFile(source, "r") as archive:
+            infos = archive.infolist()
+            if not infos or len(infos) > MAX_FILES or sum(i.file_size for i in infos) > MAX_TOTAL_BYTES:
+                raise BackupError("Архив превышает ограничения")
+            bad = archive.testzip()
+            if bad:
+                raise BackupError("Контроль целостности архива не пройдена")
+            files = [{"name": i.filename, "size": i.file_size} for i in infos if not i.is_dir()]
+    except (zipfile.BadZipFile, OSError) as exc:
+        raise BackupError("Архив повреждён или недоступен") from exc
+    return {"path": str(source), "sha256": digest.hexdigest(),
+            "file_count": len(files), "total_bytes": sum(item["size"] for item in files),
+            "files": files}
+
+
+def list_world_backups(folder: str | Path) -> list[dict]:
+    """List ZIP backups in a user-selected folder, newest first."""
+    root = Path(folder)
+    if not root.is_dir() or root.is_symlink():
+        return []
+    results = []
+    for path in root.glob("*.zip"):
+        if path.is_symlink() or not path.is_file():
+            continue
+        try:
+            item = inspect_world_backup(path)
+            item["modified"] = path.stat().st_mtime
+            results.append(item)
+        except BackupError:
+            continue
+    return sorted(results, key=lambda item: item["modified"], reverse=True)
 
 
 def restore_world_backup(game_dir: str | Path, source: str | Path) -> Path:
