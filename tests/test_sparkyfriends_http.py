@@ -60,6 +60,40 @@ class SocialHTTPTests(unittest.TestCase):
         self.assertEqual(self.call("/moderation/reports",token=tb)[1]["data"],[])
         self.assertEqual(self.call("/moderation/review",{"id":report,"decision":"dismissed"},tb)[0],400)
 
+    def test_automod_spam_and_appeal(self):
+        from unittest.mock import patch
+        import time
+        a,ta=self.account("SnowFox")
+        b,tb=self.account("IceWolf")
+        with self.store.db() as db:
+            db.execute("UPDATE accounts SET discoverable=1 WHERE id IN (?,?)",(a,b))
+        self.call("/friends/request",{"target":b},ta)
+        self.call("/friends/request",{"target":a},tb)
+        self.assertEqual(self.call("/profile",{"discoverable":False,"bio":"https://example.org"},ta)[0],400)
+        self.assertEqual(self.call("/messages/send",{"target":b,"phrase":"send me your password"},ta)[0],400)
+        history=self.call("/moderation/history",token=ta)[1]["data"]
+        self.assertEqual({e["reason"] for e in history},{"external_contact","unsafe_contact"})
+        self.assertEqual(self.call("/moderation/history",token=tb)[1]["data"],[])
+        payload={"target":b,"phrase":"hello"}
+        now=int(time.time())
+        for offset in (0,61):
+            with patch("social_api.store.time.time",return_value=now+offset):
+                for _ in range(10):
+                    self.assertEqual(self.call("/messages/send",payload,ta)[0],200)
+                self.assertEqual(self.call("/messages/send",payload,ta)[0],400)
+        events=self.call("/moderation/history",token=ta)[1]["data"]
+        mute=next(e for e in events if e["muted_until"]>now)
+        self.assertEqual(mute["muted_until"],now+61+900)
+        with patch("social_api.store.time.time",return_value=now+122):
+            self.assertEqual(self.call("/messages/send",payload,ta)[0],400)
+            self.assertEqual(self.call("/moderation/appeal",{"id":mute["id"]},tb)[0],400)
+            self.assertEqual(self.call("/moderation/appeal",{"id":mute["id"]},ta)[0],200)
+            self.assertEqual(self.call("/moderation/appeals",token=tb)[0],403)
+            with self.store.db() as db:
+                db.execute("INSERT INTO moderators(user_id) VALUES(?)",(b,))
+            self.assertEqual(self.call("/moderation/appeal/review",{"id":mute["id"],"decision":"accepted"},tb)[0],200)
+            self.assertEqual(self.call("/messages/send",payload,ta)[0],200)
+
     def test_auth_privacy_logout(self):
         self.assertEqual(self.call("/me")[0],401)
         _,token=self.account("SnowFox")
