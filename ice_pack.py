@@ -1,6 +1,7 @@
 """Opt-in local Sparky Launcher pack for Minecraft Java 1.21.11."""
 from io import BytesIO
 import json
+import hashlib
 import math
 import os
 from pathlib import Path
@@ -260,7 +261,7 @@ def build_pack():
     return stream.getvalue()
 
 
-def install_pack(game_dir, minecraft_version):
+def install_pack(game_dir, minecraft_version, *, expected_previous_sha256=None):
     """Install only into selected instance, never edit options or vanilla JAR."""
     if minecraft_version != GAME_VERSION:
         raise ValueError("Sparky resurspack пока предназначен для Minecraft Java 1.21.11.")
@@ -274,16 +275,38 @@ def install_pack(game_dir, minecraft_version):
     data=build_pack()
     if target.is_symlink():
         raise ValueError("Небезопасный путь к файлу ресурспака.")
+    previous = None
     if target.exists():
-        if target.is_file() and target.read_bytes()==data:
+        if not target.is_file():
+            raise FileExistsError("Путь ресурспака не является файлом.")
+        previous = target.read_bytes()
+        if previous == data:
             return target
-        raise FileExistsError("Файл Sparky resurspack уже существует и отличается. Сначала сохраните его отдельно.")
+        digest = hashlib.sha256(previous).hexdigest()
+        if not expected_previous_sha256 or digest != expected_previous_sha256:
+            raise FileExistsError("Файл Sparky resurspack уже существует и отличается. Сначала сохраните его отдельно.")
+        # Caller must supply a trusted previously recorded official digest.
+        backup = folder / (PACK_NAME + "." + digest + ".bak")
+        if backup.is_symlink():
+            raise ValueError("Небезопасный путь резервной копии.")
+        try:
+            with backup.open("xb") as f:
+                f.write(previous); f.flush(); os.fsync(f.fileno())
+        except FileExistsError:
+            if not backup.is_file() or backup.read_bytes() != previous:
+                raise
+
     fd,temp=tempfile.mkstemp(prefix=".ice-pack-",suffix=".tmp",dir=folder)
     try:
         with os.fdopen(fd,"wb") as f:
             f.write(data); f.flush(); os.fsync(f.fileno())
         # Publish atomically without overwriting an existing user's file.
-        os.link(temp,target)
+        if previous is None:
+            os.link(temp,target)
+        else:
+            if target.is_symlink() or target.read_bytes() != previous:
+                raise FileExistsError("Ресурспак изменился во время обновления.")
+            os.replace(temp,target)
     finally:
         Path(temp).unlink(missing_ok=True)
     return target
