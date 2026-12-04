@@ -6,6 +6,7 @@ import hmac
 import re
 import time
 from contextlib import contextmanager
+from .automod import inspect_profile, inspect_message
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS accounts(id INTEGER PRIMARY KEY, nick TEXT UNIQUE COLLATE NOCASE NOT NULL, salt TEXT NOT NULL, password TEXT NOT NULL, discoverable INTEGER NOT NULL DEFAULT 0, bio TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT '', language TEXT NOT NULL DEFAULT '', version TEXT NOT NULL DEFAULT '');
@@ -14,6 +15,9 @@ CREATE TABLE IF NOT EXISTS likes(sender INTEGER REFERENCES accounts(id), recipie
 CREATE TABLE IF NOT EXISTS blocks(sender INTEGER REFERENCES accounts(id), recipient INTEGER REFERENCES accounts(id), PRIMARY KEY(sender,recipient));
 CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, reporter INTEGER REFERENCES accounts(id), target INTEGER REFERENCES accounts(id), reason TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(reporter,target));
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES accounts(id), kind TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS moderation_events(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES accounts(id), reason TEXT NOT NULL, created INTEGER NOT NULL, muted_until INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS moderation_events_user ON moderation_events(user_id,created);
+CREATE TABLE IF NOT EXISTS appeals(event_id INTEGER PRIMARY KEY REFERENCES moderation_events(id), created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending');
 CREATE TABLE IF NOT EXISTS moderators(user_id INTEGER PRIMARY KEY REFERENCES accounts(id));
 CREATE TABLE IF NOT EXISTS report_reviews(report_id INTEGER PRIMARY KEY REFERENCES reports(id), moderator INTEGER NOT NULL REFERENCES accounts(id), decision TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, sender INTEGER NOT NULL REFERENCES accounts(id), recipient INTEGER NOT NULL REFERENCES accounts(id), phrase TEXT NOT NULL, created INTEGER NOT NULL);
@@ -92,6 +96,10 @@ class SocialStore:
         for value,limit in ((bio,160),(mode,32),(language,16),(version,24)):
             if not isinstance(value,str) or len(value)>limit:
                 raise SocialError("Invalid profile field")
+        reason=inspect_profile(bio,mode,language,version)
+        if reason:
+            self.record_violation(user,reason)
+            raise SocialError("Profile rejected")
         # No public free-text profile until moderation and age protections exist.
         if bio or discoverable:
             raise SocialError("Public profiles are disabled in development")
@@ -175,14 +183,20 @@ class SocialStore:
 
     def send_message(self,user,target,phrase):
         # Preset gaming phrases only until free text moderation is ready.
-        if phrase not in ("hello","play_together","ready","thanks","good_game","later"):
+        reason=inspect_message(phrase)
+        if reason:
+            self.record_violation(user,reason)
             raise SocialError("Unsupported message")
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             if not self._friends(db,user,target):
                 raise SocialError("Player unavailable")
             now=int(time.time())
+            if db.execute("SELECT 1 FROM moderation_events WHERE user_id=? AND muted_until>?",(user,now)).fetchone():
+                raise SocialError("Temporarily muted")
             if db.execute("SELECT COUNT(*) FROM messages WHERE sender=? AND created>?",(user,now-60)).fetchone()[0]>=10:
+                self._record_event(db,user,"spam",now)
+                db.commit()
                 raise SocialError("Message limit reached")
             db.execute("INSERT INTO messages(sender,recipient,phrase,created) VALUES(?,?,?,?)",(user,target,phrase,now))
             db.execute("INSERT INTO notifications(user_id,kind,created) VALUES(?,?,?)",(target,"message",now))
@@ -270,3 +284,33 @@ class SocialStore:
                 raise SocialError("Report unavailable")
             if not db.execute("INSERT OR IGNORE INTO report_reviews VALUES(?,?,?,?)",(report_id,user,decision,int(time.time()))).rowcount:
                 raise SocialError("Report already reviewed")
+
+    def _record_event(self,db,user,reason,now):
+        # Only measured spam causes temporary restrictions; classifier flags are not proof.
+        if db.execute("SELECT 1 FROM moderation_events WHERE user_id=? AND reason=? AND created>? ",(user,reason,now-60)).fetchone():
+            return
+        duration=0
+        if reason=="spam":
+            count=db.execute("SELECT COUNT(*) FROM moderation_events WHERE user_id=? AND reason='spam' AND created>?",(user,now-86400)).fetchone()[0]
+            duration=900 if count else 0
+        db.execute("INSERT INTO moderation_events(user_id,reason,created,muted_until) VALUES(?,?,?,?)",(user,reason,now,now+duration if duration else 0))
+        db.execute("INSERT INTO notifications(user_id,kind,created) VALUES(?,?,?)",(user,"moderation_mute" if duration else "moderation_warning",now))
+
+    def record_violation(self,user,reason):
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._record_event(db,user,reason,int(time.time()))
+
+    def moderation_history(self,user):
+        with self.db() as db:
+            return [dict(r) for r in db.execute("""SELECT e.id,e.reason,e.created,e.muted_until,a.status AS appeal_status
+                FROM moderation_events e LEFT JOIN appeals a ON a.event_id=e.id
+                WHERE e.user_id=? ORDER BY e.id DESC LIMIT 100""",(user,))]
+
+    def appeal(self,user,event):
+        if type(event) is not int:
+            raise SocialError("Invalid event")
+        with self.db() as db:
+            if not db.execute("SELECT 1 FROM moderation_events WHERE id=? AND user_id=?",(event,user)).fetchone():
+                raise SocialError("Event unavailable")
+            db.execute("INSERT OR IGNORE INTO appeals(event_id,created) VALUES(?,?)",(event,int(time.time())))
