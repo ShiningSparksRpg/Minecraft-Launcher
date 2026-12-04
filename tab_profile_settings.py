@@ -729,6 +729,7 @@ class ProfileAndSettingsTabs:
 
         ctk.CTkButton(parent, text="Sparky resurspack · Установить / обновить", width=290, command=self.install_ice_pack).pack(pady=5)
         ctk.CTkButton(parent, text="Sparky resurspack · Предпросмотр GUI", width=290, command=self.preview_ice_pack).pack(pady=5)
+        ctk.CTkButton(parent, text="SparkyFriends · Друзья и общение (тест)", width=290, command=self.open_sparkyfriends).pack(pady=5)
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
         ctk.CTkButton(parent, text="Синхронизировать серверные моды", command=lambda: self.release_task(True)).pack(pady=5)
@@ -767,6 +768,15 @@ class ProfileAndSettingsTabs:
             command=self.configure_auto_backup_dialog,
         ).pack(pady=(0, 10))
 
+
+    def open_sparkyfriends(self):
+        from sparkyfriends_ui import FriendsWindow
+        window = getattr(self, "_sparkyfriends_window", None)
+        if window is not None and window.winfo_exists():
+            window.lift()
+            window.focus_force()
+            return
+        self._sparkyfriends_window = FriendsWindow(self.app)
 
     def show_sparky_boost(self):
         import psutil
