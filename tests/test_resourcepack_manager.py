@@ -75,9 +75,9 @@ class ResourcePackTests(unittest.TestCase):
     def test_official_packs_are_disabled_on_other_servers(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "options.txt"
-                'resourcePacks:["vanilla","file/' + manager.PACK_NAME + '",
-                '"file/shiningsparksrpg_compatible_1.0.0.zip","file/custom.zip"]\n',
-                + '","file/shiningsparksrpg_compatible_1.0.0.zip","file/custom.zip"]\n',
+            path.write_text(
+                'resourcePacks:["vanilla","file/' + manager.PACK_NAME
+                + '","file/shiningsparksrpg_compatible_1.0.0.zip","file/custom.zip"]\\n',
                 encoding="utf-8",
             )
 
