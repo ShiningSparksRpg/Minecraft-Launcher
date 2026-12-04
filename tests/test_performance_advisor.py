@@ -1,0 +1,40 @@
+import unittest
+
+from performance_advisor import recommend_performance_profile
+
+
+GIB = 1024 ** 3
+
+
+class PerformanceAdvisorTests(unittest.TestCase):
+    def test_low_end_pc_gets_conservative_profile(self):
+        result = recommend_performance_profile(4 * GIB, 3 * GIB, 2, GIB)
+        self.assertEqual(result["profile"], "low")
+        self.assertEqual(result["settings"]["render_distance"], 6)
+        self.assertGreaterEqual(result["allocated_ram_mb"], 2048)
+
+    def test_powerful_pc_gets_quality_profile(self):
+        result = recommend_performance_profile(32 * GIB, 24 * GIB, 12, 8 * GIB)
+        self.assertEqual(result["profile"], "quality")
+        self.assertEqual(result["settings"]["render_distance"], 16)
+
+    def test_midrange_pc_gets_balanced_profile(self):
+        result = recommend_performance_profile(16 * GIB, 10 * GIB, 6, 4 * GIB)
+        self.assertEqual(result["profile"], "balanced")
+
+    def test_low_available_memory_returns_warning(self):
+        result = recommend_performance_profile(8 * GIB, GIB, 4, 2 * GIB)
+        self.assertEqual(result["allocated_ram_mb"], 0)
+        self.assertTrue(result["warning"])
+
+    def test_rejects_invalid_hardware(self):
+        with self.assertRaises(ValueError):
+            recommend_performance_profile(0, GIB, 4)
+
+    def test_advisor_is_read_only(self):
+        result = recommend_performance_profile(16 * GIB, 10 * GIB, 8)
+        self.assertTrue(any("не изменяют" in note for note in result["notes"]))
+
+
+if __name__ == "__main__":
+    unittest.main()
