@@ -28,6 +28,28 @@ class SparkyToolsTests(unittest.TestCase):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 boost_plan(value)
 
+    def test_extended_boost_reserves_system_memory(self):
+        from sparky_tools import extended_boost_plan
+        plan=extended_boost_plan(8192,16384,8)
+        self.assertEqual(plan["recommended_ram_mib"],8192)
+        self.assertEqual(plan["fps_limit"],60)
+        self.assertEqual(plan["clouds"],"fast")
+        self.assertIsNone(extended_boost_plan(1800,4096,4)["recommended_ram_mib"])
+
+    def test_extended_boost_caps_low_core_system(self):
+        from sparky_tools import extended_boost_plan
+        plan=extended_boost_plan(6144,8192,4)
+        self.assertLessEqual(plan["render_distance"],8)
+        self.assertLessEqual(plan["simulation_distance"],4)
+        self.assertEqual(plan["clouds"],"off")
+
+    def test_extended_boost_rejects_invalid_hardware(self):
+        from sparky_tools import extended_boost_plan
+        for args in ((4096,0,4),(4096,2048,4),(4096,8192,0),(4096,8192,True),
+                     (True,8192,4),(4096,float("nan"),4)):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                extended_boost_plan(*args)
+
     def test_manifest_audit_is_read_only(self):
         from sparky_tools import audit_manifest
         with tempfile.TemporaryDirectory() as d:
