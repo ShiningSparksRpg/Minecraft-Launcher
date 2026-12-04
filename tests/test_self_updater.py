@@ -23,6 +23,28 @@ class SelfUpdaterTests(unittest.TestCase):
         self.assertIn("/DIR=", script)
         self.assertIn("Start-Process -FilePath $executable", script)
 
+    def test_download_uses_verified_package_primitive_and_versioned_path(self):
+        from unittest.mock import patch
+        from self_updater import download_launcher_installer
+        release = {"version": "1.2.3", "url": "https://sparky-monitoring.ru/launcher/releases/1.2.3/setup.exe",
+                   "size": 10, "sha256": "a" * 64}
+        with patch("self_updater.download_verified_package", side_effect=lambda r, p, h: Path(p)) as download:
+            result = download_launcher_installer(release, {"sparky-monitoring.ru"})
+        self.assertEqual(result.name, "SparkyLauncher-Setup-1.2.3.exe")
+        self.assertEqual(download.call_args.args[2], {"sparky-monitoring.ru"})
+
+    def test_download_rejects_path_injection_in_version(self):
+        from self_updater import download_launcher_installer
+        with self.assertRaises(ValueError):
+            download_launcher_installer({"version": "../evil"}, {"sparky-monitoring.ru"})
+
+    def test_handoff_rejects_non_windows_execution(self):
+        from unittest.mock import patch
+        from self_updater import hand_off_to_installer
+        with patch("self_updater.os.name", "posix"):
+            with self.assertRaises(OSError):
+                hand_off_to_installer("setup.exe", "launcher.exe", ".")
+
     def test_handoff_rejects_invalid_process_id(self):
         for pid in (0, -1, True, "123"):
             with self.subTest(pid=pid), self.assertRaises(ValueError):
