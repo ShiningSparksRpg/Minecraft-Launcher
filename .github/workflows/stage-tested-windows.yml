@@ -1,0 +1,98 @@
+name: Prepare tested Sparky Launcher 1.0.19 without publication
+"on":
+  push:
+    branches: [stage-windows-1.0.19]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require exact Windows and resource pack QA success
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          source=dc2db224b445ef7e91aa1aebc690d44dc3ce5641
+          git merge-base --is-ancestor "$source" HEAD
+          git diff --name-only "$source" HEAD | python -c 'import sys; allowed={"deployment/publish_tested_release.py",".github/workflows/stage-tested-windows.yml"}; assert set(sys.stdin.read().splitlines()) <= allowed'
+          for run in 47402707218 47402707309; do
+            for i in $(seq 1 36); do
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > "qa-$run.json"
+              test "$(jq -er .head_sha "qa-$run.json")" = "$source"
+              if test "$(jq -er .status "qa-$run.json")" = completed; then
+                test "$(jq -er .conclusion "qa-$run.json")" = success
+                break
+              fi
+              sleep 10
+            done
+            test "$(jq -er .status "qa-$run.json")" = completed
+            test "$(jq -er .conclusion "qa-$run.json")" = success
+          done
+          cp qa-47402707218.json qa-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47402707218/artifacts" > artifacts.json
+          artifact="$(jq -er '[.artifacts[] | select(.name=="SparkyLauncher-Final-Windows" and .expired==false)] | if length==1 then .[0].id else error("Expected one exact QA artifact") end' artifacts.json)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > qa-artifact.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > tested-qa.zip
+          python - <<'PY'
+          import json,re
+          from pathlib import Path
+          a=json.loads(Path("qa-artifact.json").read_text())
+          assert re.fullmatch(r"sha256:[a-f0-9]{64}",a["digest"])
+          lock={"version":"1.0.19","source_commit":"dc2db224b445ef7e91aa1aebc690d44dc3ce5641","qa_run_id":47402707218,"artifact_id":a["id"],"artifact_name":"SparkyLauncher-Final-Windows","artifact_sha256":a["digest"].split(":")[1],"previous_version":"1.0.18","previous_installer_sha256":"58fa9dcf8b5ab91d2767b77bbecdb9173c90a8f190d94619a5b3fe57f38969b4"}
+          Path("deployment/approved-windows-release.json").write_text(json.dumps(lock,indent=2))
+          print("Locked Windows QA artifact",a["id"],a["digest"])
+          PY
+          python deployment/publish_tested_release.py prepare
+      - name: Verify and preserve currently published signed release
+        run: python deployment/publish_tested_release.py backup
+      - name: Verify matching Sparky resurspack artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15878283010" > pack-artifact.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15878283010/zip" > pack-artifact.zip
+          python - <<'PY'
+          from pathlib import Path
+          from hashlib import sha256
+          import json,zipfile,io
+          a=json.loads(Path('pack-artifact.json').read_text())
+          raw=Path('pack-artifact.zip').read_bytes()
+          assert a['workflow_run']['id']==47402707309 and a['name']=='Sparky-resurspack' and not a['expired']
+          assert a['digest']=='sha256:26157fb16692fd91ce33f51aaa4722934eba94a83ca8701ae4ae177c9a8b0ba1'
+          assert a['digest']=='sha256:'+sha256(raw).hexdigest()
+          with zipfile.ZipFile(io.BytesIO(raw)) as z:
+              assert z.namelist()==['Sparky resurspack.zip']
+              pack=z.read('Sparky resurspack.zip')
+          with zipfile.ZipFile(io.BytesIO(pack)) as z:
+              assert z.testzip() is None
+              meta=json.loads(z.read('pack.mcmeta'))['pack']
+              assert meta['description']=='Sparky resurspack'
+              assert meta['min_format']==meta['max_format']==[75,0]
+              assert all(f'assets/minecraft/textures/gui/title/background/panorama_{i}.png' in z.namelist() for i in range(6))
+          Path('release/Sparky resurspack.zip').write_bytes(pack)
+          Path('release/pack-sha256.txt').write_text(sha256(pack).hexdigest()+'\n')
+          print('Verified exact matching pack',sha256(pack).hexdigest())
+          PY
+          cp deployment/approved-windows-release.json release/qa-lock.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sparky-Launcher-1.0.19-Staged-Release
+          path: release/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Sparky-Launcher-1.0.18-Rollback
+          path: rollback/
+          if-no-files-found: error
+          retention-days: 90
+      - run: echo "Staged only; no upload to VPS and no update activation."
