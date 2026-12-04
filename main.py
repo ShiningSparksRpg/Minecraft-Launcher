@@ -196,7 +196,7 @@ class SparkyLauncher(ctk.CTk):
             os.makedirs(folder, exist_ok=True)
             path = os.path.join(folder, "update-check.log")
             with open(path, "a", encoding="utf-8") as stream:
-                stream.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\\n")
+                stream.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n")
             return path
         except Exception:
             return "не удалось создать журнал"
@@ -247,9 +247,9 @@ class SparkyLauncher(ctk.CTk):
                     version = release.get("version", "новая версия")
                     if messagebox.askyesno(
                         "Sparky Launcher — Обновление",
-                        f"Доступно новое обновление Sparky Launcher v. {version}!\\n\\n"
+                        f"Доступно новое обновление Sparky Launcher v. {version}!\n\n"
                         "Для более комфортной и стабильной игры рекомендуем обновить "
-                        "лаунчер до последней версии.\\n\\n"
+                        "лаунчер до последней версии.\n\n"
                         "Обновим лаунчер сейчас?",
                         parent=self,
                     ):
@@ -257,8 +257,8 @@ class SparkyLauncher(ctk.CTk):
                 elif error:
                     messagebox.showerror(
                         "Не удалось проверить обновления",
-                        f"Версия лаунчера: {APP_VERSION}\\n\\n"
-                        f"Причина: {error[:500]}\\n\\n"
+                        f"Версия лаунчера: {APP_VERSION}\n\n"
+                        f"Причина: {error[:500]}\n\n"
                         f"Журнал диагностики: {log_path}",
                         parent=self,
                     )
