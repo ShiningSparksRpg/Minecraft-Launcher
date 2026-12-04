@@ -2,6 +2,7 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 import profile_manager as pm
 
 class ProfileManagerTests(unittest.TestCase):
@@ -29,6 +30,40 @@ class ProfileManagerTests(unittest.TestCase):
         self.assertTrue((Path(imported["game_dir"]) / "options.txt").is_file())
         pm.delete_profile(imported["id"])
         self.assertNotIn(imported["id"], [p["id"] for p in pm.list_profiles()])
+
+    def test_create_rolls_back_folder_when_index_write_fails(self):
+        with patch.object(pm, "_write_index", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                pm.create_profile("Rollback Pack", "1.21.1", "vanilla", 4)
+        self.assertFalse((pm.PROFILE_ROOT / "rollback-pack").exists())
+        self.assertNotIn("rollback-pack", [p["id"] for p in pm.list_profiles()])
+
+    def test_import_rejects_crc_failure_before_creating_profile(self):
+        archive = Path(self.tmp.name) / "bad-crc.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            zf.writestr("sparky-profile.json", '{"name":"Bad","minecraft_version":"1.21.1","loader":"vanilla"}')
+        with patch("profile_manager.zipfile.ZipFile.testzip", return_value="sparky-profile.json"):
+            with self.assertRaises(ValueError):
+                pm.import_profile(str(archive))
+        self.assertEqual(pm.list_profiles(), [])
+
+    def test_export_is_atomic_when_junction_is_detected(self):
+        item = pm.create_profile("Junction Pack", "1.21.1", "vanilla", 4)
+        game = Path(item["game_dir"])
+        junction = game / "linked-folder"
+        junction.mkdir()
+        (junction / "private.txt").write_text("private", encoding="utf-8")
+        original = pm._is_reparse_point
+
+        def mark_junction(path):
+            return Path(path).resolve() == junction.resolve() or original(Path(path))
+
+        destination = Path(self.tmp.name) / "export.zip"
+        with patch.object(pm, "_is_reparse_point", side_effect=mark_junction):
+            with self.assertRaises(ValueError):
+                pm.export_profile(item["id"], str(destination))
+        self.assertFalse(destination.exists())
+        self.assertEqual(list(Path(self.tmp.name).glob("sparky-profile-*.part")), [])
 
     def test_reject_zip_slip(self):
         archive = Path(self.tmp.name) / "bad.zip"
