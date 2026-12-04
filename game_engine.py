@@ -299,7 +299,7 @@ def run_minecraft(config_data, callbacks, finish_callback):
             "username": nickname,
             "uuid": stored_uuid,
             "token": access_token,
-            "jvmArguments": [f"-Xmx{ram_mb}M", "-Xms1G"],
+            "jvmArguments": [f"-Xmx{ram_mb}M", "-Xms512M"],
             "executablePath": java_path,
         }
         if target_server:
@@ -401,14 +401,25 @@ def run_minecraft(config_data, callbacks, finish_callback):
                     f"Error type: {type(exc).__name__}\n"
                     f"WinError: {getattr(exc, 'winerror', None)}\n"
                 )
+                from memory_manager import InsufficientMemoryError
+                if isinstance(exc, InsufficientMemoryError):
+                    diagnostic.write(
+                        f"Memory available MiB: {exc.available_mib}\n"
+                        f"Memory reserve MiB: {exc.reserve_mib}\n"
+                        f"Memory minimum game MiB: {exc.minimum_mib}\n"
+                        f"Memory shortfall MiB: {exc.shortfall_mib}\n"
+                    )
                 for frame in frames:
                     diagnostic.write(
                         f"{Path(frame.filename).name}:{frame.lineno} {frame.name}\n"
                     )
         except Exception:
             pass
-        if stage == "Проверка свободной памяти" and isinstance(exc, RuntimeError):
-            callbacks["setStatus"]("Недостаточно свободной памяти. Закройте лишние программы и повторите запуск.")
+        from memory_manager import InsufficientMemoryError
+        if isinstance(exc, InsufficientMemoryError):
+            callbacks["setStatus"](str(exc))
+        elif stage == "Проверка свободной памяти" and isinstance(exc, RuntimeError):
+            callbacks["setStatus"]("Не удалось проверить свободную память. Закройте лишние программы и повторите запуск.")
         else:
             callbacks["setStatus"](f"Ошибка: {stage} — {type(exc).__name__} ({getattr(exc, 'winerror', '')})")
     finally:

@@ -1,5 +1,5 @@
 import unittest
-from memory_manager import calculate_ram
+from memory_manager import InsufficientMemoryError, calculate_ram
 
 GIB = 1024 ** 3
 
@@ -50,6 +50,21 @@ class MemoryTests(unittest.TestCase):
     def test_insufficient_memory_with_system_reserve(self):
         with self.assertRaises(RuntimeError):
             calculate_ram(4, int(2.4 * GIB), 16 * GIB)
+
+    def test_diagnostic_reports_exact_shortfall(self):
+        with self.assertRaises(InsufficientMemoryError) as caught:
+            calculate_ram(4, 3 * GIB, 8 * GIB)
+        err = caught.exception
+        self.assertEqual(err.available_mib, 3072)
+        self.assertEqual(err.reserve_mib, 1638)
+        self.assertEqual(err.minimum_mib, 2048)
+        self.assertEqual(err.shortfall_mib, 614)
+        self.assertIn("614 МБ", str(err))
+
+    def test_exact_budget_boundary(self):
+        reserve = int(8192 * 0.20)
+        self.assertEqual(calculate_ram(4, (2048 + reserve) * 1024**2, 8 * GIB), (4096, 2048))
+
 
 if __name__ == "__main__":
     unittest.main()

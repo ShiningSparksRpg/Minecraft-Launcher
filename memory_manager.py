@@ -4,6 +4,21 @@ MIB = 1024 ** 2
 GIB = 1024 ** 3
 
 
+class InsufficientMemoryError(RuntimeError):
+    """Structured, non-sensitive diagnostic for a blocked game launch."""
+    def __init__(self, available_mib, reserve_mib, minimum_mib=2048):
+        self.available_mib = available_mib
+        self.reserve_mib = reserve_mib
+        self.minimum_mib = minimum_mib
+        self.shortfall_mib = max(0, minimum_mib + reserve_mib - available_mib)
+        super().__init__(
+            f"Недостаточно свободной памяти: доступно {available_mib} МБ, "
+            f"нужно {minimum_mib + reserve_mib} МБ "
+            f"(игра {minimum_mib} МБ + резерв {reserve_mib} МБ). "
+            f"Освободите ещё {self.shortfall_mib} МБ и повторите запуск."
+        )
+
+
 def calculate_ram(requested_gb, available_bytes, total_bytes=None):
     """Allocate requested RAM while preserving headroom for Windows and the launcher."""
     try:
@@ -25,10 +40,7 @@ def calculate_ram(requested_gb, available_bytes, total_bytes=None):
 
     budget = available - reserve
     if budget < 2048:
-        raise RuntimeError(
-            "Недостаточно свободной памяти. "
-            "Закройте ненужные программы и повторите запуск."
-        )
+        raise InsufficientMemoryError(available, reserve)
 
     allocated = min(requested, budget)
     allocated = (allocated // 128) * 128
