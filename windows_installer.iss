@@ -49,7 +49,7 @@ begin
     if FileExists(ExistingExe) then
     begin
       if FileExists(RollbackPath) then
-        DeleteFile(RollbackPath);
+        RaiseException('Обнаружена резервная копия предыдущего обновления. Сначала восстановите лаунчер.');
       if not FileCopy(ExistingExe, RollbackPath, False) then
         RaiseException('Не удалось создать резервную копию текущего лаунчера. Установка отменена.');
       RollbackCreated := True;
@@ -58,6 +58,9 @@ begin
 
   if CurStep = ssPostInstall then
   begin
+#ifdef SparkyQAFailInstall
+    RaiseException('QA: simulated installation failure');
+#endif
     if FileExists(ExistingExe) then
     begin
       InstallCompleted := True;
@@ -74,9 +77,12 @@ begin
   if RollbackCreated and not InstallCompleted then
   begin
     ExistingExe := ExpandConstant('{app}\SparkyLauncher.exe');
-    if FileExists(ExistingExe) then
-      DeleteFile(ExistingExe);
     if FileExists(RollbackPath) then
-      RenameFile(RollbackPath, ExistingExe);
+    begin
+      if FileCopy(RollbackPath, ExistingExe, False) then
+        DeleteFile(RollbackPath)
+      else
+        Log('Sparky rollback failed; backup retained: ' + RollbackPath);
+    end;
   end;
 end;
