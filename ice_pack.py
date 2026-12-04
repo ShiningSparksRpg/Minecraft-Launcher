@@ -215,9 +215,20 @@ def container_sprites():
         d.polygon([(135,33),(141,33),(141,29),(150,37),(141,45),(141,41),(135,41)],fill="#527D9A")
     def crafting_extra(im,d):
         d.polygon([(90,32),(99,32),(99,27),(111,35),(99,43),(99,38),(90,38)],fill="#527D9A")
+    def chest_atlas():
+        # Vanilla draws the top rows and the player section separately.
+        im=Image.new("RGBA",(256,256))
+        d=ImageDraw.Draw(im)
+        d.rectangle((0,0,175,125),fill="#D9EDF8",outline="#315E80",width=2)
+        d.rectangle((0,126,175,221),fill="#D9EDF8",outline="#315E80",width=2)
+        for x,y in grid(8,18,9,6)+grid(8,140,9,3)+grid(8,198,9,1):
+            d.rectangle((x-1,y-1,x+16,y+16),fill="#96BCD3",outline="#416D8E")
+            d.line((x,y+16,x+16,y+16),fill="#F1FAFF")
+        return png(im)
     return {
         CONTAINER_ROOT+"inventory.png":panel(166,player(84)+grid(8,8,1,4)+grid(98,18,2,2)+[(154,28),(77,62)],inventory_extra),
         CONTAINER_ROOT+"crafting_table.png":panel(166,player(84)+grid(30,17,3,3)+[(124,35)],crafting_extra),
+        CONTAINER_ROOT+"generic_54.png":chest_atlas(),
     }
 
 def pack_entries():
