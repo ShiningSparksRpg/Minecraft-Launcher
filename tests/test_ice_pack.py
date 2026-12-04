@@ -138,6 +138,36 @@ class IcePackTests(unittest.TestCase):
             self.assertFalse((root/"resourcepacks"/p.PACK_NAME).exists())
             self.assertFalse(list((root/"resourcepacks").glob(".ice-pack-*.tmp")))
 
+    def test_local_complex_atlas_preserves_geometry(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            jar=root/"versions"/p.GAME_VERSION/(p.GAME_VERSION+".jar")
+            jar.parent.mkdir(parents=True)
+            im=Image.new("RGBA",(256,256))
+            im.putpixel((12,18),(190,190,190,255))
+            im.putpixel((13,18),(200,30,40,255))
+            im.putpixel((14,18),(100,100,100,128))
+            raw=p.png(im)
+            with zipfile.ZipFile(jar,"w") as archive:
+                for name in p.COMPLEX_GUI_NAMES:
+                    archive.writestr(p.CONTAINER_ROOT+name,raw)
+            before=jar.read_bytes()
+            entries=p.local_container_sprites(root)
+            self.assertEqual(len(entries),len(p.COMPLEX_GUI_NAMES))
+            for data in entries.values():
+                with Image.open(io.BytesIO(data)) as result:
+                    self.assertEqual(result.size,im.size)
+                    self.assertEqual(result.getchannel("A").tobytes(),im.getchannel("A").tobytes())
+                    self.assertEqual(result.getpixel((13,18)),im.getpixel((13,18)))
+                    self.assertNotEqual(result.getpixel((12,18)),im.getpixel((12,18)))
+            self.assertEqual(jar.read_bytes(),before)
+            with zipfile.ZipFile(io.BytesIO(p.build_pack(root))) as archive:
+                self.assertIn(p.CONTAINER_ROOT+"beacon.png",archive.namelist())
+
+    def test_missing_local_client_falls_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(p.local_container_sprites(d),{})
+
     def test_wrong_version(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):p.install_pack(d,"1.20.1")
