@@ -1,4 +1,4 @@
-# Sparky Ice Edition — implementation plan
+# Sparky Launcher — implementation plan
 
 ## Visual direction
 - Preserve the approved Ice Side News 2 launcher shell: light ice-blue, white surfaces, soft blue shadows, centered mascot, compact header and right-side news on wide screens.

@@ -1,4 +1,4 @@
-"""Opt-in local Sparky Ice Edition pack for Minecraft Java 1.21.11."""
+"""Opt-in local Sparky Launcher pack for Minecraft Java 1.21.11."""
 from io import BytesIO
 import json
 import os
@@ -9,7 +9,7 @@ import zipfile
 from PIL import Image, ImageDraw
 
 GAME_VERSION = "1.21.11"
-PACK_NAME = "Sparky-Ice-Edition-1.21.11.zip"
+PACK_NAME = "Sparky-Launcher-Resources-1.21.11.zip"
 PACK_FORMAT = (75, 0)
 WIDGET_ROOT = "assets/minecraft/textures/gui/sprites/widget/"
 BUTTON_STATES = {
@@ -52,12 +52,12 @@ def pack_icon():
 
 
 def pack_entries():
-    metadata={"pack":{"description":"Sparky Ice Edition | icy blue menu",
+    metadata={"pack":{"description":"Sparky Launcher",
                       "min_format":list(PACK_FORMAT),"max_format":list(PACK_FORMAT)}}
     entries={"pack.mcmeta":json.dumps(metadata,ensure_ascii=False).encode("utf-8"),
              "pack.png":pack_icon(),
              "assets/minecraft/texts/splashes.txt":(
-                 "Sparky Ice Edition!\nStay frosty!\nA little spark of adventure!\n"
+                 "Sparky Launcher!\nStay frosty!\nA little spark of adventure!\n"
              ).encode("utf-8")}
     for name,palette in BUTTON_STATES.items():
         entries[WIDGET_ROOT+name]=button_texture(*palette)
@@ -77,7 +77,7 @@ def build_pack():
 def install_pack(game_dir, minecraft_version):
     """Install only into selected instance, never edit options or vanilla JAR."""
     if minecraft_version != GAME_VERSION:
-        raise ValueError("Sparky Ice Edition пока предназначен для Minecraft Java 1.21.11.")
+        raise ValueError("Sparky Launcher пока предназначен для Minecraft Java 1.21.11.")
     root=Path(game_dir).resolve()
     root.mkdir(parents=True,exist_ok=True)
     folder=root/"resourcepacks"
@@ -91,7 +91,7 @@ def install_pack(game_dir, minecraft_version):
     if target.exists():
         if target.is_file() and target.read_bytes()==data:
             return target
-        raise FileExistsError("Файл Sparky Ice Edition уже существует и отличается. Сначала сохраните его отдельно.")
+        raise FileExistsError("Файл Sparky Launcher уже существует и отличается. Сначала сохраните его отдельно.")
     fd,temp=tempfile.mkstemp(prefix=".ice-pack-",suffix=".tmp",dir=folder)
     try:
         with os.fdopen(fd,"wb") as f:

@@ -1,7 +1,7 @@
-name: Sparky Ice Edition pack validation
+name: Sparky Launcher pack validation
 "on":
   push:
-    branches: [game-readiness-1.0.19-ice-pack]
+    branches: [game-readiness-1.0.19-sparky-brand]
 permissions:
   contents: read
 jobs:
@@ -39,10 +39,10 @@ jobs:
               version=json.loads(z.read("version.json"))
               print("Official pack version:",version.get("pack_version"))
           out=Path(ice_pack.PACK_NAME);out.write_bytes(ice_pack.build_pack())
-          print("Ice pack SHA256:",hashlib.sha256(out.read_bytes()).hexdigest())
+          print("Sparky Launcher resource pack SHA256:",hashlib.sha256(out.read_bytes()).hexdigest())
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Sparky-Ice-Edition-preview
-          path: Sparky-Ice-Edition-1.21.11.zip
+          name: Sparky-Launcher-Resources
+          path: Sparky-Launcher-Resources-1.21.11.zip
           if-no-files-found: error
