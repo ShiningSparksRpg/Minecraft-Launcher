@@ -84,6 +84,35 @@ class ReleaseBundleTests(unittest.TestCase):
                 self.assertEqual(published.stat().st_mode & 0o777, 0o755)
                 self.assertEqual((published / "SparkyLauncher-Setup-1.0.0.exe").stat().st_mode & 0o777, 0o644)
             self.assertTrue((manifests / "release.json").is_file())
+            page = (root / "web" / "index.html").read_text(encoding="utf-8")
+            self.assertIn("Sparky Launcher", page)
+            self.assertIn("/launcher/releases/1.0.0/SparkyLauncher-Setup-1.0.0.exe", page)
+
+    def test_identical_release_retry_is_idempotent(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            incoming = root / "incoming"
+            processed = root / "processed"
+            failed = root / "failed"
+            webroot = root / "web"
+            releases = webroot / "releases"
+            manifests = webroot / "manifests"
+            for directory in (incoming, processed, failed, releases, manifests):
+                directory.mkdir(parents=True, exist_ok=True)
+            archive = self.make_archive(incoming)
+            with (
+                mock.patch.object(deploy_release, "verify_publisher_keys"),
+                mock.patch.object(deploy_release, "WEBROOT", webroot),
+                mock.patch.object(deploy_release, "PROCESSED", processed),
+                mock.patch.object(deploy_release, "FAILED", failed),
+                mock.patch.object(deploy_release, "RELEASES", releases),
+                mock.patch.object(deploy_release, "MANIFESTS", manifests),
+                mock.patch.object(deploy_release, "sign_manifest", return_value=b'{"test":true}\\n'),
+            ):
+                deploy_release.process(archive)
+                deploy_release.process(archive)
+            self.assertTrue((releases / "1.0.0" / "SparkyLauncher-Setup-1.0.0.exe").is_file())
+            self.assertTrue((manifests / "release.json").is_file())
 
     def test_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as temp:
