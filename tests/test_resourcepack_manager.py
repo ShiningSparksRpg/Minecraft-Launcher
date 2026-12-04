@@ -55,7 +55,7 @@ class ResourcePackTests(unittest.TestCase):
             compatible.write_bytes(b"compatible pack")
             path = Path(folder) / "options.txt"
             path.write_text(
-                'resourcePacks:["vanilla","file/shiningsparksrpg_compatible_1.0.0.zip","file/custom.zip"]\\n',
+                'resourcePacks:["vanilla","file/shiningsparksrpg_compatible_1.0.0.zip","file/custom.zip"]\n',
                 encoding="utf-8",
             )
 
