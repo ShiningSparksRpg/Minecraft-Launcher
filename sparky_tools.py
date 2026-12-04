@@ -66,3 +66,29 @@ def extended_boost_plan(available_mib, total_mib, logical_cpus):
     plan["fps_limit"]=60
     plan["clouds"]="off" if available_mib < 5120 or logical_cpus <= 4 else "fast"
     return plan
+
+
+def format_boost_report(available_mib, total_mib, logical_cpus, plan):
+    """Build a copyable, factual Boost recommendation report."""
+    if not isinstance(plan, dict):
+        raise ValueError("Invalid Boost plan")
+    ram = plan.get("recommended_ram_mib")
+    ram_text = f"{ram} МиБ" if isinstance(ram, int) and not isinstance(ram, bool) else "недостаточно свободной памяти"
+    particles = {"minimal": "минимум", "decreased": "уменьшено", "all": "все"}
+    if plan.get("particles") not in particles:
+        raise ValueError("Invalid particle recommendation")
+    clouds = {"off": "выключены", "fast": "быстрые"}
+    if plan.get("clouds") not in clouds:
+        raise ValueError("Invalid cloud recommendation")
+    return (
+        "Sparky Boost — рекомендации (без автоматического изменения настроек)\\n"
+        f"Свободная память: {available_mib} / {total_mib} МиБ\\n"
+        f"Логических процессоров: {logical_cpus}\\n"
+        f"Память Minecraft: {ram_text}\\n"
+        f"Дальность прорисовки: {plan['render_distance']} чанков\\n"
+        f"Дальность симуляции: {plan['simulation_distance']} чанков\\n"
+        f"Частицы: {particles[plan['particles']]}\\n"
+        f"Облака: {clouds[plan['clouds']]}\\n"
+        f"Ограничение FPS: {plan['fps_limit']}\\n\\n"
+        "Рекомендации носят справочный характер. Применяйте их вручную в настройках Minecraft."
+    )
