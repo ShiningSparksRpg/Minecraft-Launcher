@@ -6,6 +6,7 @@ never executed by the launcher.
 """
 from __future__ import annotations
 
+import copy
 import hashlib
 import json
 import os
@@ -13,6 +14,7 @@ import re
 import shutil
 import stat
 import tempfile
+import time
 import zipfile
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlparse
@@ -29,6 +31,9 @@ MAX_MODPACK_BYTES = 1024 * 1024 * 1024
 MAX_SINGLE_FILE = 250 * 1024 * 1024
 MAX_INDEX_BYTES = 2 * 1024 * 1024
 USER_AGENT = "SparkyLauncher/1.0.1 (modrinth integration)"
+_SEARCH_CACHE: dict[tuple, tuple[float, list[dict]]] = {}
+SEARCH_CACHE_TTL = 60.0
+MAX_SEARCH_CACHE = 32
 
 
 class ModrinthError(ValueError):
@@ -73,6 +78,11 @@ def search_mods(query: str, minecraft_version: str, loader: str,
     if not re.fullmatch(r"\d{1,2}\.\d{1,2}(?:\.\d{1,3})?", str(minecraft_version)):
         raise ModrinthError("Некорректная версия Minecraft")
     limit = max(1, min(int(limit), MAX_RESULTS))
+    cache_key = (query.casefold(), minecraft_version, loader, limit)
+    cached = _SEARCH_CACHE.get(cache_key)
+    now = time.monotonic()
+    if cached and now - cached[0] <= SEARCH_CACHE_TTL:
+        return copy.deepcopy(cached[1])
     params = {
         "query": query,
         "limit": limit,
@@ -99,6 +109,13 @@ def search_mods(query: str, minecraft_version: str, loader: str,
             "icon_url": hit.get("icon_url"),
             "compatible": True,
         })
+    if len(_SEARCH_CACHE) >= MAX_SEARCH_CACHE:
+        expired = [key for key, value in _SEARCH_CACHE.items() if now - value[0] > SEARCH_CACHE_TTL]
+        for key in expired:
+            _SEARCH_CACHE.pop(key, None)
+        if len(_SEARCH_CACHE) >= MAX_SEARCH_CACHE:
+            _SEARCH_CACHE.pop(next(iter(_SEARCH_CACHE)))
+    _SEARCH_CACHE[cache_key] = (now, copy.deepcopy(results))
     return results
 
 
