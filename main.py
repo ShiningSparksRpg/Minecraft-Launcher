@@ -186,10 +186,8 @@ class SparkyLauncher(ctk.CTk):
             from backup_scheduler import normalize_schedule, run_due_backups
             schedule = normalize_schedule(self.config_data.get("auto_world_backup"))
             if not schedule["enabled"] or self._auto_backup_running:
-                self.after(60000, self._check_scheduled_backups)
                 return
             if schedule["next_run"] and time.time() < schedule["next_run"]:
-                self.after(60000, self._check_scheduled_backups)
                 return
             if getattr(self.main_tabs, "_launching", False):
                 if hasattr(self.profile_tabs, "auto_backup_status"):
@@ -197,7 +195,6 @@ class SparkyLauncher(ctk.CTk):
                         text="Резервная копия отложена до закрытия Minecraft",
                         text_color="#B07824",
                     )
-                self.after(60000, self._check_scheduled_backups)
                 return
             game_dir = self.profile_tabs._active_backup_game_dir()
             self._auto_backup_running = True
