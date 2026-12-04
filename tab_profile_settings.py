@@ -351,9 +351,9 @@ class ProfileAndSettingsTabs:
                 f"Облака: {settings['clouds']}",
             ]
             if result["warning"]:
-                lines.append("\\nВНИМАНИЕ: " + result["warning"])
-            lines.append("\\nЭто рекомендации. Настройки не изменены.")
-            messagebox.showinfo("SPARKY · Производительность", "\\n".join(lines))
+                lines.append("\nВНИМАНИЕ: " + result["warning"])
+            lines.append("\nЭто рекомендации. Настройки не изменены.")
+            messagebox.showinfo("SPARKY · Производительность", "\n".join(lines))
         except Exception as exc:
             messagebox.showerror("Производительность", str(exc))
 
@@ -439,7 +439,7 @@ class ProfileAndSettingsTabs:
             )
             if not messagebox.askyesno(
                 "Рекомендация графики",
-                f"Для вашего ПК рекомендован режим {'Максимум FPS' if mode == 'fps' else 'Красивая графика'}.\\n"
+                f"Для вашего ПК рекомендован режим {'Максимум FPS' if mode == 'fps' else 'Красивая графика'}.\n"
                 "Применить настройки? Игра должна быть закрыта."
             ):
                 return
@@ -466,12 +466,12 @@ class ProfileAndSettingsTabs:
         from crash_analyzer import analyze_latest_crash
         try:
             name, findings = analyze_latest_crash(GAME_DIR)
-            details = "\\n\\n".join(
+            details = "\n\n".join(
                 f"{item['category'].upper()}: {item['advice']}" for item in findings
             )
             messagebox.showinfo(
                 "Анализ Minecraft",
-                (f"Отчёт: {name}\\n\\n" if name else "") + details
+                (f"Отчёт: {name}\n\n" if name else "") + details
             )
         except Exception as exc:
             messagebox.showerror("Анализ Minecraft", str(exc))
@@ -487,7 +487,7 @@ class ProfileAndSettingsTabs:
                 return
             issues = audit_installation(directory, version_id)
             if issues:
-                messagebox.showwarning("Проверка файлов Minecraft", "\\n".join(issues[:30]) + "\\n\\nФайлы не изменялись.")
+                messagebox.showwarning("Проверка файлов Minecraft", "\n".join(issues[:30]) + "\n\nФайлы не изменялись.")
             else:
                 messagebox.showinfo("Проверка файлов Minecraft", "Основной JAR, JSON и библиотеки на месте. Проверка не изменяла файлы.")
         except Exception as exc:
