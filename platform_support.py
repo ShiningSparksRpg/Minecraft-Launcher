@@ -3,10 +3,14 @@ import sys
 
 
 def platform_id():
+    # Android Python can report Linux; distinguish it before desktop Linux.
+    if sys.platform == "android" or hasattr(sys, "getandroidapilevel"):
+        return "android"
     systems = {
         "win32": "windows",
         "darwin": "macos",
         "linux": "linux",
+        "ios": "ios",
     }
     return systems.get(sys.platform, "unsupported")
 
@@ -21,6 +25,11 @@ def architecture_id():
         return "arm64"
 
     return machine
+
+
+def supports_windows_updater():
+    """Only Windows may use the existing EXE/PowerShell update channel."""
+    return platform_id() == "windows"
 
 
 def platform_info():

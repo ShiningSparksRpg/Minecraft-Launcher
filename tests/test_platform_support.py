@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from platform_support import platform_id, architecture_id
+from platform_support import platform_id, architecture_id, supports_windows_updater
 
 
 class PlatformTests(unittest.TestCase):
@@ -24,3 +24,15 @@ class PlatformTests(unittest.TestCase):
     def test_arm64(self):
         with patch("platform.machine", return_value="aarch64"):
             self.assertEqual(architecture_id(), "arm64")
+
+
+    def test_mobile_platforms(self):
+        for system in ("android", "ios"):
+            with self.subTest(system=system), patch("sys.platform", system):
+                self.assertEqual(platform_id(), system)
+                self.assertFalse(supports_windows_updater())
+
+    def test_only_windows_can_use_exe_updates(self):
+        for system in ("win32", "darwin", "linux"):
+            with self.subTest(system=system), patch("sys.platform", system):
+                self.assertEqual(supports_windows_updater(), system == "win32")

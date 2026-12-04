@@ -205,6 +205,11 @@ class SparkyLauncher(ctk.CTk):
         """Check the publisher-signed release manifest without blocking the UI."""
         if self._closing:
             return
+        from platform_support import supports_windows_updater
+        if not supports_windows_updater():
+            if manual:
+                messagebox.showinfo("Обновления", "Автоматические обновления для этой платформы ещё тестируются. Используйте сборку для вашей ОС.", parent=self)
+            return
         if self._update_check_running:
             if manual:
                 messagebox.showinfo(
@@ -283,6 +288,9 @@ class SparkyLauncher(ctk.CTk):
 
     def _install_launcher_update(self, release):
         """Download a verified installer, confirm the PowerShell helper, then exit."""
+        from platform_support import supports_windows_updater
+        if not supports_windows_updater():
+            return
         if self._update_install_running or self._closing:
             return
         self._update_install_running = True

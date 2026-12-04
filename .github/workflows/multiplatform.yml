@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - multiplatform-rc15
+      - multiplatform-expansion
   workflow_dispatch:
 
 permissions:
@@ -49,6 +50,11 @@ jobs:
           python platform_support.py
           python -c "import tkinter; print(tkinter.TkVersion)"
 
+      - name: Verify native architecture
+        shell: bash
+        run: |
+          python -c "from platform_support import architecture_id; assert architecture_id() == '${{ matrix.target }}'.split('-')[-1], architecture_id()"
+
       - name: Syntax check
         run: python -m compileall -q .
 
@@ -59,6 +65,14 @@ jobs:
       - name: macOS tests
         if: runner.os == 'macOS'
         run: python -m pytest tests -v
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Real Java engine integration
+        run: python -m pytest ci/test_java_engine_integration.py -v
 
       - name: Build application
         shell: bash

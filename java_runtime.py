@@ -28,6 +28,22 @@ def java_candidates():
                 except OSError:
                     # An inaccessible vendor directory must not block Java discovery.
                     continue
+    else:
+        import sys
+        roots = (
+            (Path("/Library/Java/JavaVirtualMachines"), Path.home() / "Library/Java/JavaVirtualMachines")
+            if sys.platform == "darwin" else
+            (Path("/usr/lib/jvm"),) if sys.platform == "linux" else ()
+        )
+        for root in roots:
+            try:
+                for folder in sorted(root.iterdir(), key=lambda p: p.name.casefold()):
+                    if sys.platform == "darwin":
+                        candidates.append(str(folder / "Contents" / "Home" / "bin" / "java"))
+                    else:
+                        candidates.append(str(folder / "bin" / "java"))
+            except OSError:
+                continue
     return list(dict.fromkeys(candidates))
 
 
