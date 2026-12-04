@@ -153,7 +153,7 @@ jobs:
         run: |
           set -euo pipefail
           archive="release-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_NUMBER}.zip"
-          { printf 'put %s %s\n' "$GITHUB_WORKSPACE/release/release.zip" "$archive"; printf 'put %s %s\n' "$GITHUB_WORKSPACE/vps-setup/vps-setup.zip" "sparky-vps-setup.zip"; printf 'ls /incoming\nbye\n'; } |
+          { printf 'put %s %s\n' "$GITHUB_WORKSPACE/release/release.zip" "$archive.part"; printf 'rename %s %s\n' "$archive.part" "$archive"; printf 'put %s %s\n' "$GITHUB_WORKSPACE/vps-setup/vps-setup.zip" "sparky-vps-setup.zip.part"; printf 'rename %s %s\n' "sparky-vps-setup.zip.part" "sparky-vps-setup.zip"; printf 'ls /incoming\nbye\n'; } |
             sftp -b - \
               -i "$HOME/.ssh/sparky_deploy" \
               -o BatchMode=yes \
