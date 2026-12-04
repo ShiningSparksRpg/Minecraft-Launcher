@@ -2,9 +2,15 @@ name: Sparky Launcher Windows QA
 
 on:
   workflow_dispatch:
+  push:
+    branches: [smart-server-connect]
 
 permissions:
   contents: read
+
+concurrency:
+  group: sparky-windows-qa-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -12,9 +18,9 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
           architecture: x64
@@ -30,6 +36,18 @@ jobs:
       - name: Automated tests
         run: python -m pytest tests -v --junitxml=test-results.xml
 
+      - name: Validate PowerShell updater handoff syntax
+        shell: pwsh
+        run: |
+          python -c "from pathlib import Path; from self_updater import build_installer_handoff_script; Path('handoff-test.ps1').write_text(build_installer_handoff_script(r'C:\Temp\Setup.exe', r'C:\Program Files\Sparky Launcher\SparkyLauncher.exe', r'C:\Program Files\Sparky Launcher', 1234), encoding='utf-8-sig')"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "handoff-test.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Host $_ }
+            throw "Generated updater PowerShell script has syntax errors"
+          }
+          Remove-Item handoff-test.ps1
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -55,7 +73,8 @@ jobs:
       - name: Silent installation test
         shell: pwsh
         run: |
-          $setup = Get-Item "installer/SparkyLauncher-Setup-1.0.0-rc14.exe"
+          $version = python -c "from config import APP_VERSION; print(APP_VERSION)"
+          $setup = Get-Item "installer/SparkyLauncher-Setup-$version.exe"
           $target = Join-Path $env:RUNNER_TEMP "SparkyLauncher-QA"
           $log = Join-Path $env:GITHUB_WORKSPACE "install-test.log"
 
@@ -112,9 +131,18 @@ jobs:
 
       - name: Upload QA reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SparkyLauncher-QA-Reports
           path: |
             test-results.xml
             install-test.log
+
+      - name: Upload tested release
+        uses: actions/upload-artifact@v7
+        with:
+          name: SparkyLauncher-Final-Windows
+          if-no-files-found: error
+          path: |
+            dist/SparkyLauncher.exe
+            installer/SparkyLauncher-Setup-*.exe
