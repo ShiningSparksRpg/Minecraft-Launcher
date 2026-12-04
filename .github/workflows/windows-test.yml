@@ -5,10 +5,6 @@ on:
   push:
     branches: [smart-server-connect]
 
-concurrency:
-  group: windows-qa-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
 
