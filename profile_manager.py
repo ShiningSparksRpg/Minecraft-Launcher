@@ -294,3 +294,33 @@ def ensure_server_profile(address: str, minecraft_version: str, loader: str, ram
     if not game.is_dir() or Path(existing["game_dir"]).resolve() != game.resolve():
         raise ValueError("Папка серверной сборки отсутствует или повреждена")
     return existing
+
+
+def update_profile_settings(profile_id: str, *, ram_gb: int | None = None,
+                            java_path: str | None = None) -> dict:
+    """Safely update per-installation RAM and optional Java executable path."""
+    slug = _slug(profile_id)
+    index = _read_index()
+    item = index["profiles"].get(slug)
+    if not isinstance(item, dict):
+        raise KeyError("Сборка не найдена")
+    if ram_gb is not None:
+        try:
+            ram = int(ram_gb)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Некорректное количество ОЗУ") from exc
+        if not 2 <= ram <= 16:
+            raise ValueError("Для сборки можно выделить от 2 до 16 ГБ ОЗУ")
+        item["ram_gb"] = ram
+    if java_path is not None:
+        candidate = str(java_path).strip()
+        if candidate:
+            java = Path(candidate).expanduser()
+            if _is_reparse_point(java) or not java.is_file():
+                raise ValueError("Указанный Java runtime не найден или небезопасен")
+            item["java_path"] = str(java.resolve())
+        else:
+            item["java_path"] = ""
+    index["profiles"][slug] = item
+    _write_index(index)
+    return {"id": slug, **item, "game_dir": str(PROFILE_ROOT / slug / ".minecraft")}
