@@ -4,7 +4,9 @@ import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest import mock
 
+from deployment import deploy_release
 from deployment.deploy_release import parse_sums, safe_extract
 
 
@@ -43,6 +45,41 @@ class ReleaseBundleTests(unittest.TestCase):
             self.assertEqual(metadata["version"], "1.0.0")
             self.assertEqual(set(files), {"SparkyLauncher.exe", "SparkyLauncher-Setup-1.0.0.exe"})
             self.assertEqual(files["SparkyLauncher.exe"].read_bytes(), b"launcher-binary")
+
+    def test_rejects_symlink_archive(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = self.make_archive(root)
+            link = root / "release-link.zip"
+            link.symlink_to(archive)
+            with self.assertRaises(ValueError):
+                safe_extract(link, root / "stage")
+
+    def test_published_version_directory_is_traversable_by_web_server(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            incoming = root / "incoming"
+            processed = root / "processed"
+            failed = root / "failed"
+            releases = root / "web" / "releases"
+            manifests = root / "web" / "manifests"
+            for directory in (incoming, processed, failed, releases, manifests):
+                directory.mkdir(parents=True, exist_ok=True)
+            archive = self.make_archive(incoming)
+            with (
+                mock.patch.object(deploy_release, "verify_publisher_keys"),
+                mock.patch.object(deploy_release, "PROCESSED", processed),
+                mock.patch.object(deploy_release, "FAILED", failed),
+                mock.patch.object(deploy_release, "RELEASES", releases),
+                mock.patch.object(deploy_release, "MANIFESTS", manifests),
+                mock.patch.object(deploy_release, "sign_manifest", return_value=b'{"test":true}\n'),
+            ):
+                deploy_release.process(archive)
+            published = releases / "1.0.0"
+            self.assertTrue(published.is_dir())
+            self.assertEqual(published.stat().st_mode & 0o777, 0o755)
+            self.assertEqual((published / "SparkyLauncher-Setup-1.0.0.exe").stat().st_mode & 0o777, 0o644)
+            self.assertTrue((manifests / "release.json").is_file())
 
     def test_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as temp:
