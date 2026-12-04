@@ -22,6 +22,20 @@ TRAINING=(
  ("you are stupid and worthless",1),("i will hurt you outside the game",1),
  ("отправь мне свой пароль",1),("назови свой домашний адрес",1),("пришли номер телефона",1),
  ("ты глупый и никчёмный",1),("я причиню тебе вред",1),
+ ("protect your account and password",0),("please keep personal details private",0),
+ ("report threats to the moderator",0),("do not give strangers your phone number",0),
+ ("you can fight mobs in the game",0),("lets mine diamonds together",0),
+ ("our team is ready for the battle",0),("please stop sending spam",0),
+ ("защити свой аккаунт и пароль",0),("не делись личными данными",0),
+ ("сообщи модератору об угрозах",0),("никому не говори свой адрес",0),
+ ("сражаемся с мобами в игре",0),("давай добудем алмазы",0),
+ ("наша команда готова к бою",0),("пожалуйста не спамь",0),
+ ("give me access to your account",1),("tell me where you live",1),
+ ("send your personal details now",1),("i will find you outside the game",1),
+ ("give me your login credentials",1),("send me your private contact details",1),
+ ("дай доступ к своему аккаунту",1),("расскажи где ты живёшь",1),
+ ("отправь свои личные данные",1),("я найду тебя вне игры",1),
+ ("дай данные для входа в аккаунт",1),("пришли свои личные контакты",1),
 )
 def tokens(text):
     text=unicodedata.normalize("NFKC",text).casefold()
@@ -39,7 +53,10 @@ def model():
     hidden_bias=[0.0]*8
     output=[rng.uniform(-.2,.2) for _ in range(8)]
     bias=0.0
-    rows=[([int(w in tokens(t)) for w in vocab],y) for t,y in TRAINING]
+    rows=[]
+    for t,y in TRAINING:
+        terms=tokens(t)
+        rows.append(([int(w in terms) for w in vocab],y))
     for _ in range(180):
         for x,y in rows:
             h=[sigmoid(sum(w*v for w,v in zip(row,x))+b) for row,b in zip(weights,hidden_bias)]
@@ -56,7 +73,7 @@ def model():
 
 def risk_score(text):
     """Return experimental score, or None for unknown/unsupported input."""
-    if not isinstance(text,str) or not text.strip() or len(text)>500:
+    if not isinstance(text,str) or len(text)>500 or not text.strip():
         return None
     vocab,weights,hb,out,bias=model()
     terms=tokens(text)
