@@ -1,0 +1,10 @@
+{
+  "version": "1.0.18",
+  "source_commit": "76d33835351d26e69d927a786589a6bf50e0a843",
+  "qa_run_id": 47384516816,
+  "artifact_id": 15867086138,
+  "artifact_name": "SparkyLauncher-Final-Windows",
+  "artifact_sha256": "ef9751bc4b88cacd1926b92571707b0b39931fdc205172574d799dd1e39fbc19",
+  "previous_version": "1.0.17",
+  "previous_installer_sha256": "8f2aa957137e8f7019beca1f2644365e6a915586607ebc41909a81d2a06ee473"
+}
