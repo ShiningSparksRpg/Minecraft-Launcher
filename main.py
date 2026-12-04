@@ -219,11 +219,11 @@ class SparkyLauncher(ctk.CTk):
                 if release:
                     version = release.get("version", "новая версия")
                     if messagebox.askyesno(
-                        "Доступно обновление",
-                        f"Доступна новая версия Sparky Launcher v. {version}.\n\n"
-                        "Установщик будет проверен по цифровой подписи издателя и SHA-256, "
-                        "затем лаунчер обновится в этой же папке. Повторно скачивать установщик вручную не потребуется.\n\n"
-                        "Обновить сейчас?",
+                        "Sparky Launcher — Обновление",
+                        f"Доступно новое обновление Sparky Launcher v. {version}!\n\n"
+                        "Для более комфортной и стабильной игры рекомендуем обновить "
+                        "лаунчер до последней версии.\n\n"
+                        "Обновим лаунчер сейчас?",
                         parent=self,
                     ):
                         self._install_launcher_update(release)
