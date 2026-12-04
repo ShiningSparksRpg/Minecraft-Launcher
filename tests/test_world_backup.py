@@ -55,6 +55,21 @@ class WorldBackupTests(unittest.TestCase):
                 restore_world_backup(game, archive)
             self.assertEqual((world / "level.dat").read_bytes(), b"original")
 
+    def test_rejects_symlinked_saves_directory(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            game = root / "game"
+            outside = root / "outside"
+            outside.mkdir()
+            (outside / "World").mkdir()
+            game.mkdir()
+            try:
+                (game / "saves").symlink_to(outside, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable")
+            with self.assertRaises(BackupError):
+                create_world_backup(game, "World", root / "backup.zip")
+
     def test_rejects_zip_slip(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
