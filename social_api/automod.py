@@ -1,6 +1,7 @@
 """SparkyFriends local deterministic safety filter (not a trained AI model)."""
 import re
 import unicodedata
+from .neural_moderation import risk_score
 
 PHRASES=frozenset(("hello","play_together","ready","thanks","good_game","later"))
 MODES=frozenset(("","survival","creative","rpg","pvp"))
@@ -20,6 +21,16 @@ def inspect_text(text):
         return "unsafe_contact"
     return None
 
+def neural_signal(text):
+    """Advisory signal only. Never permits text rejected by strict policy."""
+    try:
+        score=risk_score(normalize(text))
+    except Exception:
+        return "unavailable"
+    if score is None:
+        return "uncertain"
+    return "review" if score>=0.90 else "no_signal"
+
 def inspect_profile(bio,mode,language,version):
     for value in (bio,mode,language,version):
         reason=inspect_text(value)
@@ -28,11 +39,13 @@ def inspect_profile(bio,mode,language,version):
     if mode not in MODES or language not in LANGUAGES or not re.fullmatch(r"(?:\d{1,2}\.\d{1,2}(?:\.\d{1,2})?)?",version):
         return "invalid_profile"
     if bio:
-        return "free_text_disabled"
+        return "neural_review" if neural_signal(bio)=="review" else "free_text_disabled"
     return None
 
 def inspect_message(phrase):
     reason=inspect_text(phrase)
     if reason:
         return reason
-    return None if phrase in PHRASES else "free_text_disabled"
+    if phrase in PHRASES:
+        return None
+    return "neural_review" if neural_signal(phrase)=="review" else "free_text_disabled"
