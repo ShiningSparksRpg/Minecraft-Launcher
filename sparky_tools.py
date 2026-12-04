@@ -20,11 +20,13 @@ def inspect_file(root, relative, expected_sha1):
         raise ValueError("Invalid expected SHA-1")
     root=Path(root).resolve()
     rel=Path(relative)
-    if rel.is_absolute() or ".." in rel.parts:
+    if not rel.parts or rel.is_absolute() or rel.drive or ".." in rel.parts:
         raise ValueError("Unsafe path")
     path=root/rel
     if not path.resolve().is_relative_to(root):
         raise ValueError("Unsafe path")
+    if path.is_symlink():
+        raise ValueError("Unsafe symlink")
     if not path.is_file():
         return "missing"
     digest=hashlib.sha1()
@@ -55,8 +57,9 @@ def extended_boost_plan(available_mib, total_mib, logical_cpus):
         raise ValueError("Invalid total memory")
     if isinstance(logical_cpus,bool) or not isinstance(logical_cpus,int) or logical_cpus < 1:
         raise ValueError("Invalid CPU count")
-    budget=min(8192, int(total_mib*.5), max(0,int(available_mib)-1536))
-    plan["recommended_ram_mib"]=(budget//512)*512 if budget >= 2048 else None
+    reserve=1024 if total_mib <= 8192 else 1536
+    budget=min(8192, int(total_mib*.5), max(0,int(available_mib)-reserve))
+    plan["recommended_ram_mib"]=(budget//512)*512 if budget >= 1536 else None
     if logical_cpus <= 4:
         plan["render_distance"]=min(8,plan["render_distance"])
         plan["simulation_distance"]=min(4,plan["simulation_distance"])
