@@ -323,7 +323,10 @@ def pack_entries(game_dir=None):
 
 def preview_entries(game_dir=None):
     """Return generated GUI textures for a read-only launcher preview."""
-    entries = container_sprites()
+    entries = {}
+    entries.update(settings_sprites())
+    entries.update(hud_sprites())
+    entries.update(container_sprites())
     if game_dir is not None:
         entries.update(local_container_sprites(game_dir))
     return dict(sorted(entries.items()))
