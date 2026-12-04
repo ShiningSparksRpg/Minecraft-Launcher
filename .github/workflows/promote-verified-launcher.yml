@@ -1,5 +1,10 @@
 name: Promote verified Sparky Launcher
 on:
+  push:
+    branches:
+      - integration/sparkyfriends-launcher-qa
+    paths:
+      - '.github/workflows/promote-verified-launcher.yml'
   workflow_dispatch:
     inputs:
       publish:
@@ -49,9 +54,44 @@ jobs:
           name: Verified-promotion-bundle
           path: release.zip
           if-no-files-found: error
-  publish:
+  preflight:
     needs: prepare
-    if: inputs.publish == true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a233f8d8cc564c473dda5ac73efb21426c248e23
+          persist-credentials: false
+      - name: Read and verify existing public release without changing it
+        run: |
+          python - <<'PY'
+          import json,re
+          from deployment.verify_public_release import fetch,verify_signature,verify_once,MANIFEST_URL
+          key="BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg="
+          envelope=json.loads(fetch(MANIFEST_URL))
+          verify_signature(envelope["payload"],envelope["signature"],key)
+          version=envelope["payload"]["version"]
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+",version) or tuple(map(int,version.split("."))) >= (1,0,22):
+              raise SystemExit("Current version is not older than candidate")
+          print(json.dumps(verify_once(version,key)))
+          PY
+      - name: Read-only SFTP authentication check
+        env:
+          DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_KEY"
+          test -n "$KNOWN_HOSTS"
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          printf 'cd /incoming\npwd\nbye\n' | sftp -b - -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" sparky-deploy@193.232.53.40
+  publish:
+    needs: [prepare, preflight]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && github.ref == 'refs/heads/integration/sparkyfriends-launcher-qa'
     runs-on: ubuntu-latest
     environment: launcher-production
     steps:
