@@ -63,8 +63,10 @@ class SparkyLauncher(ctk.CTk):
         self._build_pages()
         self.show_tab("play")
         self.after(40, self._drain_ui_queue)
-        self.after(15000, self._check_scheduled_backups)
-        self.after(3500, lambda: self._check_launcher_updates(manual=False))
+        if "--qa-friends" not in sys.argv:
+            self.after(15000, self._check_scheduled_backups)
+        if "--qa-friends" not in sys.argv:
+            self.after(3500, lambda: self._check_launcher_updates(manual=False))
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build_shell(self):
@@ -406,9 +408,10 @@ class SparkyLauncher(ctk.CTk):
         self._friends_panel.pack(fill="both",expand=True)
 
     def destroy(self):
-        if self._friends_service is not None:
-            self._friends_service.close()
+        service=getattr(self,"_friends_service",None)
+        if service is not None:
             self._friends_service=None
+            service.close()
         super().destroy()
 
     def _on_close(self):
@@ -459,4 +462,27 @@ class SparkyLauncher(ctk.CTk):
 
 if __name__ == "__main__":
     app = SparkyLauncher()
+    if "--qa-friends" in sys.argv:
+        result={"ok":False}
+        app.show_tab("friends")
+        app._open_friends()
+        panel=app._friends_panel
+        if panel is None:
+            app.destroy()
+            raise SystemExit(1)
+        credentials={"nick":"IntegratedQA","password":"synthetic-qa-password"}
+        def profile_done(response):
+            data=response["data"]
+            result["ok"]=data["nick"]=="IntegratedQA" and not data["discoverable"]
+            app.quit()
+        def login_done(response):
+            panel.token=response["token"]
+            panel.request_async("/me",None,profile_done)
+        def register_done(response):
+            panel.request_async("/login",credentials,login_done)
+        panel.request_async("/register",credentials,register_done)
+        app.after(20000,app.quit)
+        app.mainloop()
+        app.destroy()
+        raise SystemExit(0 if result["ok"] else 1)
     app.mainloop()
