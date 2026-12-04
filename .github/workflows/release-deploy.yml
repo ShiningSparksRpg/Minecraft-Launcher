@@ -3,6 +3,8 @@ name: Sparky Launcher Signed Release Deployment
 on:
   workflow_dispatch:
   push:
+    branches:
+      - smart-server-connect
     tags:
       - "v*"
 
@@ -10,16 +12,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: sparky-launcher-release
-  cancel-in-progress: false
+  group: sparky-launcher-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
 
 jobs:
   build:
     runs-on: windows-latest
     timeout-minutes: 40
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           architecture: x64
@@ -100,19 +102,19 @@ jobs:
           Copy-Item "deployment/deploy_release.py","deployment/sparky-launcher-deploy.service","deployment/sparky-launcher-deploy.path","deployment/install-vps.sh" $setupStage
           Compress-Archive -Path (Join-Path $setupStage "*") -DestinationPath "vps-setup.zip" -CompressionLevel Optimal
           if (!(Test-Path "vps-setup.zip")) { throw "VPS setup archive missing" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SparkyLauncher-VPS-Setup
           path: vps-setup.zip
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: SparkyLauncher-Release-Bundle
           path: release.zip
           if-no-files-found: error
           retention-days: 7
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: SparkyLauncher-Release-QA
@@ -126,11 +128,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: SparkyLauncher-Release-Bundle
           path: release
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: SparkyLauncher-VPS-Setup
           path: vps-setup
