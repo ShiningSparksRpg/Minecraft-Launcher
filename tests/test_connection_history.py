@@ -72,6 +72,10 @@ class ConnectionHistoryTests(unittest.TestCase):
         self.assertTrue(self.record())
         self.assertEqual(len(json.loads(self.history.read_text(encoding="utf-8"))), 1)
 
+    def test_invalid_nickname_cannot_confirm_a_connection(self):
+        self.log.write_text("[CHAT] Player joined the game", encoding="utf-8")
+        self.assertFalse(has_confirmed_connection(self.log, "bad nickname"))
+
     def test_symlink_log_is_not_trusted(self):
         self.log.write_text("[CHAT] Player joined the game", encoding="utf-8")
         link = self.root / "linked.log"
