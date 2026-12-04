@@ -45,3 +45,13 @@ class LocalServiceTests(unittest.TestCase):
                 self.assertEqual(json.load(response)["error"],"Request rejected")
         with opener.open(base+"/health",timeout=3) as response:
             self.assertEqual(response.status,200)
+
+    def test_thread_start_failure_releases_resources(self):
+        from unittest.mock import patch
+        from social_api import local_service
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            with patch.object(local_service.tempfile,"tempdir",root), patch.object(local_service.threading.Thread,"start",side_effect=RuntimeError("test")):
+                with self.assertRaisesRegex(RuntimeError,"test"):
+                    LocalFriendsService()
+            self.assertEqual(list(Path(root).iterdir()),[])
