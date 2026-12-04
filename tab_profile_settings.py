@@ -610,19 +610,24 @@ class ProfileAndSettingsTabs:
         )
         if not name:
             return
-        try:
+
+        def worker():
             clone = clone_profile(profile_id, name)
-            self.refresh_game_profiles()
-            self.game_profile_combo.set(next(
-                (label for label, item_id in self._game_profile_labels.items() if item_id == clone["id"]),
-                clone["name"],
-            ))
-            self.game_profile_status.configure(
-                text=f"Создана независимая копия «{clone['name']}». Исходная сборка не изменена.",
-                text_color="#25834A",
-            )
-        except Exception as exc:
-            messagebox.showerror("Клонирование сборки", str(exc), parent=self.app)
+            def refresh_selection():
+                self.refresh_game_profiles()
+                label = next(
+                    (label for label, item_id in self._game_profile_labels.items() if item_id == clone["id"]),
+                    clone["name"],
+                )
+                self.game_profile_combo.set(label)
+                self.game_profile_status.configure(
+                    text=f"Создана независимая копия «{clone['name']}». Исходная сборка не изменена.",
+                    text_color="#25834A",
+                )
+            self.app.dispatch_ui(refresh_selection)
+            return f"Сборка «{clone['name']}» скопирована. Моды, настройки и миры независимы от оригинала."
+
+        self._run_profile_download("Клонирование сборки", worker)
 
     def export_game_profile(self):
         profile_id = self._game_profile_labels.get(self.game_profile_combo.get())
@@ -757,12 +762,19 @@ class ProfileAndSettingsTabs:
         )
         self.auto_backup_status.pack(pady=(0, 5))
         ctk.CTkButton(
-            backup_frame, text="⏱ Настроить автоматические копии",
+            backup_frame, text="⏱ Настроить автокопирование (пока лаунчер открыт)",
             command=self.configure_auto_backup_dialog,
         ).pack(pady=(0, 10))
 
 
     def configure_auto_backup_dialog(self):
+        if getattr(self.app, "_auto_backup_running", False):
+            messagebox.showinfo(
+                "Автоматические копии",
+                "Дождитесь завершения текущего резервного копирования.",
+                parent=self.app,
+            )
+            return
         from backup_scheduler import configure_schedule, normalize_schedule, ALLOWED_INTERVALS
         settings = normalize_schedule(self.app.config_data.get("auto_world_backup"))
         if settings["enabled"]:
