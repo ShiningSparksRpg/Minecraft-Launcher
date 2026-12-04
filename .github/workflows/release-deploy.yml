@@ -114,6 +114,11 @@ jobs:
         with:
           name: SparkyLauncher-Release-Bundle
           path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: SparkyLauncher-VPS-Setup
+          path: vps-setup
+
       - name: Validate deployment secrets and archive
         env:
           SPARKY_DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
@@ -124,7 +129,9 @@ jobs:
           test -n "$SPARKY_DEPLOY_KEY"
           test -n "$SPARKY_DEPLOY_KNOWN_HOSTS"
           test -s release/release.zip
+          test -s vps-setup/vps-setup.zip
           unzip -tq release/release.zip
+          unzip -tq vps-setup/vps-setup.zip
           mkdir -p "$HOME/.ssh"
           chmod 700 "$HOME/.ssh"
           printf '%s\n' "$SPARKY_DEPLOY_KEY" > "$HOME/.ssh/sparky_deploy"
@@ -135,7 +142,7 @@ jobs:
         run: |
           set -euo pipefail
           archive="release-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_NUMBER}.zip"
-          printf 'put %s %s\nls /incoming\nbye\n' "$GITHUB_WORKSPACE/release/release.zip" "$archive" |
+          { printf 'put %s %s\n' "$GITHUB_WORKSPACE/release/release.zip" "$archive"; printf 'put %s %s\n' "$GITHUB_WORKSPACE/vps-setup/vps-setup.zip" "sparky-vps-setup.zip"; printf 'ls /incoming\nbye\n'; } |
             sftp -b - \
               -i "$HOME/.ssh/sparky_deploy" \
               -o BatchMode=yes \
@@ -144,4 +151,5 @@ jobs:
               -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
               sparky-deploy@193.232.53.40
           echo "Uploaded $archive to the isolated incoming directory."
-          echo "The VPS watcher validates, signs and publishes it after installation."
+          echo "VPS setup bundle is also staged as sparky-vps-setup.zip."
+          echo "Install the watcher once as root; it will then validate, sign and publish the queued release."
