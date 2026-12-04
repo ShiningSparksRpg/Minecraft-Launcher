@@ -39,6 +39,18 @@ def audit_installation(game_dir, version_id, _seen=None):
             issues.append("Некорректная родительская версия")
     if not parent and not jar_path.is_file():
         issues.append("Отсутствует основной JAR-файл версии")
+    elif not parent:
+        downloads = metadata.get("downloads")
+        client = downloads.get("client") if isinstance(downloads, dict) else None
+        expected = client.get("sha1") if isinstance(client, dict) else None
+        if isinstance(expected, str) and re.fullmatch(r"[a-fA-F0-9]{40}", expected):
+            try:
+                with jar_path.open("rb") as stream:
+                    actual = hashlib.file_digest(stream, "sha1").hexdigest()
+                if actual != expected.lower():
+                    issues.append("Контрольная сумма основного JAR-файла не совпадает")
+            except OSError:
+                issues.append("Не удалось прочитать основной JAR-файл")
     libraries = metadata.get("libraries", [])
     if not isinstance(libraries, list):
         issues.append("Некорректный список библиотек в JSON версии")

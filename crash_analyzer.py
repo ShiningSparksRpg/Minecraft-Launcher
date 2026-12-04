@@ -40,6 +40,20 @@ def analyze_crash_text(text):
     return findings
 
 
+def analyze_launch_log(log_path):
+    """Classify a bounded tail of this launch's output without copying secrets."""
+    path = Path(log_path)
+    try:
+        if path.is_symlink() or not path.is_file():
+            raise OSError("log unavailable")
+        with path.open("rb") as stream:
+            stream.seek(max(0, path.stat().st_size - MAX_BYTES))
+            text = stream.read(MAX_BYTES).decode("utf-8", errors="replace")
+        return analyze_crash_text(text)
+    except OSError:
+        return [{"category": "unknown", "advice": "Не удалось прочитать журнал запуска."}]
+
+
 def analyze_latest_crash(game_dir):
     folder = Path(game_dir) / "crash-reports"
     if not folder.is_dir():

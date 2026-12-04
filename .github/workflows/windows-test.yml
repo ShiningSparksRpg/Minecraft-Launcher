@@ -36,6 +36,17 @@ jobs:
       - name: Automated tests
         run: python -m pytest tests -v --junitxml=test-results.xml
 
+      - name: Set up Java 21 for engine integration
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Real Java engine integration
+        shell: pwsh
+        run: |
+          python -m pytest ci/test_java_engine_integration.py -v --junitxml=java-integration-results.xml
+
       - name: Validate PowerShell updater handoff syntax
         shell: pwsh
         run: |
@@ -170,6 +181,9 @@ jobs:
           path: |
             test-results.xml
             install-test.log
+            java-integration-results.xml
+            installer/update-powershell.log
+            installer/update-powershell.log.installer.log
 
       - name: Upload tested release
         uses: actions/upload-artifact@v7

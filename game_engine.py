@@ -368,7 +368,15 @@ def run_minecraft(config_data, callbacks, finish_callback):
                 log_path=log_path,
             )
         if return_code:
-            callbacks["setStatus"](f"Игра завершилась с кодом {return_code}. Проверьте {log_path}")
+            from crash_analyzer import analyze_launch_log
+            findings = analyze_launch_log(log_path)
+            advice = findings[0]["advice"]
+            # Write only known diagnostic messages, not the command or credentials.
+            with log_path.open("a", encoding="utf-8") as diagnostic:
+                diagnostic.write(f"\nExit code: {return_code}\n")
+                for finding in findings:
+                    diagnostic.write(f"Diagnosis: {finding['category']}: {finding['advice']}\n")
+            callbacks["setStatus"](f"Игра завершилась с кодом {return_code}. {advice}")
         else:
             callbacks["setStatus"]("Готов к запуску")
     except Exception as exc:
