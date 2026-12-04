@@ -188,34 +188,47 @@ def _download_verified(url: str, hashes: dict, max_bytes: int = MAX_SINGLE_FILE)
     return bytes(data)
 
 
-def _resolve_project(project_id: str, minecraft_version: str, loader: str,
-                     visited: set[str], planned: dict[str, tuple[dict, bytes]]) -> None:
-    if project_id in visited:
-        return
-    if len(visited) >= 50:
-        raise ModrinthError("Слишком много обязательных зависимостей")
-    visited.add(project_id)
-    versions = compatible_versions(project_id, minecraft_version, loader)
-    if not versions:
-        raise ModrinthError(f"Для обязательной зависимости {project_id} нет совместимой версии")
-    version = versions[0]
+def _resolve_version(version: dict, visited_projects: set[str],
+                    visited_versions: set[str], planned: dict[str, tuple[dict, bytes]]) -> None:
+    version_id = version.get("id")
+    if isinstance(version_id, str):
+        if version_id in visited_versions:
+            return
+        visited_versions.add(version_id)
     for dependency in version.get("dependencies", []):
         if not isinstance(dependency, dict) or dependency.get("dependency_type") != "required":
             continue
         dep_project = dependency.get("project_id")
         if dep_project:
-            _resolve_project(dep_project, minecraft_version, loader, visited, planned)
+            _resolve_project(dep_project, visited_projects, visited_versions, planned)
         elif dependency.get("version_id"):
-            version_id = dependency["version_id"]
-            if not isinstance(version_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", version_id):
+            dep_version_id = dependency["version_id"]
+            if not isinstance(dep_version_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", dep_version_id):
                 raise ModrinthError("Некорректный ID обязательной версии")
-            dep_version = _get_json(f"{API}/version/{version_id}")
-            if not _compatible(dep_version, minecraft_version, loader):
+            dep_version = _get_json(f"{API}/version/{dep_version_id}")
+            if not _compatible(dep_version, version.get("game_versions", [""])[0],
+                               version.get("loaders", [""])[0]):
                 raise ModrinthError("Обязательная зависимость несовместима с выбранной сборкой")
-            _add_version_file(dep_version, planned)
+            _resolve_version(dep_version, visited_projects, visited_versions, planned)
         else:
             raise ModrinthError("У обязательной зависимости отсутствует идентификатор")
     _add_version_file(version, planned)
+
+
+def _resolve_project(project_id: str, minecraft_version: str, loader: str,
+                     visited_projects: set[str], visited_versions: set[str],
+                     planned: dict[str, tuple[dict, bytes]]) -> None:
+    if not isinstance(project_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", project_id):
+        raise ModrinthError("Некорректный идентификатор обязательного проекта")
+    if project_id in visited_projects:
+        return
+    if len(visited_projects) >= 50:
+        raise ModrinthError("Слишком много обязательных зависимостей")
+    visited_projects.add(project_id)
+    versions = compatible_versions(project_id, minecraft_version, loader)
+    if not versions:
+        raise ModrinthError(f"Для обязательной зависимости {project_id} нет совместимой версии")
+    _resolve_version(versions[0], visited_projects, visited_versions, planned)
 
 
 def _add_version_file(version: dict, planned: dict[str, tuple[dict, bytes]]) -> None:
@@ -238,7 +251,7 @@ def install_catalog_mod(project_id: str, game_dir: str | Path,
     if loader not in LOADERS:
         raise ModrinthError("Неизвестный загрузчик")
     planned: dict[str, tuple[dict, bytes]] = {}
-    _resolve_project(project_id, minecraft_version, loader, set(), planned)
+    _resolve_project(project_id, minecraft_version, loader, set(), set(), planned)
     return _commit_files(game_dir, {f"mods/{item['filename']}": data for item, data in planned.values()})
 
 
