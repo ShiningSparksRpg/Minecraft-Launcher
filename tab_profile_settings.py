@@ -448,7 +448,18 @@ class ProfileAndSettingsTabs:
 
 
     def check_java(self):
-        info = inspect_java(21)
+        from game_engine import _resolve_profile
+        from java_runtime import required_java_for_version, java_major
+        try:
+            version, _, _, _, custom_java = _resolve_profile(self.app.config_data)
+            required = required_java_for_version(version)
+            if custom_java and java_major(custom_java) == required:
+                info = {"ok": True, "path": custom_java, "message": f"Java {required} готова к запуску."}
+            else:
+                info = inspect_java(required)
+        except (ValueError, RuntimeError, OSError) as exc:
+            messagebox.showerror("Проверка Java", str(exc))
+            return
         title = "Java готова" if info["ok"] else "Проблема с Java"
         if info["ok"]:
             messagebox.showinfo(title, f"{info['message']}\n\nПуть: {info['path']}")
