@@ -81,14 +81,14 @@ def format_boost_report(available_mib, total_mib, logical_cpus, plan):
     if plan.get("clouds") not in clouds:
         raise ValueError("Invalid cloud recommendation")
     return (
-        "Sparky Boost — рекомендации (без автоматического изменения настроек)\\n"
-        f"Свободная память: {available_mib} / {total_mib} МиБ\\n"
-        f"Логических процессоров: {logical_cpus}\\n"
-        f"Память Minecraft: {ram_text}\\n"
-        f"Дальность прорисовки: {plan['render_distance']} чанков\\n"
-        f"Дальность симуляции: {plan['simulation_distance']} чанков\\n"
-        f"Частицы: {particles[plan['particles']]}\\n"
-        f"Облака: {clouds[plan['clouds']]}\\n"
-        f"Ограничение FPS: {plan['fps_limit']}\\n\\n"
+        "Sparky Boost — рекомендации (без автоматического изменения настроек)\n"
+        f"Свободная память: {available_mib} / {total_mib} МиБ\n"
+        f"Логических процессоров: {logical_cpus}\n"
+        f"Память Minecraft: {ram_text}\n"
+        f"Дальность прорисовки: {plan['render_distance']} чанков\n"
+        f"Дальность симуляции: {plan['simulation_distance']} чанков\n"
+        f"Частицы: {particles[plan['particles']]}\n"
+        f"Облака: {clouds[plan['clouds']]}\n"
+        f"Ограничение FPS: {plan['fps_limit']}\n\n"
         "Рекомендации носят справочный характер. Применяйте их вручную в настройках Minecraft."
     )
