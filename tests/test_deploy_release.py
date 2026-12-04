@@ -71,6 +71,7 @@ class ReleaseBundleTests(unittest.TestCase):
                 mock.patch.object(deploy_release, "verify_publisher_keys"),
                 mock.patch.object(deploy_release, "PROCESSED", processed),
                 mock.patch.object(deploy_release, "FAILED", failed),
+                mock.patch.object(deploy_release, "WEBROOT", root / "web"),
                 mock.patch.object(deploy_release, "RELEASES", releases),
                 mock.patch.object(deploy_release, "MANIFESTS", manifests),
                 mock.patch.object(deploy_release, "sign_manifest", return_value=b'{"test":true}\n'),
