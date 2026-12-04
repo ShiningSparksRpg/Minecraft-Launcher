@@ -16,7 +16,13 @@ class LocalFriendsService:
         self.port=self.server.server_port
         self.thread=threading.Thread(target=self.server.serve_forever,kwargs={"poll_interval":.05},daemon=True)
         self.closed=False
-        self.thread.start()
+        try:
+            self.thread.start()
+        except BaseException:
+            self.closed=True
+            self.server.server_close()
+            self.directory.cleanup()
+            raise
 
     def close(self):
         if self.closed:
