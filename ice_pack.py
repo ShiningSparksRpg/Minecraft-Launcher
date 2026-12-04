@@ -232,11 +232,38 @@ def container_sprites():
             d.rectangle((x-1,y-1,x+16,y+16),fill="#96BCD3",outline="#416D8E")
             d.line((x,y+16,x+16,y+16),fill="#F1FAFF")
         return png(im)
-    return {
+    # Additional client-only workstation screens. Each atlas retains the
+    # vanilla 256x256 canvas and transparent unused area; game-side visual
+    # acceptance remains a separate manual QA gate.
+    def workstation(title_slots, lower_slots=()):
+        im=Image.new("RGBA",(256,256))
+        d=ImageDraw.Draw(im)
+        d.rounded_rectangle((0,0,175,166),radius=4,fill="#D9EDF8",outline="#315E80",width=2)
+        d.line((5,2,170,2),fill="#F5FCFF")
+        for x,y in list(title_slots)+list(lower_slots):
+            d.rectangle((x-1,y-1,x+16,y+16),fill="#96BCD3",outline="#416D8E")
+            d.line((x,y+16,x+16,y+16),fill="#F1FAFF")
+        return png(im)
+    extra = {
+        "anvil.png": workstation(grid(26,35,3,1)+[(116,35)]),
+        "beacon.png": workstation([(14,14),(50,14),(86,14),(122,14)]),
+        "brewing_stand.png": workstation(grid(56,17,3,1)+grid(56,75,3,1)),
+        "furnace.png": workstation([(56,17),(56,75)]),
+        "blast_furnace.png": workstation([(56,17),(56,75)]),
+        "smoker.png": workstation([(56,17),(56,75)]),
+        "smithing.png": workstation(grid(8,18,3,1)+[(116,36)]),
+        "cartography_table.png": workstation(grid(8,18,2,2)+[(116,36)]),
+        "grindstone.png": workstation([(26,17),(80,17),(116,36)]),
+        "loom.png": workstation([(8,18),(44,18),(80,18),(116,36)]),
+        "stonecutter.png": workstation([(8,18),(80,36)]),
+    }
+    result = {
         CONTAINER_ROOT+"inventory.png":panel(166,player(84)+grid(8,8,1,4)+grid(98,18,2,2)+[(154,28),(77,62)],inventory_extra),
         CONTAINER_ROOT+"crafting_table.png":panel(166,player(84)+grid(30,17,3,3)+[(124,35)],crafting_extra),
         CONTAINER_ROOT+"generic_54.png":chest_atlas(),
     }
+    result.update({CONTAINER_ROOT+name:data for name,data in extra.items()})
+    return result
 
 def pack_entries():
     metadata={"pack":{"description":"Sparky resurspack",
