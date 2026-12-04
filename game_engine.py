@@ -85,9 +85,12 @@ def _installed_version_id(game_dir: str, minecraft_version: str, loader: str) ->
         if loader == "quilt" and "quilt" in low:
             found = version_id
             break
-    if len(_INSTALLED_VERSION_CACHE) >= MAX_INSTALLED_VERSION_CACHE:
-        _INSTALLED_VERSION_CACHE.clear()
-    _INSTALLED_VERSION_CACHE[key] = found
+    # Never cache a failed scan: a partially installed version may finish
+    # writing its metadata without creating a new versions directory.
+    if found:
+        if len(_INSTALLED_VERSION_CACHE) >= MAX_INSTALLED_VERSION_CACHE:
+            _INSTALLED_VERSION_CACHE.clear()
+        _INSTALLED_VERSION_CACHE[key] = found
     return found
 
 
@@ -176,17 +179,23 @@ def run_minecraft(config_data, callbacks, finish_callback):
         minecraft_version, loader, game_dir, requested_ram, profile_java = _resolve_profile(config_data)
         if not re.fullmatch(r"\d{1,2}\.\d{1,2}(?:\.\d{1,3})?", str(minecraft_version)):
             raise ValueError("Некорректная версия Minecraft в выбранной сборке.")
+        target_server = str(config_data.get("selected_server_host") or "").strip()
+        if target_server:
+            from server_version import server_profile_id
+            server_profile_id(target_server, minecraft_version, loader)
         os.makedirs(game_dir, exist_ok=True)
 
         from java_runtime import required_java_for_version
         required_java = required_java_for_version(minecraft_version)
         stage = "Поиск Java"
-        java_path, java_version = find_java(required_java, required_java)
+        java_path, java_version = None, None
         if profile_java and os.path.isfile(profile_java):
             from java_runtime import java_major
             custom_major = java_major(profile_java)
             if custom_major == required_java:
                 java_path, java_version = profile_java, custom_major
+        if not java_path:
+            java_path, java_version = find_java(required_java, required_java)
         if not java_path:
             from runtime_install import ensure_runtime
             java_path, java_version = ensure_runtime(minecraft_version, game_dir, required_java, callbacks, mclib)
@@ -261,7 +270,6 @@ def run_minecraft(config_data, callbacks, finish_callback):
             "jvmArguments": [f"-Xmx{ram_mb}M", "-Xms1G"],
             "executablePath": java_path,
         }
-        target_server = str(config_data.get("selected_server_host") or "").strip()
         if target_server:
             options["quickPlayMultiplayer"] = target_server
 

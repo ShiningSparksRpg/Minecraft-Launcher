@@ -22,6 +22,7 @@ class MainAndAddonsTabs:
         self.app = app
         self.max_progress = 100
         self._launching = False
+        self._mod_search_generation = 0
 
 
     def active_game_dir(self):
@@ -546,33 +547,55 @@ class MainAndAddonsTabs:
         self._clear_list(self.mods_list)
         query, loader = self.mod_query.get().strip(), self.mod_loader.get()
         self.mods_status.configure(text="Поиск модов…")
-        threading.Thread(target=self._load_mods_thread, args=(query, loader), daemon=True).start()
+        self._mod_search_generation += 1
+        generation = self._mod_search_generation
+        profile = dict(self.active_profile_meta())
+        game_dir = self.active_game_dir()
+        threading.Thread(target=self._load_mods_thread,
+                         args=(query, loader, profile, game_dir, generation), daemon=True).start()
 
-    def _load_mods_thread(self, query, loader):
+    def _load_mods_thread(self, query, loader, profile, game_dir, generation):
         try:
-            profile = self.active_profile_meta()
             results = search_modrinth_mods(query, loader=loader, game_version=profile["minecraft_version"])
-            self.app.dispatch_ui(lambda: self.mods_status.configure(text=f"Найдено проектов: {len(results)}"))
-            for item in results:
-                self.app.dispatch_ui(lambda i=item, l=loader: self._add_mod_row(i, l))
+            def render():
+                if generation != self._mod_search_generation:
+                    return
+                if self.active_game_dir() != game_dir:
+                    self.mods_status.configure(text="Сборка изменилась. Повторите поиск модов.")
+                    return
+                self.mods_status.configure(text=f"Найдено проектов: {len(results)}")
+                for item in results:
+                    self._add_mod_row(item, loader, profile, game_dir)
+            self.app.dispatch_ui(render)
         except Exception as exc:
-            self.app.dispatch_ui(lambda e=str(exc): self.mods_status.configure(text=f"Ошибка поиска: {e}"))
+            def render_error(error=str(exc)):
+                if generation == self._mod_search_generation:
+                    self.mods_status.configure(text=f"Ошибка поиска: {error}")
+            self.app.dispatch_ui(render_error)
 
-    def _add_mod_row(self, item, loader):
+    def _add_mod_row(self, item, loader, profile, game_dir):
         row = ctk.CTkFrame(self.mods_list, fg_color="#FFFFFF", corner_radius=8)
         row.pack(fill="x", pady=3, padx=4)
         details = ctk.CTkFrame(row, fg_color="transparent")
         details.pack(side="left", fill="x", expand=True, padx=8, pady=5)
         ctk.CTkLabel(details, text=item["title"], font=("Arial", 13, "bold"), anchor="w").pack(fill="x")
         ctk.CTkLabel(details, text=f"{item.get('description','')[:100]} · Загрузок: {item.get('downloads',0):,}", text_color="#58788F", anchor="w").pack(fill="x")
-        ctk.CTkButton(row, text="Установить", width=95, command=lambda pid=item["project_id"], l=loader: self._install_mod(pid, l)).pack(side="right", padx=8, pady=6)
+        ctk.CTkButton(row, text="Установить", width=95, command=lambda pid=item["project_id"], l=loader, p=profile, d=game_dir: self._install_mod(pid, l, p, d)).pack(side="right", padx=8, pady=6)
 
-    def _install_mod(self, project_id, loader):
+    def _install_mod(self, project_id, loader, profile, game_dir):
+        if self._launching:
+            self.mods_status.configure(text="Закройте Minecraft перед установкой модов.")
+            return
+        if self.active_game_dir() != game_dir or self.active_profile_meta() != profile:
+            self.mods_status.configure(text="Сборка изменилась. Повторите поиск модов.")
+            return
+        if loader != profile["loader"]:
+            self.mods_status.configure(text="Выберите загрузчик активной сборки.")
+            return
         self.mods_status.configure(text="Загрузка и проверка SHA-512…")
         def worker():
             try:
-                profile = self.active_profile_meta()
-                result = install_modrinth_mod(project_id, loader=loader, game_version=profile["minecraft_version"], game_dir=self.active_game_dir())
+                result = install_modrinth_mod(project_id, loader=loader, game_version=profile["minecraft_version"], game_dir=game_dir)
                 message = f"Установлен: {result['filename']}"
             except Exception as exc:
                 message = f"Ошибка установки: {exc}"
@@ -580,23 +603,28 @@ class MainAndAddonsTabs:
         threading.Thread(target=worker, daemon=True).start()
 
     def refresh_installed_mods(self):
+        self._mod_search_generation += 1
         self._clear_list(self.mods_list)
         try:
-            mods = list_installed_mods(self.active_game_dir())
+            game_dir = self.active_game_dir()
+            mods = list_installed_mods(game_dir)
             for item in mods:
                 row = ctk.CTkFrame(self.mods_list, fg_color="#FFFFFF")
                 row.pack(fill="x", padx=4, pady=3)
                 ctk.CTkLabel(row, text=f"{item['name']} · {item['size']//1024} КБ", anchor="w").pack(side="left", padx=8, pady=6)
-                ctk.CTkButton(row, text="Удалить", width=80, fg_color="#C65B67", command=lambda n=item["name"]: self._remove_mod(n)).pack(side="right", padx=6, pady=4)
+                ctk.CTkButton(row, text="Удалить", width=80, fg_color="#C65B67", command=lambda n=item["name"], d=game_dir: self._remove_mod(n, d)).pack(side="right", padx=6, pady=4)
             self.mods_status.configure(text=f"Установлено модов: {len(mods)}")
         except Exception as exc:
             self.mods_status.configure(text=f"Не удалось прочитать папку модов: {exc}")
 
-    def _remove_mod(self, filename):
+    def _remove_mod(self, filename, game_dir):
+        if self._launching or self.active_game_dir() != game_dir:
+            self.mods_status.configure(text="Закройте игру и обновите список модов активной сборки.")
+            return
         if not messagebox.askyesno("Удаление мода", f"Удалить {filename}? Игра должна быть закрыта."):
             return
         try:
-            remove_installed_mod(filename, self.active_game_dir())
+            remove_installed_mod(filename, game_dir)
             self.refresh_installed_mods()
         except Exception as exc:
             messagebox.showerror("Ошибка удаления", str(exc))

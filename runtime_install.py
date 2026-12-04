@@ -13,11 +13,13 @@ def ensure_runtime(version, game_dir, required_major, callbacks, library):
         'Проверка файлов Minecraft и требований Java...'
     )
 
-    library.install.install_minecraft_version(
-        version, str(root), callback=callbacks
-    )
-
     metadata_path = root / 'versions' / version / (version + '.json')
+    # Metadata from an existing installation is enough to locate its Java.
+    # Avoid a network-dependent full Minecraft install on every launch.
+    if not metadata_path.is_file():
+        library.install.install_minecraft_version(
+            version, str(root), callback=callbacks
+        )
 
     if not metadata_path.is_file():
         raise RuntimeError(

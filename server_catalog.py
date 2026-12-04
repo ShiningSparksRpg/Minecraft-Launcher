@@ -22,7 +22,7 @@ def add_server(name: str, address: str):
     address = str(address).strip().lower()
     if not name or not HOST_RE.fullmatch(address):
         raise ValueError("Укажите название и корректный адрес сервера (домен или IP, порт необязателен).")
-    if ":" in address and address.rsplit(":", 1)[1].isdigit() and int(address.rsplit(":", 1)[1]) > 65535:
+    if ":" in address and address.rsplit(":", 1)[1].isdigit() and not 1 <= int(address.rsplit(":", 1)[1]) <= 65535:
         raise ValueError("Порт должен быть от 1 до 65535.")
     rows = _load()
     if any(x.get("address", "").lower() == address for x in rows):
