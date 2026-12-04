@@ -324,6 +324,7 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(parent, text="Проверить файлы Minecraft", width=240, command=self.audit_game_files).pack(pady=5)
         ctk.CTkButton(parent, text="Анализировать последний вылет", width=240, command=self.analyze_last_crash).pack(pady=5)
         ctk.CTkButton(parent, text="📋 Сохранить отчёт диагностики", width=240, command=self.export_diagnostics).pack(pady=(5, 10))
+        ctk.CTkButton(parent, text="📦 Создать пакет для поддержки", width=240, command=self.export_support_bundle).pack(pady=(0, 10))
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
         ctk.CTkButton(parent, text="Синхронизировать серверные моды", command=lambda: self.release_task(True)).pack(pady=5)
@@ -493,6 +494,42 @@ class ProfileAndSettingsTabs:
         except OSError as exc:
             messagebox.showerror("Ошибка", f"Не удалось сохранить отчёт: {exc}")
 
+
+    def export_support_bundle(self):
+        path = filedialog.asksaveasfilename(
+            title="Создать пакет диагностики Sparky Launcher",
+            defaultextension=".zip",
+            initialfile="sparky-support-bundle.zip",
+            filetypes=[("ZIP архив", "*.zip")],
+        )
+        if not path:
+            return
+        try:
+            from diagnostic_export import export_support_bundle
+            logs = []
+            log_dir = os.path.join(GAME_DIR, "logs")
+            if os.path.isdir(log_dir):
+                logs.extend(sorted(
+                    (os.path.join(log_dir, name) for name in os.listdir(log_dir)
+                     if name.lower().endswith(".log")),
+                    key=lambda item: os.path.getmtime(item),
+                    reverse=True,
+                )[:3])
+            crash_dir = os.path.join(GAME_DIR, "crash-reports")
+            if os.path.isdir(crash_dir):
+                logs.extend(sorted(
+                    (os.path.join(crash_dir, name) for name in os.listdir(crash_dir)
+                     if name.lower().endswith(".txt")),
+                    key=lambda item: os.path.getmtime(item),
+                    reverse=True,
+                )[:2])
+            export_support_bundle(path, build_diagnostic_report(), logs, str(Path.home()))
+            messagebox.showinfo(
+                "Пакет создан",
+                "Архив диагностики создан. Перед отправкой откройте его и проверьте содержимое.",
+            )
+        except Exception as exc:
+            messagebox.showerror("Пакет диагностики", str(exc))
 
     def check_java(self):
         from game_engine import _resolve_profile
