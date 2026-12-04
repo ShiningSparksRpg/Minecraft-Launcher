@@ -70,12 +70,18 @@ def download_verified_package(release: dict, destination: str | Path, allowed_ho
     """Download to a temporary file, enforce size/hash, then atomically publish."""
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
+    if destination.is_symlink():
+        raise UpdateSecurityError("Нельзя записывать обновление через символическую ссылку")
     parsed = urlparse(str(release.get("url", "")))
     if (parsed.scheme != "https" or not parsed.hostname or
             parsed.hostname.lower() not in {h.lower() for h in allowed_hosts}):
         raise UpdateSecurityError("Разрешены только HTTPS-загрузки с доверенных хостов")
     expected_size = release.get("size")
     expected_hash = str(release.get("sha256", "")).lower()
+    if not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
+        raise UpdateSecurityError("Некорректная SHA-256 сумма пакета")
+    if parsed.username or parsed.password or parsed.fragment:
+        raise UpdateSecurityError("URL обновления содержит запрещённые компоненты")
     if isinstance(expected_size, bool) or not isinstance(expected_size, int) or not 1 <= expected_size <= MAX_PACKAGE_BYTES:
         raise UpdateSecurityError("Некорректный размер пакета")
     fd, temp_name = tempfile.mkstemp(prefix="sparky-update-", suffix=".part", dir=str(destination.parent))
@@ -89,8 +95,12 @@ def download_verified_package(release: dict, destination: str | Path, allowed_ho
                 if response.status_code != 200:
                     raise UpdateSecurityError("Неожиданный ответ сервера обновлений")
                 length = response.headers.get("Content-Length")
-                if length and int(length) != expected_size:
-                    raise UpdateSecurityError("Размер ответа не совпадает с манифестом")
+                if length:
+                    try:
+                        if int(length) != expected_size:
+                            raise UpdateSecurityError("Размер ответа не совпадает с манифестом")
+                    except ValueError as exc:
+                        raise UpdateSecurityError("Некорректный Content-Length") from exc
                 for chunk in response.iter_content(64 * 1024):
                     if not chunk:
                         continue
