@@ -41,7 +41,7 @@ def build_installer_handoff_script(installer: str | Path, executable: str | Path
     marker_path = Path(ready_marker).resolve() if ready_marker else installer_path.with_name("update-helper.ready")
     return f"""$ErrorActionPreference = 'Stop'
 $processIdToWait = {process_id}
-$testMode = false
+$testMode = {str(test_mode).lower()}
 $installer = {_ps_quote(installer_path)}
 $executable = {_ps_quote(executable_path)}
 $installDir = {_ps_quote(install_path)}
@@ -104,7 +104,7 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
     handle, script_name = tempfile.mkstemp(prefix="sparky-update-", suffix=".ps1", dir=folder)
 
     def write_log(message: str) -> None:
-        line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\\n"
+        line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n"
         destinations = [handoff_log]
         local_app_data = os.environ.get("LOCALAPPDATA")
         if local_app_data:
@@ -125,7 +125,7 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
 
     try:
         write_log(f"Python handoff entered; installer_exists={Path(installer).is_file()}; pid={pid}")
-        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\\n") as stream:
+        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\n") as stream:
             stream.write(script)
             stream.flush()
             os.fsync(stream.fileno())
