@@ -34,6 +34,9 @@ import kotlinx.coroutines.withContext
 import ru.sparkylauncher.mobile.runtime.MojangMetadata
 import ru.sparkylauncher.mobile.runtime.GraphicsProbe
 import ru.sparkylauncher.mobile.runtime.NativeBridge
+import ru.sparkylauncher.mobile.runtime.MobileMemoryBudget
+import android.app.ActivityManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.pointer.pointerInput
 import ru.sparkylauncher.mobile.runtime.LookInput
@@ -69,6 +72,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SparkyMobileHome() {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     var checking by remember { mutableStateOf(false) }
     var report by remember { mutableStateOf("") }
     Surface(modifier = Modifier.fillMaxSize(), color = Pale) {
@@ -96,7 +100,12 @@ private fun SparkyMobileHome() {
                                 onSuccess = { "Minecraft " + it.id + ": Java " + it.javaMajor },
                                 onFailure = { "Не удалось получить метаданные Minecraft." }
                             )
-                            java + "\n" + graphics + "\n" + NativeBridge.inspect() +
+                            val info = ActivityManager.MemoryInfo()
+                            (context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
+                            val heap = MobileMemoryBudget.recommend(info.totalMem, info.availMem, info.lowMemory)
+                            val memory = if (heap == null) "Недостаточно свободной памяти для игры."
+                                else "Предварительный лимит JVM: " + heap + " МиБ."
+                            java + "\n" + graphics + "\n" + NativeBridge.inspect() + "\n" + memory +
                                 "\nИгровой JVM и транслятор графики ещё не подключены."
                         }
                     } finally {

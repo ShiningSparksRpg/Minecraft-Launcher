@@ -11,7 +11,7 @@ concurrency:
 jobs:
   android:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -30,16 +30,30 @@ jobs:
       - name: Verify native JNI libraries in APK
         run: |
           python - <<'PY'
-          import zipfile
+          import struct, zipfile
           with zipfile.ZipFile("mobile/android/app/build/outputs/apk/debug/app-debug.apk") as apk:
               for abi, machine in [("arm64-v8a", 183), ("x86_64", 62)]:
                   name = f"lib/{abi}/libsparky_native.so"
-                  header = apk.read(name)[:64]
+                  elf = apk.read(name)
+                  header = elf[:64]
                   assert header[:6] == b"\x7fELF\x02\x01", name
                   assert int.from_bytes(header[16:18], "little") == 3, name
                   assert int.from_bytes(header[18:20], "little") == machine, name
-                  print(f"Verified packaged JNI ELF: {name}")
+                  phoff = struct.unpack_from("<Q", header, 32)[0]
+                  entsize, count = struct.unpack_from("<HH", header, 54)
+                  loads = 0
+                  for i in range(count):
+                      off = phoff + entsize * i
+                      typ = struct.unpack_from("<I", elf, off)[0]
+                      if typ == 1:
+                          loads += 1
+                          align = struct.unpack_from("<Q", elf, off + 48)[0]
+                          assert align >= 16384, (name, align)
+                  assert loads > 0, name
+                  print(f"Verified packaged JNI ELF / 16 KiB alignment: {name}")
           PY
+      - name: Verify APK ZIP alignment
+        run: '"$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 -v 4 mobile/android/app/build/outputs/apk/debug/app-debug.apk'
       - name: SHA256
         run: |
           cd mobile/android/app/build/outputs/apk/debug
@@ -51,9 +65,24 @@ jobs:
             mobile/android/app/build/outputs/apk/debug/app-debug.apk
             mobile/android/app/build/outputs/apk/debug/SHA256SUMS
           if-no-files-found: error
+      - name: Enable KVM for Android emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Execute JNI and GLES instrumentation on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: gradle -p mobile/android --no-daemon connectedDebugAndroidTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: Android-Runtime-QA
-          path: mobile/android/app/build/test-results/testDebugUnitTest/
+          path: |
+            mobile/android/app/build/test-results/testDebugUnitTest/
+            mobile/android/app/build/outputs/androidTest-results/
           if-no-files-found: ignore

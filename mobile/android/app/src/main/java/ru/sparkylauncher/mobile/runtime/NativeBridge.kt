@@ -15,6 +15,10 @@ object NativeBridge {
     }
 
     private external fun probeNative(): String
+    private external fun renderNative(): Long
+
+    internal fun renderCurrentDiagnosticContext(): Long =
+        if (!loaded) -6L else try { renderNative() } catch (_: LinkageError) { -6L }
 
     fun inspect(): String {
         if (!loaded) return "JNI: нативная библиотека недоступна."

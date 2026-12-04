@@ -29,6 +29,7 @@ object GraphicsProbe {
                 EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
                 EGL14.EGL_RENDERABLE_TYPE, EGLExt.EGL_OPENGL_ES3_BIT_KHR,
                 EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8,
+                EGL14.EGL_ALPHA_SIZE, 8,
                 EGL14.EGL_NONE
             )
             if (!EGL14.eglChooseConfig(display, attributes, 0, config, 0, 1, count, 0) || count[0] == 0)
@@ -51,8 +52,12 @@ object GraphicsProbe {
             val error = GLES30.glGetError()
             val expected = intArrayOf(105, 191, 235, 255)
             val colorOk = (0..3).all { abs((pixels.get(it).toInt() and 255) - expected[it]) <= 4 }
-            return "ABI: $abi\nGPU: $renderer\n$version\nТест GLES: " +
-                if (error == GLES30.GL_NO_ERROR && colorOk) "пройден (чтение пикселя)" else "ошибка графической проверки"
+            val clearOk = error == GLES30.GL_NO_ERROR && colorOk
+            val elapsed = if (clearOk) NativeBridge.renderCurrentDiagnosticContext() else -5L
+            val clearStatus = if (clearOk) "пройден (чтение пикселя)" else "ошибка графической проверки"
+            val shaderStatus = if (elapsed >= 0) "JNI shader: OK (16 тестовых отрисовок, " + elapsed +
+                " мкс; не FPS Minecraft)" else "JNI shader: ERROR " + elapsed
+            return "ABI: $abi\nGPU: $renderer\n$version\nТест GLES: $clearStatus\n$shaderStatus"
         } finally {
             if (initialized) {
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
