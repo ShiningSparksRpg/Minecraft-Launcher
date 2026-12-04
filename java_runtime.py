@@ -67,3 +67,17 @@ def inspect_java(min_major=21):
                 "message": f"Найдена Java {versions}, но Требуется Java {min_major}."}
     return {"ok": False, "path": None, "major": None,
             "message": f"Java {min_major} не найдена. Установите 64-битную Java {min_major} и перезапустите лаунчер."}
+
+
+def required_java_for_version(version):
+    """Fallback Java requirement for numbered Minecraft releases."""
+    if not isinstance(version, str) or not re.fullmatch(r"1\.\d{1,2}(?:\.\d{1,3})?", version):
+        raise ValueError("Неизвестная версия Minecraft.")
+    parts = tuple(int(part) for part in version.split("."))
+    if parts >= (1, 20, 5):
+        return 21
+    if parts >= (1, 18):
+        return 17
+    if parts >= (1, 17):
+        return 16
+    return 8

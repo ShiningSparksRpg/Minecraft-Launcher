@@ -1,4 +1,4 @@
-"""Minecraft installation and launch engine for ShiningSparksRPG.
+"""Minecraft installation and launch engine for SparkyLauncher.
 
 Supports isolated named profiles while retaining the legacy default installation.
 """
@@ -15,6 +15,9 @@ from config import GAME_VERSION, MODLOADER, SERVER_HOST, GITHUB_RELEASE_API, RES
 from features import analyze_latest_crash
 from java_runtime import find_java
 from profile_manager import list_profiles
+
+_INSTALLED_VERSION_CACHE: dict[tuple, str] = {}
+MAX_INSTALLED_VERSION_CACHE = 64
 
 
 def get_file_sha256(filepath):
@@ -34,57 +37,118 @@ def get_available_versions():
 
 
 def _installed_version_id(game_dir: str, minecraft_version: str, loader: str) -> str:
-    candidates = []
+    """Cache version discovery while the versions directory inventory is unchanged."""
+    versions_dir = Path(game_dir).expanduser() / "versions"
+    try:
+        if versions_dir.is_symlink() or not versions_dir.is_dir():
+            signature = None
+        else:
+            signature = (
+                versions_dir.stat().st_mtime_ns,
+                tuple(sorted(
+                    item.name.casefold() for item in versions_dir.iterdir()
+                    if item.is_dir() and not item.is_symlink()
+                )),
+            )
+    except OSError:
+        signature = None
+    try:
+        root_key = str(Path(game_dir).expanduser().resolve())
+    except OSError:
+        root_key = str(Path(game_dir).expanduser())
+    key = (root_key, str(minecraft_version), str(loader), signature)
+    if key in _INSTALLED_VERSION_CACHE:
+        return _INSTALLED_VERSION_CACHE[key]
+
     try:
         candidates = mclib.utils.get_installed_versions(game_dir)
     except Exception:
-        pass
+        candidates = []
+    found = ""
     for item in candidates:
-        version_id = item.get("id", "")
+        version_id = item.get("id", "") if isinstance(item, dict) else ""
         if not re.search(r"(?<![0-9.])" + re.escape(minecraft_version) + r"(?![0-9.])", version_id):
             continue
         low = version_id.lower()
         if loader == "vanilla" and low == minecraft_version.lower():
-            return version_id
+            found = version_id
+            break
         if loader == "fabric" and "fabric-loader" in low:
-            return version_id
+            found = version_id
+            break
         if loader == "forge" and "forge" in low and "neoforge" not in low and "neo-forge" not in low:
-            return version_id
+            found = version_id
+            break
         if loader == "neoforge" and ("neoforge" in low or "neo-forge" in low):
-            return version_id
+            found = version_id
+            break
         if loader == "quilt" and "quilt" in low:
-            return version_id
-    return ""
+            found = version_id
+            break
+    if len(_INSTALLED_VERSION_CACHE) >= MAX_INSTALLED_VERSION_CACHE:
+        _INSTALLED_VERSION_CACHE.clear()
+    _INSTALLED_VERSION_CACHE[key] = found
+    return found
 
 
-def _install_game(minecraft_version: str, loader: str, game_dir: str, callbacks: dict) -> str:
-    os.makedirs(game_dir, exist_ok=True)
+def _call_loader_installer(installer, minecraft_version: str, game_dir: str,
+                           callbacks: dict, java_path: str) -> None:
+    """Pass only supported optional arguments across launcher-lib versions."""
+    import inspect
+    try:
+        parameters = inspect.signature(installer).parameters
+    except (TypeError, ValueError):
+        parameters = {}
+    kwargs = {}
+    if not parameters or "callback" in parameters:
+        kwargs["callback"] = callbacks
+    if not parameters or "java" in parameters:
+        kwargs["java"] = java_path
+    installer(minecraft_version, game_dir, **kwargs)
+
+
+def _install_game(minecraft_version: str, loader: str, game_dir: str, callbacks: dict, java_path: str) -> str:
+    game_root = Path(game_dir).expanduser()
+    if game_root.is_symlink():
+        raise RuntimeError("Игровая папка является символической ссылкой.")
+    game_root.mkdir(parents=True, exist_ok=True)
+    java_file = Path(java_path).expanduser()
+    if java_file.is_symlink() or not java_file.is_file():
+        raise RuntimeError("Java для установки загрузчика не найдена или путь небезопасен.")
+    java_path = str(java_file.resolve())
     callbacks["setStatus"](f"Подготовка Minecraft {minecraft_version} ({loader})...")
-    if loader == "vanilla":
-        mclib.install.install_minecraft_version(minecraft_version, game_dir, callback=callbacks)
-    elif loader == "fabric":
-        mclib.fabric.install_fabric(minecraft_version, game_dir, callback=callbacks)
-    elif loader == "forge":
-        forge_version = mclib.forge.find_forge_version(minecraft_version)
-        if not forge_version:
-            raise RuntimeError(f"Для Minecraft {minecraft_version} не найдена совместимая версия Forge.")
-        mclib.forge.install_forge_version(forge_version, game_dir, callback=callbacks)
-    elif loader == "neoforge":
-        module = getattr(mclib, "neoforge", None)
-        installer = getattr(module, "install_neoforge", None) or getattr(module, "install_neoforge_version", None)
-        if not callable(installer):
-            raise RuntimeError("Установщик NeoForge отсутствует в установленной версии minecraft-launcher-lib. Обновите библиотеку.")
-        installer(minecraft_version, game_dir, callback=callbacks)
-    elif loader == "quilt":
-        module = getattr(mclib, "quilt", None)
-        installer = getattr(module, "install_quilt", None) or getattr(module, "install_quilt_loader", None)
-        if not callable(installer):
-            raise RuntimeError("Установщик Quilt отсутствует в установленной версии minecraft-launcher-lib. Обновите библиотеку.")
-        installer(minecraft_version, game_dir, callback=callbacks)
-    else:
-        raise ValueError(f"Неизвестный загрузчик: {loader}")
+    try:
+        if loader == "vanilla":
+            mclib.install.install_minecraft_version(minecraft_version, str(game_root), callback=callbacks)
+        elif loader == "fabric":
+            _call_loader_installer(mclib.fabric.install_fabric, minecraft_version, str(game_root), callbacks, java_path)
+        elif loader == "forge":
+            forge_version = mclib.forge.find_forge_version(minecraft_version)
+            if not forge_version:
+                raise RuntimeError(f"Для Minecraft {minecraft_version} не найдена совместимая версия Forge.")
+            mclib.forge.install_forge_version(forge_version, str(game_root), callback=callbacks, java=java_path)
+        elif loader == "neoforge":
+            module = getattr(mclib, "neoforge", None)
+            installer = (getattr(module, "install_neoforge", None) or
+                         getattr(module, "install_neoforge_version", None))
+            if not callable(installer):
+                raise RuntimeError("Установщик NeoForge недоступен. Обновите minecraft-launcher-lib.")
+            _call_loader_installer(installer, minecraft_version, str(game_root), callbacks, java_path)
+        elif loader == "quilt":
+            module = getattr(mclib, "quilt", None)
+            installer = (getattr(module, "install_quilt", None) or
+                         getattr(module, "install_quilt_loader", None))
+            if not callable(installer):
+                raise RuntimeError("Установщик Quilt недоступен. Обновите minecraft-launcher-lib.")
+            _call_loader_installer(installer, minecraft_version, str(game_root), callbacks, java_path)
+        else:
+            raise ValueError(f"Неизвестный загрузчик: {loader}")
+    except Exception as exc:
+        if isinstance(exc, (ValueError, RuntimeError)) and str(exc).startswith(("Для Minecraft", "Установщик", "Неизвестный")):
+            raise
+        raise RuntimeError(f"Не удалось установить {loader} для Minecraft {minecraft_version}: {exc}") from exc
 
-    version_id = _installed_version_id(game_dir, minecraft_version, loader)
+    version_id = _installed_version_id(str(game_root), minecraft_version, loader)
     if not version_id:
         raise RuntimeError(f"Установка завершилась, но профиль {loader} для Minecraft {minecraft_version} не найден. Проверьте лог установки.")
     return version_id
@@ -103,6 +167,7 @@ def _resolve_profile(config_data: dict):
 
 def run_minecraft(config_data, callbacks, finish_callback):
     """Install/verify selected profile and launch Minecraft in its own directory."""
+    stage = "Проверка профиля"
     try:
         nickname = config_data.get("active_nick", "")
         if not validate_nickname(nickname):
@@ -113,16 +178,9 @@ def run_minecraft(config_data, callbacks, finish_callback):
             raise ValueError("Некорректная версия Minecraft в выбранной сборке.")
         os.makedirs(game_dir, exist_ok=True)
 
-        # Mojang runtime requirements vary by Minecraft generation.
-        parts = tuple(int(part) for part in minecraft_version.split("."))
-        if parts >= (1, 20, 5):
-            required_java = 21
-        elif parts >= (1, 18):
-            required_java = 17
-        elif parts >= (1, 17):
-            required_java = 16
-        else:
-            required_java = 8
+        from java_runtime import required_java_for_version
+        required_java = required_java_for_version(minecraft_version)
+        stage = "Поиск Java"
         java_path, java_version = find_java(required_java, required_java)
         if profile_java and os.path.isfile(profile_java):
             from java_runtime import java_major
@@ -133,21 +191,36 @@ def run_minecraft(config_data, callbacks, finish_callback):
             from runtime_install import ensure_runtime
             java_path, java_version = ensure_runtime(minecraft_version, game_dir, required_java, callbacks, mclib)
 
+        stage = "Установка Minecraft и загрузчика"
         target_version = _installed_version_id(game_dir, minecraft_version, loader)
         if not target_version:
-            target_version = _install_game(minecraft_version, loader, game_dir, callbacks)
+            target_version = _install_game(minecraft_version, loader, game_dir, callbacks, java_path)
 
         import psutil
-        available_gb = int(psutil.virtual_memory().available / (1024 ** 3))
-        if available_gb < 3:
-            raise RuntimeError("Недостаточно свободной ОЗУ: освободите минимум 3 ГБ перед запуском.")
-        try:
-            requested_ram = int(requested_ram)
-        except (TypeError, ValueError):
-            requested_ram = 4
-        ram_gb = max(2, min(requested_ram, 16, max(2, available_gb - 1)))
+        from memory_manager import calculate_ram
+
+        memory = psutil.virtual_memory()
+        requested_mb, ram_mb = calculate_ram(
+            requested_ram,
+            memory.available,
+            memory.total
+        )
+
+        ram_gb = round(ram_mb / 1024, 2)
+
+        if ram_mb < requested_mb:
+            callbacks["setStatus"](
+                f"RAM ограничена: {ram_mb} из {requested_mb} МБ. "
+                "Недостаточно свободной памяти."
+            )
+        else:
+            callbacks["setStatus"](
+                f"Выделено памяти: {ram_mb} МБ"
+            )
+
 
         callbacks["setStatus"](f"Подготовка {minecraft_version} · {loader} · Java {java_version}...")
+        stage = "Авторизация"
         stored_uuid = ""
         access_token = ""
         try:
@@ -168,21 +241,56 @@ def run_minecraft(config_data, callbacks, finish_callback):
             except Exception:
                 # Local/offline profiles remain usable; premium auth is never faked.
                 pass
+        # Verify the executable before starting Minecraft.
+        from java_runtime import java_major as verify_java_major
+        if not java_path or not Path(java_path).is_file() or verify_java_major(str(java_path)) != java_version:
+            from runtime_install import ensure_runtime
+            java_path, java_version = ensure_runtime(
+                minecraft_version, game_dir, None, callbacks, mclib
+            )
+
+        java_path = str(Path(java_path).resolve())
+
+        if not Path(java_path).is_file():
+            raise RuntimeError("Исполняемый файл Java не найден.")
+
         options = {
             "username": nickname,
             "uuid": stored_uuid,
             "token": access_token,
-            "jvmArguments": [f"-Xmx{ram_gb}G", "-Xms1G"],
+            "jvmArguments": [f"-Xmx{ram_mb}M", "-Xms1G"],
             "executablePath": java_path,
         }
-        target_server = str(config_data.get("selected_server_host") or SERVER_HOST or "").strip()
+        target_server = str(config_data.get("selected_server_host") or "").strip()
         if target_server:
             options["quickPlayMultiplayer"] = target_server
+
+        from resourcepack_manager import is_official_server, activate_pack, ensure_resourcepack
+        if minecraft_version == "1.21.11" and is_official_server(target_server, SERVER_HOST):
+            stage = "Установка ресурспака"
+            ensure_resourcepack(game_dir, callbacks)
+        else:
+            stage = "Настройка ресурспаков"
+            activate_pack(game_dir, enabled=False)
 
         callbacks["setMax"](100)
         callbacks["setProgress"](100)
         callbacks["setStatus"](f"Запуск Minecraft {minecraft_version}...")
+        stage = "Формирование команды Minecraft"
+        game_dir = str(Path(game_dir).resolve())
         command = mclib.command.get_minecraft_command(target_version, game_dir, options)
+
+        if not command:
+            raise RuntimeError("Получена пустая команда запуска.")
+
+        command = list(command)
+        command[0] = java_path
+
+        if not Path(command[0]).is_file():
+            raise RuntimeError("Java executable not found.")
+
+        if not Path(game_dir).is_dir():
+            raise RuntimeError("Рабочая папка Minecraft не найдена.")
 
         startupinfo = None
         popen_options = {}
@@ -196,16 +304,57 @@ def run_minecraft(config_data, callbacks, finish_callback):
         log_dir.mkdir(parents=True, exist_ok=True)
         log_path = log_dir / "sparky-launcher-latest.log"
         with log_path.open("w", encoding="utf-8") as log:
-            log.write(f"ShiningSparksRPG\nMinecraft: {minecraft_version}\nLoader: {loader}\nJava: {java_version}\nRAM: {ram_gb} GiB\nProfile directory: {game_dir}\n")
+            log.write(f"Sparky Launcher\nMinecraft: {minecraft_version}\nLoader: {loader}\nJava: {java_version}\nRAM: {ram_mb} MiB ({ram_gb} GiB)\nProfile directory: {game_dir}\n")
         with log_path.open("a", encoding="utf-8", errors="replace") as game_log:
-            proc = subprocess.Popen(command, cwd=game_dir, stdout=game_log, stderr=subprocess.STDOUT, **popen_options)
+            stage = "Запуск процесса Java"
+            game_log.write(f"Java executable: {java_path}\n")
+            game_log.flush()
+            proc = subprocess.Popen(
+                command,
+                executable=java_path,
+                cwd=game_dir,
+                stdout=game_log,
+                stderr=subprocess.STDOUT,
+                **popen_options
+            )
             callbacks["setStatus"](f"Minecraft {minecraft_version} запущен. Приятной игры!")
             return_code = proc.wait()
+        # A launched process is not proof of a successful multiplayer connection.
+        # Save history only when the client log contains an explicit join marker.
+        if target_server:
+            from connection_history import record_confirmed_connection
+            record_confirmed_connection(
+                Path(game_dir) / "connection_history.json",
+                address=target_server,
+                nickname=nickname,
+                version=minecraft_version,
+                loader=loader,
+                log_path=log_path,
+            )
         if return_code:
             callbacks["setStatus"](f"Игра завершилась с кодом {return_code}. Проверьте {log_path}")
         else:
             callbacks["setStatus"]("Готов к запуску")
     except Exception as exc:
-        callbacks["setStatus"](f"Ошибка запуска: {exc}")
+        import traceback
+        import datetime
+        try:
+            diagnostic_dir = Path(GAME_DIR) / "logs"
+            diagnostic_dir.mkdir(parents=True, exist_ok=True)
+            frames = traceback.extract_tb(exc.__traceback__)
+            with (diagnostic_dir / "launch-error.log").open("a", encoding="utf-8") as diagnostic:
+                diagnostic.write(
+                    f"\n{datetime.datetime.now().isoformat()}\n"
+                    f"Stage: {stage}\n"
+                    f"Error type: {type(exc).__name__}\n"
+                    f"WinError: {getattr(exc, 'winerror', None)}\n"
+                )
+                for frame in frames:
+                    diagnostic.write(
+                        f"{Path(frame.filename).name}:{frame.lineno} {frame.name}\n"
+                    )
+        except Exception:
+            pass
+        callbacks["setStatus"](f"Ошибка: {stage} — {type(exc).__name__} ({getattr(exc, 'winerror', '')})")
     finally:
         finish_callback()

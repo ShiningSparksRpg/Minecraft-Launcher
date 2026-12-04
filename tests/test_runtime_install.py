@@ -17,7 +17,7 @@ class RuntimeInstallTests(unittest.TestCase):
     @patch('runtime_install.java_major', return_value=21)
     def test_existing(self, _):
         self.lib.runtime.get_executable_path.return_value = str(self.java)
-        self.assertEqual(ensure_runtime('1.21.11',str(self.root),21,self.cb,self.lib),(str(self.java),21))
+        self.assertEqual(ensure_runtime('1.21.11',str(self.root),21,self.cb,self.lib),(str(self.java.resolve()),21))
         self.lib.runtime.install_jvm_runtime.assert_not_called()
     @patch('runtime_install.java_major', return_value=21)
     def test_install(self, _):

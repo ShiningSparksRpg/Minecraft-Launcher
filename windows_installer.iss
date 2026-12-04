@@ -1,19 +1,19 @@
-; ShiningSparksRPG Windows installer (Inno Setup 6)
+; SparkyLauncher Windows installer (Inno Setup 6)
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.0-rc13"
+  #define MyAppVersion "1.0.8"
 #endif
-#define MyAppName "ShiningSparksRPG"
-#define MyAppExeName "ShiningSparksRPG.exe"
+#define MyAppName "Sparky Launcher"
+#define MyAppExeName "SparkyLauncher.exe"
 [Setup]
 AppId={{E7D2BA12-90F3-4E2A-AB52-2D30D5E2D8D6}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
-AppPublisher=ShiningSparksRPG
-DefaultDirName={localappdata}\Programs\ShiningSparksRPG
+AppPublisher=Sparky
+DefaultDirName={localappdata}\Programs\SparkyLauncher
 DefaultGroupName={#MyAppName}
 PrivilegesRequired=lowest
 OutputDir=installer
-OutputBaseFilename=ShiningSparksRPG-Setup-{#MyAppVersion}
+OutputBaseFilename=SparkyLauncher-Setup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -29,4 +29,54 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 [Tasks]
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные задачи:"
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Запустить ShiningSparksRPG"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Запустить Sparky Launcher"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  RollbackPath: string;
+  RollbackCreated: Boolean;
+  InstallCompleted: Boolean;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ExistingExe: string;
+begin
+  ExistingExe := ExpandConstant('{app}\SparkyLauncher.exe');
+  RollbackPath := ExpandConstant('{app}\SparkyLauncher.exe.rollback');
+
+  if CurStep = ssInstall then
+  begin
+    if FileExists(ExistingExe) then
+    begin
+      if FileExists(RollbackPath) then
+        DeleteFile(RollbackPath);
+      if not CopyFile(ExistingExe, RollbackPath, False) then
+        RaiseException('Не удалось создать резервную копию текущего лаунчера. Установка отменена.');
+      RollbackCreated := True;
+    end;
+  end;
+
+  if CurStep = ssPostInstall then
+  begin
+    if FileExists(ExistingExe) then
+    begin
+      InstallCompleted := True;
+      if RollbackCreated then
+        DeleteFile(RollbackPath);
+    end;
+  end;
+end;
+
+procedure DeinitializeSetup();
+var
+  ExistingExe: string;
+begin
+  if RollbackCreated and not InstallCompleted then
+  begin
+    ExistingExe := ExpandConstant('{app}\SparkyLauncher.exe');
+    if FileExists(ExistingExe) then
+      DeleteFile(ExistingExe);
+    if FileExists(RollbackPath) then
+      RenameFile(RollbackPath, ExistingExe);
+  end;
+end;

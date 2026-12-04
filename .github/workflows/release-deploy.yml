@@ -1,0 +1,195 @@
+name: Sparky Launcher Signed Release Deployment
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - smart-server-connect
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sparky-launcher-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pytest
+      - name: Syntax and automated tests
+        run: |
+          python -m compileall -q .
+          python -m pytest tests -v --junitxml=test-results.xml
+      - name: Validate PowerShell updater handoff syntax
+        shell: pwsh
+        run: |
+          python -c "from pathlib import Path; from self_updater import build_installer_handoff_script; Path('handoff-test.ps1').write_text(build_installer_handoff_script(r'C:\Temp\Setup.exe', r'C:\Program Files\Sparky Launcher\SparkyLauncher.exe', r'C:\Program Files\Sparky Launcher', 1234), encoding='utf-8-sig')"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "handoff-test.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Host $_ }
+            throw "Generated updater PowerShell script has syntax errors"
+          }
+          Remove-Item handoff-test.ps1
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dir = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          if (!(Test-Path "$dir\ISCC.exe")) { throw "Inno Setup missing" }
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build launcher
+        run: cmd /c build_windows.bat
+      - name: Verify executable and installer
+        shell: pwsh
+        run: |
+          if (!(Test-Path "dist/SparkyLauncher.exe")) { throw "Launcher EXE missing" }
+          $version = python -c "from config import APP_VERSION; print(APP_VERSION)"
+          $installer = "installer/SparkyLauncher-Setup-$version.exe"
+          if (!(Test-Path $installer)) { throw "Installer missing: $installer" }
+          if ($env:GITHUB_REF_TYPE -eq "tag") {
+            $tagVersion = $env:GITHUB_REF_NAME -replace "^v", ""
+            if ($tagVersion -ne $version) { throw "Git tag version $tagVersion does not match APP_VERSION $version" }
+          }
+          Write-Host "Release version: $version"
+          Get-FileHash "dist/SparkyLauncher.exe","$installer" -Algorithm SHA256
+      - name: Installer smoke test
+        shell: pwsh
+        run: |
+          $version = python -c "from config import APP_VERSION; print(APP_VERSION)"
+          $setup = (Resolve-Path "installer/SparkyLauncher-Setup-$version.exe").Path
+          $target = Join-Path $env:RUNNER_TEMP "SparkyLauncher-Release-QA"
+          $p = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$target") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer failed: $($p.ExitCode)" }
+          if (!(Test-Path "$target\SparkyLauncher.exe")) { throw "Installed EXE missing" }
+          $a = (Get-FileHash "dist/SparkyLauncher.exe").Hash
+          $b = (Get-FileHash "$target\SparkyLauncher.exe").Hash
+          if ($a -ne $b) { throw "Installed executable hash mismatch" }
+          $uninstaller = Get-ChildItem "$target\unins*.exe" | Select-Object -First 1
+          if (!$uninstaller) { throw "Uninstaller missing" }
+          $u = Start-Process -FilePath $uninstaller.FullName -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait -PassThru
+          if ($u.ExitCode -ne 0 -or (Test-Path "$target\SparkyLauncher.exe")) { throw "Uninstall smoke test failed" }
+      - name: Prepare immutable release bundle
+        shell: pwsh
+        run: |
+          $version = python -c "from config import APP_VERSION; print(APP_VERSION)"
+          $stage = Join-Path $env:RUNNER_TEMP "sparky-release"
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          $installer = "installer/SparkyLauncher-Setup-$version.exe"
+          Copy-Item "dist/SparkyLauncher.exe" $stage
+          Copy-Item $installer $stage
+          $meta = @{
+            version = $version
+            commit = "${{ github.sha }}"
+            run_id = "${{ github.run_id }}"
+            run_number = "${{ github.run_number }}"
+          } | ConvertTo-Json -Compress
+          [System.IO.File]::WriteAllText((Join-Path $stage "release-meta.json"), $meta, [System.Text.UTF8Encoding]::new($false))
+          $lines = @()
+          foreach ($name in @("SparkyLauncher.exe", "SparkyLauncher-Setup-$version.exe")) {
+            $hash = (Get-FileHash (Join-Path $stage $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$hash  $name"
+          }
+          [System.IO.File]::WriteAllLines((Join-Path $stage "SHA256SUMS"), $lines, [System.Text.Encoding]::ASCII)
+          Compress-Archive -Path (Join-Path $stage "*") -DestinationPath "release.zip" -CompressionLevel Optimal
+          if (!(Test-Path "release.zip")) { throw "Release archive missing" }
+          Get-FileHash "release.zip" -Algorithm SHA256
+          $setupStage = Join-Path $env:RUNNER_TEMP "sparky-vps-setup"
+          New-Item -ItemType Directory -Force $setupStage | Out-Null
+          Copy-Item "deployment/deploy_release.py","deployment/sparky-launcher-deploy.service","deployment/sparky-launcher-deploy.path","deployment/install-vps.sh" $setupStage
+          Compress-Archive -Path (Join-Path $setupStage "*") -DestinationPath "vps-setup.zip" -CompressionLevel Optimal
+          if (!(Test-Path "vps-setup.zip")) { throw "VPS setup archive missing" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SparkyLauncher-VPS-Setup
+          path: vps-setup.zip
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SparkyLauncher-Release-Bundle
+          path: release.zip
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: SparkyLauncher-Release-QA
+          path: test-results.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/smart-server-connect' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: SparkyLauncher-Release-Bundle
+          path: release
+      - uses: actions/download-artifact@v8
+        with:
+          name: SparkyLauncher-VPS-Setup
+          path: vps-setup
+
+      - name: Validate deployment secrets and archive
+        env:
+          SPARKY_DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
+          SPARKY_DEPLOY_KNOWN_HOSTS: ${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SPARKY_DEPLOY_KEY"
+          test -n "$SPARKY_DEPLOY_KNOWN_HOSTS"
+          test -s release/release.zip
+          test -s vps-setup/vps-setup.zip
+          unzip -tq release/release.zip
+          unzip -tq vps-setup/vps-setup.zip
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$SPARKY_DEPLOY_KEY" > "$HOME/.ssh/sparky_deploy"
+          printf '%s\n' "$SPARKY_DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/sparky_deploy" "$HOME/.ssh/known_hosts"
+      - name: Upload to isolated VPS incoming directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="release-$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_RUN_NUMBER}.zip"
+          # SFTP is chrooted at /var/lib/sparky-deploy; the systemd watcher
+          # monitors its /incoming directory, not the chroot root.
+          { printf 'put %s %s\n' "$GITHUB_WORKSPACE/release/release.zip" "/incoming/$archive.part"; printf 'rename %s %s\n' "/incoming/$archive.part" "/incoming/$archive"; printf 'put %s %s\n' "$GITHUB_WORKSPACE/vps-setup/vps-setup.zip" "/incoming/sparky-vps-setup.zip.part"; printf 'rename %s %s\n' "/incoming/sparky-vps-setup.zip.part" "/incoming/sparky-vps-setup.zip"; printf 'ls -l /incoming\nbye\n'; } |
+            sftp -b - \
+              -i "$HOME/.ssh/sparky_deploy" \
+              -o BatchMode=yes \
+              -o IdentitiesOnly=yes \
+              -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$HOME/.ssh/known_hosts" \
+              sparky-deploy@193.232.53.40
+          echo "Uploaded $archive to the isolated incoming directory."
+          echo "VPS setup bundle is also staged as sparky-vps-setup.zip."
+          echo "Install the watcher once as root; it will then validate, sign and publish the queued release."
+      - name: Verify public launcher page, signed manifest and installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python -c 'import re; s=open("config.py",encoding="utf-8").read(); print(re.search(r"^APP_VERSION\s*=\s*[\"\x27]([^\"\x27]+)", s, re.M).group(1))')"
+          public_key="$(python -c 'import re; s=open("config.py",encoding="utf-8").read(); print(re.search(r"^PUBLISHER_PUBLIC_KEY\s*=\s*[\"\x27]([^\"\x27]+)", s, re.M).group(1))')"
+          python deployment/verify_public_release.py --version "$version" --public-key "$public_key" --attempts 18 --delay 5

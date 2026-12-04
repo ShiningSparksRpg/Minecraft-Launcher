@@ -1,19 +1,22 @@
-"""ShiningSparksRPG desktop application entry point."""
+"""SparkyLauncher desktop application entry point."""
 from __future__ import annotations
 
 import os
 import queue
+import sys
+import threading
+import time
 import tkinter as tk
-from tkinter import filedialog
+from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 from PIL import Image
 
-from config import load_config, save_config, resource_path
+from config import (load_config, save_config, resource_path, APP_VERSION,
+                    RELEASE_MANIFEST_URL, PUBLISHER_PUBLIC_KEY, TRUSTED_DOWNLOAD_HOSTS)
 from tab_main import MainAndAddonsTabs
 from tab_profile_settings import ProfileAndSettingsTabs
 
-APP_VERSION = "1.0.0-rc5"
 COLORS = {
     "window": "#EAF7FF",
     "sidebar": "#D9F0FF",
@@ -23,7 +26,7 @@ COLORS = {
     "blue_hover": "#329FD8",
     "text": "#17364D",
     "muted": "#58788F",
-    "gold": "#F2C75C",
+    "gold": "#24577D",
 }
 
 
@@ -33,13 +36,16 @@ class SparkyLauncher(ctk.CTk):
         self.config_data = load_config()
         self._ui_queue: queue.Queue = queue.Queue()
         self._closing = False
+        self._auto_backup_running = False
+        self._update_check_running = False
+        self._update_install_running = False
         self._page_frames: dict[str, ctk.CTkFrame] = {}
         self._nav_buttons: dict[str, ctk.CTkButton] = {}
 
         ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
         self.configure(fg_color=COLORS["window"])
-        self.title(f"ShiningSparksRPG · Minecraft Java · {APP_VERSION}")
+        self.title(f"Sparky Launcher v. {APP_VERSION}")
         self.geometry(self.config_data.get("window_size", "1180x760"))
         self.minsize(1000, 680)
         self.resizable(True, True)
@@ -55,13 +61,15 @@ class SparkyLauncher(ctk.CTk):
         self._build_pages()
         self.show_tab("play")
         self.after(40, self._drain_ui_queue)
+        self.after(15000, self._check_scheduled_backups)
+        self.after(3500, lambda: self._check_launcher_updates(manual=False))
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build_shell(self):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        self.sidebar = ctk.CTkFrame(self, width=218, corner_radius=0, fg_color=COLORS["sidebar"])
+        self.sidebar = ctk.CTkFrame(self, width=184, corner_radius=0, fg_color=COLORS["sidebar"])
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_propagate(False)
 
@@ -77,7 +85,7 @@ class SparkyLauncher(ctk.CTk):
         ctk.CTkLabel(self.sidebar, text="МЕНЮ", text_color="#7895A8",
                      font=ctk.CTkFont(size=10, weight="bold")).pack(anchor="w", padx=20, pady=(0, 8))
         nav_items = [
-            ("play", "▶", "Играть"),
+            ("play", "▶", "Главная"),
             ("addons", "◇", "Моды и дополнения"),
             ("servers", "◎", "Серверы"),
             ("accounts", "◉", "Аккаунты"),
@@ -97,35 +105,35 @@ class SparkyLauncher(ctk.CTk):
         self.sidebar_footer.pack(side="bottom", fill="x", padx=18, pady=18)
         ctk.CTkLabel(self.sidebar_footer, text="SPARKY MONITORING", text_color=COLORS["blue"],
                      font=ctk.CTkFont(size=10, weight="bold")).pack(anchor="w")
-        ctk.CTkLabel(self.sidebar_footer, text=f"Версия {APP_VERSION}", text_color="#7895A8",
+        ctk.CTkLabel(self.sidebar_footer, text=f"v. {APP_VERSION}", text_color="#7895A8",
                      font=ctk.CTkFont(size=10)).pack(anchor="w", pady=(3, 0))
+        ctk.CTkButton(
+            self.sidebar_footer, text="Проверить обновления", height=30,
+            fg_color="#69BFEA", hover_color="#329FD8", text_color="#17364D",
+            command=lambda: self._check_launcher_updates(manual=True),
+        ).pack(fill="x", pady=(8, 0))
 
         self.workspace = ctk.CTkFrame(self, fg_color=COLORS["window"], corner_radius=0)
         self.workspace.grid(row=0, column=1, sticky="nsew", padx=0, pady=0)
         self.workspace.grid_rowconfigure(1, weight=1)
         self.workspace.grid_columnconfigure(0, weight=1)
 
-        self.header = ctk.CTkFrame(self.workspace, fg_color="transparent", height=76)
-        self.header.grid(row=0, column=0, sticky="ew", padx=28, pady=(15, 4))
+        self.header = ctk.CTkFrame(self.workspace, fg_color="transparent", height=32)
+        self.header.grid(row=0, column=0, sticky="ew", padx=20, pady=(4, 0))
         self.header.grid_columnconfigure(0, weight=1)
-        self.page_title = ctk.CTkLabel(self.header, text="Добро пожаловать", text_color=COLORS["text"],
-                                       font=ctk.CTkFont(size=24, weight="bold"))
+        self.page_title = ctk.CTkLabel(self.header, text="Добро пожаловать на Sparky Launcher 🩵", text_color="#24577D",
+                                       font=ctk.CTkFont(size=20, weight="bold"))
         self.page_title.grid(row=0, column=0, sticky="sw")
         self.page_subtitle = ctk.CTkLabel(self.header, text="Твоя игровая библиотека в одном месте",
                                           text_color=COLORS["muted"], font=ctk.CTkFont(size=12))
         self.page_subtitle.grid(row=1, column=0, sticky="nw", pady=(2, 0))
-        badge_frame = ctk.CTkFrame(self.header, fg_color=COLORS["panel"], corner_radius=16)
-        badge_frame.grid(row=0, column=1, rowspan=2, sticky="e", padx=(12, 0))
-        self.account_badge = ctk.CTkLabel(badge_frame, text="● Локальный профиль", text_color=COLORS["gold"],
-                                          font=ctk.CTkFont(size=11, weight="bold"))
-        self.account_badge.pack(padx=13, pady=8)
 
         self.content = ctk.CTkFrame(self.workspace, fg_color="transparent")
-        self.content.grid(row=1, column=0, sticky="nsew", padx=20, pady=(4, 18))
+        self.content.grid(row=1, column=0, sticky="nsew", padx=14, pady=(4, 8))
 
     def _build_pages(self):
         # Existing feature modules are retained; only their host layout and visual shell change.
-        self.tab_play = self._new_page()
+        self.tab_play = ctk.CTkFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
         self.tab_addons = self._new_page()
         self.tab_servers = self._new_page()
         self.tab_accounts = self._new_page()
@@ -134,11 +142,21 @@ class SparkyLauncher(ctk.CTk):
         main_tabs = MainAndAddonsTabs(self)
         self.main_tabs = main_tabs
         main_tabs.build_play_tab(self.tab_play)
+        main_tabs.build_launch_bar(self.workspace)
         main_tabs.build_addons_tab(self.tab_addons)
         main_tabs.build_servers_tab(self.tab_servers)
         profile_tabs = ProfileAndSettingsTabs(self, main_tabs.current_nick_label)
+        self.profile_tabs = profile_tabs
         profile_tabs.build_accounts_tab(self.tab_accounts)
         profile_tabs.build_settings_tab(self.tab_settings)
+        from backup_scheduler import normalize_schedule
+        schedule = normalize_schedule(self.config_data.get("auto_world_backup"))
+        self.config_data["auto_world_backup"] = schedule
+        if schedule["enabled"] and hasattr(profile_tabs, "auto_backup_status"):
+            profile_tabs.auto_backup_status.configure(
+                text=f"Автокопирование включено · каждые {schedule['interval_hours']} ч · до 7 копий на мир",
+                text_color="#25834A",
+            )
 
         self._page_frames = {
             "play": self.tab_play,
@@ -170,13 +188,211 @@ class SparkyLauncher(ctk.CTk):
                 print(f"UI callback error: {exc}")
         self.after(40, self._drain_ui_queue)
 
+    def _write_update_log(self, message):
+        """Persist updater diagnostics so silent startup failures are actionable."""
+        try:
+            base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or os.path.expanduser("~")
+            folder = os.path.join(base, "SparkyLauncher", "logs")
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, "update-check.log")
+            with open(path, "a", encoding="utf-8") as stream:
+                stream.write(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n")
+            return path
+        except Exception:
+            return "не удалось создать журнал"
+
+    def _check_launcher_updates(self, manual=False):
+        """Check the publisher-signed release manifest without blocking the UI."""
+        if self._closing:
+            return
+        if self._update_check_running:
+            if manual:
+                messagebox.showinfo(
+                    "Проверка обновлений",
+                    "Проверка уже выполняется. Подождите несколько секунд.",
+                    parent=self,
+                )
+            return
+        if not getattr(sys, "frozen", False):
+            if manual:
+                messagebox.showinfo(
+                    "Обновление Sparky Launcher",
+                    "Встроенное обновление доступно в установленной версии лаунчера.",
+                    parent=self,
+                )
+            return
+        self._update_check_running = True
+        log_path = self._write_update_log(f"Проверка запущена; версия лаунчера: {APP_VERSION}")
+
+        def worker():
+            release = None
+            error = None
+            try:
+                from update_manager import check_for_updates
+                release = check_for_updates(
+                    RELEASE_MANIFEST_URL, APP_VERSION,
+                    PUBLISHER_PUBLIC_KEY, TRUSTED_DOWNLOAD_HOSTS,
+                )
+                if release:
+                    self._write_update_log(f"Найдено обновление: {release.get('version')}")
+                else:
+                    self._write_update_log(f"Проверка успешна; обновлений новее {APP_VERSION} нет")
+            except Exception as exc:
+                error = f"{type(exc).__name__}: {exc}"
+                self._write_update_log(f"ОШИБКА проверки: {error}")
+
+            def finish():
+                self._update_check_running = False
+                if release:
+                    version = release.get("version", "новая версия")
+                    if messagebox.askyesno(
+                        "Sparky Launcher — Обновление",
+                        f"Доступно новое обновление Sparky Launcher v. {version}!\n\n"
+                        "Для более комфортной и стабильной игры рекомендуем обновить "
+                        "лаунчер до последней версии.\n\n"
+                        "Обновим лаунчер сейчас?",
+                        parent=self,
+                    ):
+                        self._install_launcher_update(release)
+                elif error:
+                    messagebox.showerror(
+                        "Не удалось проверить обновления",
+                        f"Версия лаунчера: {APP_VERSION}\n\n"
+                        f"Причина: {error[:500]}\n\n"
+                        f"Журнал диагностики: {log_path}",
+                        parent=self,
+                    )
+                elif manual:
+                    messagebox.showinfo(
+                        "Sparky Launcher",
+                        f"Проверка завершена. Установлена последняя версия — v. {APP_VERSION}.",
+                        parent=self,
+                    )
+                else:
+                    messagebox.showinfo(
+                        "Sparky Launcher",
+                        f"Проверка обновлений завершена. Версия v. {APP_VERSION} актуальна.",
+                        parent=self,
+                    )
+
+            self.dispatch_ui(finish)
+
+        threading.Thread(
+            target=worker, daemon=True, name="SparkyLauncherUpdateCheck",
+        ).start()
+
+    def _install_launcher_update(self, release):
+        """Download a verified installer, hand it off, and exit for in-place replacement."""
+        if self._update_install_running or self._closing:
+            return
+        self._update_install_running = True
+
+        def worker():
+            try:
+                from self_updater import download_launcher_installer, hand_off_to_installer
+                installer = download_launcher_installer(release, TRUSTED_DOWNLOAD_HOSTS)
+                self._write_update_log(f"Установщик скачан и проверен: {installer}")
+
+                def finish():
+                    try:
+                        self._write_update_log("Передача управления установщику началась")
+                        helper_script = hand_off_to_installer(
+                            installer, sys.executable, os.path.dirname(sys.executable),
+                            process_id=os.getpid(),
+                        )
+                        self._write_update_log(f"Помощник обновления запущен: {helper_script}")
+                        self._closing = True
+                        self.destroy()
+                    except Exception as exc:
+                        self._update_install_running = False
+                        self._write_update_log(f"ОШИБКА передачи управления установщику: {type(exc).__name__}: {exc}")
+                        messagebox.showerror(
+                            "Не удалось запустить обновление",
+                            f"Установщик скачан и проверен, но не удалось передать ему управление:\n{exc}\n\n"
+                            "Диагностика: %LOCALAPPDATA%\\SparkyLauncher\\logs\\update-check.log",
+                            parent=self,
+                        )
+                self.dispatch_ui(finish)
+            except Exception as exc:
+                message = str(exc)
+                def show_error():
+                    self._update_install_running = False
+                    messagebox.showerror(
+                        "Ошибка обновления",
+                        f"Обновление не установлено. Текущая версия сохранена.\n\n{message[:500]}",
+                        parent=self,
+                    )
+                self.dispatch_ui(show_error)
+
+        threading.Thread(
+            target=worker, daemon=True, name="SparkyLauncherUpdateInstall",
+        ).start()
+
+    def _check_scheduled_backups(self):
+        """Check opt-in backup schedule without blocking Tk's UI thread."""
+        if self._closing:
+            return
+        try:
+            from backup_scheduler import normalize_schedule, run_due_backups
+            schedule = normalize_schedule(self.config_data.get("auto_world_backup"))
+            if not schedule["enabled"] or self._auto_backup_running:
+                return
+            if schedule["next_run"] and time.time() < schedule["next_run"]:
+                return
+            if getattr(self.main_tabs, "_launching", False):
+                if hasattr(self.profile_tabs, "auto_backup_status"):
+                    self.profile_tabs.auto_backup_status.configure(
+                        text="Резервная копия отложена до закрытия Minecraft",
+                        text_color="#B07824",
+                    )
+                return
+            game_dir = self.profile_tabs._active_backup_game_dir()
+            self._auto_backup_running = True
+
+            def worker():
+                try:
+                    result = run_due_backups(game_dir, schedule, game_running=False)
+                except Exception as exc:
+                    result = {
+                        "status": "error",
+                        "schedule": {
+                            **schedule,
+                            "next_run": time.time() + 3600,
+                            "last_status": f"Ошибка автокопирования: {str(exc)[:300]}",
+                        },
+                        "backups": [],
+                        "errors": [str(exc)],
+                    }
+
+                def finish():
+                    self._auto_backup_running = False
+                    self.config_data["auto_world_backup"] = result["schedule"]
+                    save_config(self.config_data)
+                    if hasattr(self.profile_tabs, "auto_backup_status"):
+                        status = result["schedule"].get("last_status", "")
+                        color = "#25834A" if result["status"] in {"completed", "empty"} else "#B07824"
+                        self.profile_tabs.auto_backup_status.configure(
+                            text=status or "Автоматические копии обновлены",
+                            text_color=color,
+                        )
+                self.dispatch_ui(finish)
+
+            threading.Thread(
+                target=worker, daemon=True, name="SparkyScheduledWorldBackup",
+            ).start()
+        except Exception as exc:
+            print(f"Scheduled backup check failed: {exc}")
+        finally:
+            if not self._closing:
+                self.after(60000, self._check_scheduled_backups)
+
     def _on_close(self):
         self._closing = True
         self.destroy()
 
     def show_tab(self, name):
         titles = {
-            "play": ("Добро пожаловать в SPARKY", "Выбери сборку и отправляйся в игру"),
+            "play": ("Добро пожаловать на Sparky Launcher 🩵", ""),
             "addons": ("Моды и дополнения", "Персонализируй Minecraft под себя"),
             "servers": ("Каталог серверов", "Находи миры и подключайся к друзьям"),
             "accounts": ("Игровые аккаунты", "Управляй локальными профилями игрока"),
@@ -197,16 +413,22 @@ class SparkyLauncher(ctk.CTk):
         title, subtitle = titles[name]
         self.page_title.configure(text=title)
         self.page_subtitle.configure(text=subtitle)
+        if subtitle:
+            self.page_subtitle.grid()
+        else:
+            self.page_subtitle.grid_remove()
+        self.main_tabs.sync_launch_bar()
 
     def choose_background(self):
         path = filedialog.askopenfilename(filetypes=[("Images", "*.png *.jpg *.jpeg")])
         if path:
             self.config_data["bg_path"] = path
             save_config(self.config_data)
+            self.apply_background(path)
 
     def apply_background(self, custom_path):
-        # Kept for compatibility with older feature modules; the new shell uses a clean branded canvas.
-        return None
+        if hasattr(self, "main_tabs") and hasattr(self.main_tabs, "refresh_background"):
+            self.main_tabs.refresh_background()
 
 
 if __name__ == "__main__":

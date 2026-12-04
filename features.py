@@ -5,7 +5,7 @@ import time
 import xml.etree.ElementTree as ET
 import requests
 from bs4 import BeautifulSoup
-from config import GAME_DIR, TELEGRAM_CHANNEL_NAME, GAME_VERSION
+from config import GAME_DIR, GAME_VERSION
 
 
 # --- 1. ДИАГНОСТИКА И ПОЧИНКА КЛИЕНТА ---
@@ -49,54 +49,6 @@ def analyze_latest_crash():
             return f"Игра вылетела. Подробности сохранены в отчёте: {os.path.basename(latest_file)}"
     except Exception:
         return "Не удалось прочитать файл краш-лога."
-
-
-# --- 2. ЛЕНТА НОВОСТЕЙ ИЗ TELEGRAM-КАНАЛА ---
-def fetch_news():
-    """Загружает последние посты из Telegram-канала через открытый RSS-шлюз."""
-    slash = chr(47)
-    rss_url = f"https:{slash}{slash}tg.i-c-a.su{slash}rss{slash}{TELEGRAM_CHANNEL_NAME}"
-    try:
-        headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-        resp = requests.get(rss_url, headers=headers, timeout=10)
-        if resp.status_code != 200:
-            return [{"title": "Ошибка ленты новостей", "date": "", "text": f"Код ответа: {resp.status_code}"}]
-
-        root = ET.fromstring(resp.content)
-        items = root.findall(".//item")
-        news_list = []
-
-        for item in items[:5]:
-            desc_tag = item.find("description")
-            pub_date_tag = item.find("pubDate")
-
-            if desc_tag is None or not desc_tag.text:
-                continue
-
-            soup = BeautifulSoup(desc_tag.text, "html.parser")
-            for br in soup.find_all("br"):
-                br.replace_with("\n")
-
-            clean_text = soup.get_text().strip()
-            if not clean_text:
-                continue
-
-            lines = [line.strip() for line in clean_text.split("\n") if line.strip()]
-            title = " ".join(lines[0].split())[:120]
-            body = "\n".join(lines[1:]) if len(lines) > 1 else lines[0]
-
-            date_str = pub_date_tag.text[5:16] if (pub_date_tag is not None and pub_date_tag.text) else ""
-
-            news_list.append({
-                "title": title,
-                "date": date_str,
-                "text": body
-            })
-
-        return news_list if news_list else [{"title": "Нет новостей", "date": "", "text": "В канале пока нет текстовых постов."}]
-
-    except Exception as e:
-        return [{"title": "Нет связи с каналом", "date": "", "text": f"Детали: {e}"}]
 
 
 # --- 3. КАТАЛОГ ШЕЙДЕРОВ (MODRINTH API) ---
@@ -227,6 +179,27 @@ def apply_graphics_preset(mode, game_dir=None):
     finally:
         if os.path.exists(temp):
             os.unlink(temp)
+
+
+def recommend_graphics_preset(total_ram_gb=None, logical_cpus=None, dedicated_gpu_bytes=None):
+    """Recommend conservative graphics settings from hardware; does not change files."""
+    import psutil
+
+    try:
+        ram = float(total_ram_gb if total_ram_gb is not None
+                    else psutil.virtual_memory().total / (1024 ** 3))
+        cpus = int(logical_cpus if logical_cpus is not None
+                   else psutil.cpu_count(logical=True) or 1)
+        gpu_gb = (float(dedicated_gpu_bytes) / (1024 ** 3)
+                  if dedicated_gpu_bytes is not None else None)
+    except (TypeError, ValueError, OverflowError):
+        return "fps"
+
+    if ram < 8 or cpus <= 4 or (gpu_gb is not None and gpu_gb < 2):
+        return "fps"
+    if ram >= 16 and cpus >= 8 and (gpu_gb is None or gpu_gb >= 4):
+        return "fancy"
+    return "fps"
 
 
 # --- 5. ПЕРЕНОС НАСТРОЕК ИЗ ДРУГИХ ЛАУНЧЕРОВ ---

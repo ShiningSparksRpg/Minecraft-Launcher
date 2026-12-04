@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 from pathlib import Path
 from urllib.parse import urlparse
@@ -23,8 +24,23 @@ def _game_dir() -> Path:
     return Path(GAME_DIR).resolve()
 
 
+def _is_reparse_point(path: Path) -> bool:
+    """Detect symlinks and Windows reparse points without following the target."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    attributes = getattr(info, "st_file_attributes", 0)
+    reparse_flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return path.is_symlink() or bool(attributes & reparse_flag)
+
+
 def _mod_dir(game_dir=None) -> Path:
-    path = (Path(game_dir).resolve() if game_dir else _game_dir()) / "mods"
+    root = Path(game_dir).expanduser() if game_dir else _game_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / "mods"
+    if _is_reparse_point(path):
+        raise ValueError("Папка модов является символической ссылкой")
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -83,6 +99,8 @@ def install_modrinth_mod(project_id: str, loader: str = "fabric", game_version: 
 
     folder = _mod_dir(game_dir)
     destination = folder / filename
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError("Мод с таким именем уже установлен. Удалите старую версию перед заменой.")
     fd, temp_name = tempfile.mkstemp(prefix=".sparky-mod-", suffix=".part", dir=folder)
     digest = hashlib.sha512()
     try:
@@ -115,6 +133,8 @@ def list_installed_mods(game_dir=None):
     result = []
     for path in sorted(folder.glob("*.jar"), key=lambda p: p.name.lower()):
         try:
+            if path.is_symlink() or not path.is_file():
+                continue
             stat = path.stat()
             result.append({"name": path.name, "size": stat.st_size, "modified": stat.st_mtime})
         except OSError:
@@ -126,8 +146,11 @@ def remove_installed_mod(filename: str, game_dir=None):
     """Remove only a direct .jar child of the launcher's mods directory."""
     if not filename or Path(filename).name != filename or not filename.lower().endswith(".jar"):
         raise ValueError("Недопустимое имя файла")
-    target = (_mod_dir(game_dir) / filename).resolve()
-    if target.parent != _mod_dir(game_dir).resolve() or not target.is_file():
+    folder = _mod_dir(game_dir)
+    target = folder / filename
+    if _is_reparse_point(target) or (os.path.lexists(target) and not target.is_file()):
+        raise ValueError("Нельзя удалять мод через символическую ссылку или reparse point")
+    if target.parent != folder or not target.is_file():
         raise FileNotFoundError("Мод не найден")
     target.unlink()
     return True
