@@ -1,4 +1,4 @@
-"""Isolated gaming-friend social service, local development only."""
+"""SparkyFriends: isolated gaming-friend service, local development only."""
 import sqlite3
 import secrets
 import hashlib
@@ -114,3 +114,50 @@ class SocialStore:
             raise SocialError("Invalid report")
         with self.db() as db:
             db.execute("INSERT OR IGNORE INTO reports(reporter,target,reason,created) VALUES(?,?,?,?)",(user,target,reason,int(time.time())))
+
+    def own_profile(self,user):
+        with self.db() as db:
+            row=db.execute("SELECT id,nick,discoverable,bio,mode,language,version FROM accounts WHERE id=?",(user,)).fetchone()
+            if not row:
+                raise SocialError("Unauthorized")
+            return dict(row)
+
+    def notifications(self,user):
+        with self.db() as db:
+            return [dict(row) for row in db.execute("SELECT id,kind,created,seen FROM notifications WHERE user_id=? ORDER BY id DESC LIMIT 50",(user,))]
+
+    def mark_seen(self,user,notification):
+        with self.db() as db:
+            db.execute("UPDATE notifications SET seen=1 WHERE id=? AND user_id=?",(notification,user))
+
+    def friends(self,user):
+        with self.db() as db:
+            return [dict(row) for row in db.execute("""
+                SELECT a.id,a.nick FROM accounts a
+                JOIN likes l ON l.recipient=a.id AND l.sender=?
+                JOIN likes r ON r.sender=a.id AND r.recipient=?
+                WHERE NOT EXISTS(SELECT 1 FROM blocks b WHERE
+                    (b.sender=? AND b.recipient=a.id) OR (b.recipient=? AND b.sender=a.id))
+                ORDER BY a.nick LIMIT 100
+            """,(user,user,user,user))]
+
+    def request_friend(self,user,target):
+        # Public discovery remains disabled; no unsolicited contact.
+        if user==target or type(target) is not int:
+            raise SocialError("Invalid target")
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            row=db.execute("SELECT discoverable FROM accounts WHERE id=?",(target,)).fetchone()
+            if not row or not row["discoverable"]:
+                raise SocialError("Player unavailable")
+            if db.execute("SELECT 1 FROM blocks WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",(user,target,target,user)).fetchone():
+                raise SocialError("Player unavailable")
+            inserted=db.execute("INSERT OR IGNORE INTO likes VALUES(?,?)",(user,target)).rowcount
+            mutual=bool(db.execute("SELECT 1 FROM likes WHERE sender=? AND recipient=?",(target,user)).fetchone())
+            if inserted and mutual:
+                db.executemany("INSERT INTO notifications(user_id,kind,created) VALUES(?,?,?)",[(user,"friend_match",int(time.time())),(target,"friend_match",int(time.time()))])
+            return mutual
+
+    def remove_friend(self,user,target):
+        with self.db() as db:
+            db.execute("DELETE FROM likes WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",(user,target,target,user))
