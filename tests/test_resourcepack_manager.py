@@ -76,7 +76,7 @@ class ResourcePackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "options.txt"
             path.write_text(
-                'resourcePacks:["vanilla","file/' + manager.PACK_NAME
+                'resourcePacks:["vanilla","file/' + manager.PACK_NAME + '"]\n',
                 + '","file/shiningsparksrpg_compatible_1.0.0.zip","file/custom.zip"]\n',
                 encoding="utf-8",
             )
@@ -162,8 +162,8 @@ class ResourcePackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "options.txt"
             path.write_text(
-                'resourcePacks:["vanilla","file/custom.zip"]\\n'
-                'resourcePacks:["vanilla","file/' + manager.PACK_NAME + '"]\\n',
+                'resourcePacks:["vanilla","file/custom.zip"]\n'
+                'resourcePacks:["vanilla","file/' + manager.PACK_NAME + '"]\n',
                 encoding="utf-8",
             )
             manager.activate_pack(folder)
