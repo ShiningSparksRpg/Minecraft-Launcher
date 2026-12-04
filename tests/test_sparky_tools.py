@@ -66,5 +66,15 @@ class SparkyToolsTests(unittest.TestCase):
             self.assertEqual((root/"bad.jar").read_bytes(),b"changed")
             self.assertFalse((root/"missing.jar").exists())
 
+    def test_low_memory_boost_matches_small_pc_budget(self):
+        from sparky_tools import extended_boost_plan
+        self.assertEqual(extended_boost_plan(2560,8192,4)["recommended_ram_mib"],1536)
+        self.assertIsNone(extended_boost_plan(2559,8192,4)["recommended_ram_mib"])
+
+    def test_repair_rejects_empty_relative_path(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):
+                inspect_file(d,"","0"*40)
+
 if __name__=="__main__":
     unittest.main()
