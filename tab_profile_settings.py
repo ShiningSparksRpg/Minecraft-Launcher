@@ -1141,19 +1141,40 @@ class ProfileAndSettingsTabs:
     def audit_game_files(self):
         from game_engine import _resolve_profile, _installed_version_id
         from installation_audit import audit_installation
+        if getattr(self, "_sparky_audit_running", False):
+            return
         try:
             version, loader, directory, _, _ = _resolve_profile(self.app.config_data)
             version_id = _installed_version_id(directory, version, loader)
             if not version_id:
-                messagebox.showwarning("Проверка Minecraft", "Установленная версия сборки не найдена. Сначала запустите установку игры.")
+                messagebox.showwarning("Sparky Repair", "Установленная версия сборки не найдена.")
                 return
-            issues = audit_installation(directory, version_id)
-            if issues:
-                messagebox.showwarning("Проверка файлов Minecraft", "\n".join(issues[:30]) + "\n\nФайлы не изменялись.")
-            else:
-                messagebox.showinfo("Проверка файлов Minecraft", "Основной JAR, JSON и библиотеки на месте. Проверка не изменяла файлы.")
         except Exception as exc:
-            messagebox.showerror("Проверка файлов Minecraft", str(exc))
+            messagebox.showerror("Sparky Repair", str(exc))
+            return
+        import queue
+        results = queue.Queue()
+        self._sparky_audit_running = True
+        def worker():
+            try:
+                results.put((True, audit_installation(directory, version_id)))
+            except Exception as exc:
+                results.put((False, str(exc)))
+        def poll():
+            try:
+                ok, result = results.get_nowait()
+            except queue.Empty:
+                self.app.after(150, poll)
+                return
+            self._sparky_audit_running = False
+            if not ok:
+                messagebox.showerror("Sparky Repair", result, parent=self.app)
+            elif result:
+                messagebox.showwarning("Sparky Repair", "\n".join(result[:30]) + f"\n\nВсего замечаний: {len(result)}. Файлы не изменялись.", parent=self.app)
+            else:
+                messagebox.showinfo("Sparky Repair", "Проверка основных файлов завершена. Замечаний нет. Файлы не изменялись.", parent=self.app)
+        threading.Thread(target=worker, daemon=True).start()
+        self.app.after(150, poll)
 
     def check_mods(self):
         from game_engine import _resolve_profile
