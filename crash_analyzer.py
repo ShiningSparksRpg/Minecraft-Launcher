@@ -17,7 +17,7 @@ SIGNALS = (
      "Ошибка загрузки или сети. Проверьте соединение и повторите попытку."),
     (("mixin apply failed", "mixinapplyerror", "injection failure"), "mixins",
      "Ошибка Mixin: проверьте совместимость версий модов, Fabric/Forge и Minecraft."),
-    (("noClassDefFoundError", "ClassNotFoundException"), "dependencies",
+    (("noclassdeffounderror", "classnotfoundexception"), "dependencies",
      "Не найден класс Java. Возможна отсутствующая библиотека или зависимость мода."),
     (("rendering overlay", "tessellator", "shader compilation"), "graphics",
      "Ошибка рендеринга или шейдера. Отключите дополнительные шейдеры и проверьте моды графики."),
