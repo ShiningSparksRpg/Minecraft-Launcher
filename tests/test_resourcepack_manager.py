@@ -139,5 +139,41 @@ class ResourcePackTests(unittest.TestCase):
             self.assertNotIn("file/" + compatible_name, options)
 
 
+    def test_rejects_pack_path_traversal(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(ValueError):
+                manager.activate_pack(folder, pack_name="../outside.zip")
+
+    def test_rejects_symlinked_options_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            outside = root / "outside.txt"
+            outside.write_text("resourcePacks:[\\"vanilla\\"]\\n", encoding="utf-8")
+            options = root / "options.txt"
+            try:
+                options.symlink_to(outside)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable")
+            with self.assertRaises(ValueError):
+                manager.activate_pack(folder)
+            self.assertIn("vanilla", outside.read_text(encoding="utf-8"))
+
+    def test_duplicate_resourcepack_keys_are_normalized(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "options.txt"
+            path.write_text(
+                'resourcePacks:["vanilla","file/custom.zip"]\\n'
+                'resourcePacks:["vanilla","file/' + manager.PACK_NAME + '"]\\n',
+                encoding="utf-8",
+            )
+            manager.activate_pack(folder)
+            lines = [line for line in path.read_text(encoding="utf-8").splitlines()
+                     if line.startswith("resourcePacks:")]
+            self.assertEqual(len(lines), 1)
+            packs = json.loads(lines[0][len("resourcePacks:"):])
+            self.assertEqual(packs.count("file/" + manager.PACK_NAME), 1)
+            self.assertIn("file/custom.zip", packs)
+
+
 if __name__ == "__main__":
     unittest.main()
