@@ -146,9 +146,11 @@ def run_minecraft(config_data, callbacks, finish_callback):
         import psutil
         from memory_manager import calculate_ram
 
+        memory = psutil.virtual_memory()
         requested_mb, ram_mb = calculate_ram(
             requested_ram,
-            psutil.virtual_memory().available
+            memory.available,
+            memory.total
         )
 
         ram_gb = round(ram_mb / 1024, 2)
