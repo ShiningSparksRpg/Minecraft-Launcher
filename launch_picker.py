@@ -151,7 +151,7 @@ def open_picker(parent, title, rows, on_select, *, action_text=None, action=None
     state = {"rows": list(rows)}
     ctk.CTkLabel(window, text=title, font=("Arial", 19, "bold"),
                  text_color="#24577D").pack(anchor="w", padx=18, pady=(14, 6))
-    search = ctk.CTkEntry(window, placeholder_text="Поиск…", height=34)
+    search = ctk.CTkEntry(window, placeholder_text="Поиск…", height=38, corner_radius=9, border_color="#D4E7F2", fg_color="#FFFFFF", text_color="#17364D")
     search.pack(fill="x", padx=16, pady=(0, 7))
     info = ctk.CTkLabel(window, text=notice, text_color="#58788F", wraplength=435, justify="left")
     info.pack(fill="x", padx=16)
@@ -179,15 +179,17 @@ def open_picker(parent, title, rows, on_select, *, action_text=None, action=None
         if not matches:
             ctk.CTkLabel(listing, text="Ничего не найдено", text_color="#58788F").pack(pady=18)
         for item in matches[:80]:
-            button = ctk.CTkButton(listing,
+            card = ctk.CTkFrame(listing, fg_color="#C8E8FA" if item.selected else "#F4FAFE", corner_radius=9)
+            card.pack(fill="x", padx=4, pady=3)
+            button = ctk.CTkButton(card,
                 text=("✓  " if item.selected else "") + short_label(item.title, 54),
-                height=32, anchor="w", corner_radius=7,
-                fg_color="#C8E8FA" if item.selected else "#EAF7FF",
+                height=34, anchor="w", corner_radius=8, font=("Arial", 13, "bold"),
+                fg_color="transparent",
                 hover_color="#D0ECFC", text_color="#17364D",
                 command=lambda choice=item: select(choice))
             button.pack(fill="x", padx=4, pady=(4, 0))
             if item.subtitle:
-                ctk.CTkLabel(listing, text=short_label(item.subtitle, 110), anchor="w",
+                ctk.CTkLabel(card, text=short_label(item.subtitle, 110), anchor="w",
                     text_color="#58788F", wraplength=380, justify="left").pack(fill="x", padx=12, pady=(0, 4))
 
     def set_rows(new_rows, new_notice=""):

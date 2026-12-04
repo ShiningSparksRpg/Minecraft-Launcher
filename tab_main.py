@@ -119,7 +119,7 @@ class MainAndAddonsTabs:
         self.refresh_ranking()
 
     def build_launch_bar(self, parent):
-        bar = ctk.CTkFrame(parent, fg_color="#FFFFFF", corner_radius=14)
+        bar = ctk.CTkFrame(parent, fg_color="#FFFFFF", corner_radius=14, border_width=1, border_color="#D4E7F2")
         bar.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 8))
         row = ctk.CTkFrame(bar, fg_color="transparent")
         row.pack(fill="x", padx=10, pady=(7, 3))
@@ -133,8 +133,9 @@ class MainAndAddonsTabs:
         self.account_choice = ctk.CTkOptionMenu(row, values=["Player"], width=112,
                                                 command=self.choose_account)
         self.account_choice.grid(row=1, column=0, sticky="ew", padx=4)
-        style = dict(height=36, fg_color="#EAF7FF", hover_color="#D0ECFC",
-                     text_color="#17364D", anchor="w", corner_radius=8)
+        style = dict(height=39, fg_color="#F4FAFE", hover_color="#C8E8FA",
+                     text_color="#17364D", anchor="w", corner_radius=9, border_width=1,
+                     border_color="#D4E7F2", font=("Arial", 13, "bold"))
         self.profile_choice = ctk.CTkButton(row, text="Версия 1.21.11  ▾", width=170,
                                             command=self.open_version_picker, **style)
         self.profile_choice.grid(row=1, column=1, sticky="ew", padx=4)
@@ -142,7 +143,7 @@ class MainAndAddonsTabs:
                                            command=self.open_server_picker, **style)
         self.server_choice.grid(row=1, column=2, sticky="ew", padx=4)
         self.play_button = ctk.CTkButton(row, text="ИГРАТЬ", width=124, height=42,
-            fg_color="#398BC1", hover_color="#2678AF", font=("Arial", 18, "bold"),
+            fg_color="#287EAE", hover_color="#216C99", font=("Arial", 18, "bold"),
             command=self.start_launch)
         self.play_button.grid(row=0, column=3, rowspan=2, padx=(8, 4), sticky="ns")
         target = ctk.CTkFrame(bar, fg_color="transparent")
@@ -156,14 +157,37 @@ class MainAndAddonsTabs:
             command=lambda: self.app.show_tab("servers")).pack(side="right", padx=3)
         ctk.CTkButton(target, text="История", width=65, height=26,
             command=self.show_connection_history).pack(side="right", padx=3)
-        self.status_label = ctk.CTkLabel(bar, text="Готов к запуску", text_color="#58788F", wraplength=650)
-        self.status_label.pack(fill="x", padx=12)
-        self.percent_label = ctk.CTkLabel(bar, text="0%")
-        self.percent_label.pack(side="right", padx=12)
-        self.progress_bar = ctk.CTkProgressBar(bar, progress_color="#69BFEA")
+        status = ctk.CTkFrame(bar, fg_color="transparent")
+        status.pack(fill="x", padx=14, pady=(3, 0))
+        self.status_label = ctk.CTkLabel(status, text="Готов к запуску", text_color="#58788F",
+                                         wraplength=580, anchor="w", justify="left")
+        self.status_label.pack(side="left", fill="x", expand=True)
+        self.percent_label = ctk.CTkLabel(status, text="0%", font=("Arial", 11, "bold"), text_color="#287EAE")
+        self.percent_label.pack(side="right", padx=4)
+        self.progress_bar = ctk.CTkProgressBar(bar, height=6, fg_color="#E1EFF7", progress_color="#287EAE")
         self.progress_bar.set(0)
-        self.progress_bar.pack(fill="x", padx=12, pady=5)
+        self.progress_bar.pack(fill="x", padx=14, pady=(2, 4))
+        self.memory_label = ctk.CTkLabel(bar, text="", anchor="w", text_color="#58788F",
+                                        font=("Arial", 11), wraplength=650, justify="left")
+        self.memory_label.pack(fill="x", padx=14, pady=(0, 7))
         self.sync_launch_bar()
+        self.refresh_memory_status()
+
+    def refresh_memory_status(self):
+        if self.app._closing:
+            return
+        try:
+            import psutil
+            from memory_manager import memory_status
+            memory = psutil.virtual_memory()
+            status = memory_status(memory.available, memory.total)
+            detail = f"ОЗУ: свободно {status['available_mib']} МБ · нужно {status['required_mib']} МБ"
+            if status["shortfall_mib"]:
+                detail += f" · освободите {status['shortfall_mib']} МБ"
+            self.memory_label.configure(text=detail, text_color="#A34450" if status["shortfall_mib"] else "#58788F")
+        except Exception:
+            self.memory_label.configure(text="Не удалось проверить доступную память", text_color="#58788F")
+        self.app.after(5000, self.refresh_memory_status)
 
     def _server_picker_rows(self):
         return server_rows(list_servers(), [
@@ -521,15 +545,15 @@ class MainAndAddonsTabs:
         if not rows:
             ctk.CTkLabel(self.servers_list, text="Ничего не найдено. Добавьте сервер или измените поиск.").pack(pady=18)
         for server in rows:
-            row = ctk.CTkFrame(self.servers_list, fg_color="#E5F4FC", corner_radius=8)
+            row = ctk.CTkFrame(self.servers_list, fg_color="#FFFFFF", corner_radius=12, border_width=1, border_color="#D4E7F2")
             row.pack(fill="x", padx=5, pady=4)
             info = ctk.CTkFrame(row, fg_color="transparent")
             info.pack(side="left", fill="x", expand=True, padx=10, pady=7)
             ctk.CTkLabel(info, text=server["name"], font=("Arial", 14, "bold"), anchor="w").pack(fill="x")
             ctk.CTkLabel(info, text=server["address"] + (f" · {server.get('players_online', 0)}/{server.get('players_max') or '?'} игроков" if server.get("online") else "") + (" · " + server["version"] if server.get("version") else ""), text_color="#58788F", anchor="w").pack(fill="x")
-            ctk.CTkButton(row, text="Проверить", width=82, command=lambda a=server["address"]: self.check_server_async(a)).pack(side="right", padx=3)
+            ctk.CTkButton(row, text="Проверить", width=82, fg_color="#F4FAFE", hover_color="#C8E8FA", text_color="#17364D", command=lambda a=server["address"]: self.check_server_async(a)).pack(side="right", padx=3)
             ctk.CTkButton(row, text="★" if server.get("favorite") else "☆", width=38, command=lambda a=server["address"]: self._toggle_server_favorite(a)).pack(side="right", padx=3)
-            ctk.CTkButton(row, text="Играть", width=68, command=lambda item=server: self.select_smart_server(item)).pack(side="right", padx=3)
+            ctk.CTkButton(row, text="Играть", width=68, fg_color="#287EAE", hover_color="#216C99", command=lambda item=server: self.select_smart_server(item)).pack(side="right", padx=3)
             if server.get("source") == "local":
                 ctk.CTkButton(row, text="×", width=32, fg_color="#C65B67", command=lambda a=server["address"]: self._remove_server(a)).pack(side="right", padx=3)
 

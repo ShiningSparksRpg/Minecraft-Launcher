@@ -136,8 +136,8 @@ class SparkyLauncher(ctk.CTk):
         self.tab_play = ctk.CTkFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
         self.tab_addons = self._new_page()
         self.tab_servers = self._new_page()
-        self.tab_accounts = self._new_page()
-        self.tab_settings = self._new_page()
+        self.tab_accounts = ctk.CTkScrollableFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
+        self.tab_settings = ctk.CTkScrollableFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
 
         main_tabs = MainAndAddonsTabs(self)
         self.main_tabs = main_tabs

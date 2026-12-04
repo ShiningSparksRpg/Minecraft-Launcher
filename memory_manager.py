@@ -27,6 +27,19 @@ def calculate_ram(requested_gb, available_bytes, total_bytes=None):
         requested = 4096
 
     requested = max(2048, min(requested, 16384))
+    available, reserve = memory_limits(available_bytes, total_bytes)
+
+    budget = available - reserve
+    if budget < 2048:
+        raise InsufficientMemoryError(available, reserve)
+
+    allocated = min(requested, budget)
+    allocated = (allocated // 128) * 128
+    return requested, allocated
+
+
+def memory_limits(available_bytes, total_bytes=None):
+    """The same memory budget for the launch guard and visible UI."""
     available = max(0, int(available_bytes // MIB))
 
     # Keep at least 1 GiB free; on larger machines reserve 20% of physical RAM.
@@ -37,11 +50,11 @@ def calculate_ram(requested_gb, available_bytes, total_bytes=None):
             reserve = max(reserve, int(total_mb * 0.20))
         except (TypeError, ValueError, OverflowError):
             pass
+    return available, reserve
 
-    budget = available - reserve
-    if budget < 2048:
-        raise InsufficientMemoryError(available, reserve)
 
-    allocated = min(requested, budget)
-    allocated = (allocated // 128) * 128
-    return requested, allocated
+def memory_status(available_bytes, total_bytes=None):
+    available, reserve = memory_limits(available_bytes, total_bytes)
+    required = 2048 + reserve
+    return {"available_mib": available, "required_mib": required,
+            "shortfall_mib": max(0, required - available)}
