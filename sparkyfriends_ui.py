@@ -173,7 +173,12 @@ class FriendsContent:
         entry=ctk.CTkEntry(self.cards,placeholder_text="Никнейм игрока")
         entry.pack(fill="x",padx=8,pady=8)
         def run():
-            self.request_async("/players?"+urlencode({"q":entry.get()}),None,lambda response:render(response["data"]))
+            query=entry.get().strip()
+            if len(query)<2:
+                self.status.configure(text="Введите не менее двух символов для поиска.")
+                entry.focus_set()
+                return
+            self.request_async("/players?"+urlencode({"q":query}),None,lambda response:render(response["data"]))
         def render(players):
             for widget in results.winfo_children():
                 widget.destroy()
@@ -214,6 +219,8 @@ class FriendsContent:
         self.reset_cards()
         phrases={"hello":"Привет!","play_together":"Поиграем вместе?","ready":"Готов!","thanks":"Спасибо!","good_game":"Хорошая игра!","later":"Позже"}
         self.buttons(self.card("Игровой чат","Только готовые фразы"),[("Обновить",lambda:self.chat(target))])
+        if not rows:
+            self.card("Начните общение","Здесь появится история ваших игровых сообщений.")
         for item in reversed(rows):
             self.card("Друг" if item["sender"]==target else "Вы",phrases.get(item["phrase"],"Сообщение"))
         for code,label in phrases.items():
@@ -225,6 +232,8 @@ class FriendsContent:
     def render_parties(self,rows,friends):
         self.reset_cards()
         self.button(self.cards,"Создать RPG-группу",lambda:self.mutate("/parties/create",{"mode":"rpg"},self.parties)).pack(pady=6)
+        if not rows:
+            self.card("Вы пока не состоите в группах","Создайте RPG-группу и пригласите друзей.")
         for party in rows:
             pid=party["id"]
             frame=self.card("Группа "+str(pid),party["mode"])
