@@ -218,6 +218,10 @@ class ProfileAndSettingsTabs:
                 backup_dir.mkdir(parents=True, exist_ok=True)
                 stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
                 backup_path = backup_dir / f"mods-before-update-{stamp}.zip"
+                suffix = 2
+                while backup_path.exists():
+                    backup_path = backup_dir / f"mods-before-update-{stamp}-{suffix}.zip"
+                    suffix += 1
                 create_recovery_snapshot(game_dir, backup_path)
                 updated, failed = [], []
                 for item in available:
