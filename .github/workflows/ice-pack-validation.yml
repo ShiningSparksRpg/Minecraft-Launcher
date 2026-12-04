@@ -1,7 +1,7 @@
 name: Sparky resurspack validation
 "on":
   push:
-    branches: [game-readiness-1.0.19-panorama]
+    branches: [game-readiness-1.0.20-branding]
 permissions:
   contents: read
 jobs:
@@ -13,12 +13,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install Pillow
+      - run: python -m pip install Pillow psutil
       - run: python -m unittest discover -s tests -p test_ice_pack.py -v
       - name: Validate pack metadata and paths against official Minecraft Java client
         run: |
           python - <<'PY'
           import hashlib, io, json, zipfile
+          from PIL import Image
           from urllib.request import urlopen
           from pathlib import Path
           import ice_pack
@@ -40,6 +41,12 @@ jobs:
                   path=ice_pack.PANORAMA_ROOT+f"panorama_{i}.png"
                   assert path in z.namelist(),path
                   print("Official panorama face verified:",path)
+              entries=ice_pack.pack_entries()
+              for path in list(ice_pack.settings_sprites())+[ice_pack.TITLE_ROOT+"minecraft.png",ice_pack.TITLE_ROOT+"mojangstudios.png"]:
+                  assert path in z.namelist(),path
+                  with Image.open(io.BytesIO(z.read(path))) as vanilla, Image.open(io.BytesIO(entries[path])) as custom:
+                      assert vanilla.size==custom.size,(path,vanilla.size,custom.size)
+                  print("Official GUI texture dimensions verified:",path)
               version=json.loads(z.read("version.json"))
               pack=version["pack_version"]
               assert (pack["resource_major"],pack["resource_minor"])==ice_pack.PACK_FORMAT

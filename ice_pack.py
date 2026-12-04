@@ -7,7 +7,7 @@ from pathlib import Path
 import tempfile
 import zipfile
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps, ImageFont
 
 GAME_VERSION = "1.21.11"
 PACK_NAME = "Sparky resurspack.zip"
@@ -15,6 +15,7 @@ PACK_FORMAT = (75, 0)
 PANORAMA_ROOT = "assets/minecraft/textures/gui/title/background/"
 PANORAMA_SIZE = 512
 WIDGET_ROOT = "assets/minecraft/textures/gui/sprites/widget/"
+TITLE_ROOT = "assets/minecraft/textures/gui/title/"
 BUTTON_STATES = {
     "button.png": ((37, 85, 123), (52, 104, 143), (152, 211, 240)),
     "button_highlighted.png": ((35, 91, 135), (55, 116, 164), (210, 241, 255)),
@@ -99,16 +100,94 @@ def panorama_faces():
         yield PANORAMA_ROOT+f"panorama_{face}.png",png(im.resize((PANORAMA_SIZE,PANORAMA_SIZE),Image.Resampling.NEAREST))
 
 
+
+def mascot_art(size):
+    """Use the existing project-owned launcher artwork, not a new character."""
+    from config import resource_path
+    with Image.open(resource_path("default_bg.png")) as source:
+        image=source.convert("RGB")
+        w,h=image.size
+        # The approved mascot occupies the left-center of the original artwork.
+        crop=image.crop((round(w*.15),round(h*.15),round(w*.65),round(h*.82)))
+        return ImageOps.fit(crop,size,Image.Resampling.LANCZOS)
+
+
+def mascot_badge(side):
+    mask=Image.new("L",(side,side),0)
+    ImageDraw.Draw(mask).rounded_rectangle((1,1,side-2,side-2),radius=side//5,fill=255)
+    art=mascot_art((side,side)).convert("RGBA")
+    art.putalpha(mask)
+    return art
+
+
+def branded_title():
+    image=Image.new("RGBA",(1024,256))
+    image.alpha_composite(mascot_badge(148),(12,9))
+    d=ImageDraw.Draw(image)
+    for label, y, size in (("SPARKY",2,108),("LAUNCHER",103,51)):
+        font=ImageFont.load_default(size=size)
+        d.text((188,y+5),label,font=font,fill="#24577D",stroke_width=5,stroke_fill="#143C60")
+        d.text((188,y),label,font=font,fill="#E4F6FF",stroke_width=3,stroke_fill="#2D70A5")
+    return png(image)
+
+
+def loading_logo():
+    # Minecraft's loading texture stores the two 512x256 horizontal halves
+    # of the logo one above the other in a 512x512 atlas.
+    wide=Image.new("RGBA",(1024,256))
+    wide.alpha_composite(mascot_badge(196),(18,26))
+    d=ImageDraw.Draw(wide)
+    for label, y, size in (("SPARKY",10,116),("LAUNCHER",132,83)):
+        font=ImageFont.load_default(size=size)
+        d.text((246,y),label,font=font,fill="#FFFFFF",stroke_width=3,stroke_fill="#24577D")
+    atlas=Image.new("RGBA",(512,512))
+    atlas.paste(wide.crop((0,0,512,256)),(0,0))
+    atlas.paste(wide.crop((512,0,1024,256)),(0,256))
+    return png(atlas)
+
+
+def panel_sprite(size, fill, border, mark=False):
+    im=Image.new("RGBA",size)
+    d=ImageDraw.Draw(im)
+    w,h=size
+    d.rectangle((0,0,w-1,h-1),fill=fill,outline="#183E5A")
+    d.rectangle((1,1,w-2,h-2),outline=border)
+    if mark:
+        d.line([(4,h//2),(w//2-1,h-5),(w-4,4)],fill="#F4FBFF",width=3)
+    return png(im)
+
+
+def settings_sprites():
+    base=(36,76,108,255)
+    edge=(140,200,232,255)
+    focus=(220,247,255,255)
+    out={}
+    out["slider.png"]=panel_sprite((200,20),base,edge)
+    out["slider_handle.png"]=panel_sprite((8,20),(76,151,203,255),edge)
+    out["slider_handle_highlighted.png"]=panel_sprite((8,20),(111,178,223,255),focus)
+    out["text_field.png"]=panel_sprite((200,20),base,edge)
+    out["text_field_highlighted.png"]=panel_sprite((200,20),base,focus)
+    for selected in (False,True):
+        for hovered in (False,True):
+            name="checkbox"+("_selected" if selected else "")+("_highlighted" if hovered else "")+".png"
+            out[name]=panel_sprite((20,20),(41,113,160,255) if selected else base,
+                                   focus if hovered else edge,selected)
+    return {WIDGET_ROOT+k:v for k,v in out.items()}
+
+
 def pack_entries():
     metadata={"pack":{"description":"Sparky resurspack",
                       "min_format":list(PACK_FORMAT),"max_format":list(PACK_FORMAT)}}
     entries={"pack.mcmeta":json.dumps(metadata,ensure_ascii=False).encode("utf-8"),
-             "pack.png":pack_icon(),
+             "pack.png":png(mascot_badge(64)),
+             TITLE_ROOT+"minecraft.png":branded_title(),
+             TITLE_ROOT+"mojangstudios.png":loading_logo(),
              "assets/minecraft/texts/splashes.txt":(
                  "Sparky Launcher!\nStay frosty!\nA little spark of adventure!\n"
              ).encode("utf-8")}
     for name,palette in BUTTON_STATES.items():
         entries[WIDGET_ROOT+name]=button_texture(*palette)
+    entries.update(settings_sprites())
     entries.update(panorama_faces())
     return entries
 

@@ -22,6 +22,20 @@ class IcePackTests(unittest.TestCase):
             for name in p.BUTTON_STATES:
                 with Image.open(io.BytesIO(z.read(p.WIDGET_ROOT+name))) as im:
                     self.assertEqual(im.size,(200,20));self.assertEqual(im.mode,"RGBA")
+    def test_branding_and_settings_sprites(self):
+        entries=p.pack_entries()
+        expected={p.TITLE_ROOT+"minecraft.png":(1024,256),p.TITLE_ROOT+"mojangstudios.png":(512,512),"pack.png":(64,64)}
+        for path in p.settings_sprites():
+            expected[path]=(8,20) if "slider_handle" in path else (20,20) if "checkbox" in path else (200,20)
+        for path,size in expected.items():
+            with Image.open(io.BytesIO(entries[path])) as im:
+                self.assertEqual(im.size,size,path)
+                self.assertEqual(im.mode,"RGBA",path)
+                self.assertIsNotNone(im.getbbox(),path)
+        with Image.open(io.BytesIO(entries[p.TITLE_ROOT+"minecraft.png"])) as im:
+            self.assertTrue(im.crop((0,0,165,170)).getbbox())
+            self.assertTrue(im.crop((180,0,1024,180)).getbbox())
+
     def test_panorama_faces_and_seams(self):
         faces=dict(p.panorama_faces())
         self.assertEqual(len(faces),6)
