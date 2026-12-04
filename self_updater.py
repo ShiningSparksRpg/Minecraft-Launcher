@@ -97,23 +97,23 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
     log_path = folder / "update.log"
     handle, script_name = tempfile.mkstemp(prefix="sparky-update-", suffix=".ps1", dir=folder)
     try:
-        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\\n") as stream:
+        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\n") as stream:
             stream.write(script)
         powershell = shutil.which("powershell.exe") or shutil.which("powershell")
         if not powershell:
             raise FileNotFoundError("Windows PowerShell was not found")
         with log_path.open("a", encoding="utf-8") as log_stream:
-            log_stream.write("\\nPython handoff starting at " + time.strftime("%Y-%m-%d %H:%M:%S") + "\\n")
-            log_stream.write(f"Installer: {installer}\\nExecutable: {executable}\\nInstall dir: {install_dir}\\nPID: {pid}\\n")
+            log_stream.write("\nPython handoff starting at " + time.strftime("%Y-%m-%d %H:%M:%S") + "\n")
+            log_stream.write(f"Installer: {installer}\nExecutable: {executable}\nInstall dir: {install_dir}\nPID: {pid}\n")
             log_stream.flush()
             flags = getattr(subprocess, "DETACHED_PROCESS", 0x00000008) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
             process = subprocess.Popen([powershell, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script_name], stdin=subprocess.DEVNULL, stdout=log_stream, stderr=subprocess.STDOUT, close_fds=True, creationflags=flags)
-            log_stream.write(f"PowerShell helper PID: {process.pid}\\n")
+            log_stream.write(f"PowerShell helper PID: {process.pid}\n")
             log_stream.flush()
     except Exception as exc:
         try:
             with log_path.open("a", encoding="utf-8") as log_stream:
-                log_stream.write(f"HANDOFF ERROR: {type(exc).__name__}: {exc}\\n")
+                log_stream.write(f"HANDOFF ERROR: {type(exc).__name__}: {exc}\n")
             Path(script_name).unlink(missing_ok=True)
         except OSError:
             pass
