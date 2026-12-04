@@ -12,14 +12,26 @@ def load_public_servers():
 
 
 def merge_servers(local, public):
-    """Deduplicate by address and preserve local favorite flags."""
+    """Deduplicate canonical host/port while preserving favorites and public metadata."""
+    from server_version import parse_server_address
     result = {}
-    for item in public:
-        address = item.get('address', '').strip().lower()
-        if address:
-            result[address] = dict(item, address=address, favorite=False, source='sparky')
-    for item in local:
-        address = item.get('address', '').strip().lower()
-        if address:
-            result[address] = {**result.get(address, {}), **item, 'address': address, 'source': 'local'}
+    for items, source in ((public, "sparky"), (local, "local")):
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            address = item.get("address")
+            if not isinstance(address, str):
+                continue
+            address = address.strip().lower()
+            try:
+                identity = parse_server_address(address)
+            except ValueError:
+                continue
+            previous = result.get(identity, {})
+            if source == "sparky" and previous:
+                continue
+            row = {**previous, **item, "address": address, "source": source}
+            row["name"] = str(row.get("name") or address)
+            row["favorite"] = bool(item.get("favorite") or previous.get("favorite")) if source == "local" else False
+            result[identity] = row
     return list(result.values())

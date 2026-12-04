@@ -85,9 +85,12 @@ def _installed_version_id(game_dir: str, minecraft_version: str, loader: str) ->
         if loader == "quilt" and "quilt" in low:
             found = version_id
             break
-    if len(_INSTALLED_VERSION_CACHE) >= MAX_INSTALLED_VERSION_CACHE:
-        _INSTALLED_VERSION_CACHE.clear()
-    _INSTALLED_VERSION_CACHE[key] = found
+    # Never cache a failed scan: a partially installed version may finish
+    # writing its metadata without creating a new versions directory.
+    if found:
+        if len(_INSTALLED_VERSION_CACHE) >= MAX_INSTALLED_VERSION_CACHE:
+            _INSTALLED_VERSION_CACHE.clear()
+        _INSTALLED_VERSION_CACHE[key] = found
     return found
 
 
@@ -120,6 +123,16 @@ def _install_game(minecraft_version: str, loader: str, game_dir: str, callbacks:
     try:
         if loader == "vanilla":
             mclib.install.install_minecraft_version(minecraft_version, str(game_root), callback=callbacks)
+        elif loader in ("neoforge", "quilt") and getattr(mclib, "mod_loader", None) is not None:
+            # The unified API returns the actual installed ID (NeoForge IDs need not contain the Minecraft release).
+            version_id = mclib.mod_loader.get_mod_loader(loader).install(
+                minecraft_version, str(game_root), callback=callbacks, java=java_path)
+            if not isinstance(version_id, str) or not re.fullmatch(r"[A-Za-z0-9_.+\\-]+", version_id) or version_id in (".", ".."):
+                raise RuntimeError("Установщик вернул некорректный идентификатор версии.")
+            if not any(isinstance(item, dict) and item.get("id") == version_id
+                       for item in mclib.utils.get_installed_versions(str(game_root))):
+                raise RuntimeError("Установщик не создал ожидаемый профиль Minecraft.")
+            return version_id
         elif loader == "fabric":
             _call_loader_installer(mclib.fabric.install_fabric, minecraft_version, str(game_root), callbacks, java_path)
         elif loader == "forge":
@@ -176,29 +189,53 @@ def run_minecraft(config_data, callbacks, finish_callback):
         minecraft_version, loader, game_dir, requested_ram, profile_java = _resolve_profile(config_data)
         if not re.fullmatch(r"\d{1,2}\.\d{1,2}(?:\.\d{1,3})?", str(minecraft_version)):
             raise ValueError("Некорректная версия Minecraft в выбранной сборке.")
+        target_server = str(config_data.get("selected_server_host") or "").strip()
+        if target_server:
+            from server_version import server_profile_id
+            server_profile_id(target_server, minecraft_version, loader)
+        # Refuse an impossible launch before downloading large game files.
+        import psutil
+        from memory_manager import calculate_ram
+
+        stage = "Проверка свободной памяти"
+        initial_memory = psutil.virtual_memory()
+        calculate_ram(requested_ram, initial_memory.available, initial_memory.total)
+        from recovery_manager import _is_reparse
+        stage = "Проверка игровой папки"
+        root = Path(game_dir).expanduser()
+        if _is_reparse(root):
+            raise RuntimeError("Игровая папка является ссылкой или junction.")
+        for name in ("versions", "libraries", "assets", "logs", "runtime", "mods"):
+            if _is_reparse(root / name):
+                raise RuntimeError(f"Папка {name} является ссылкой или junction.")
         os.makedirs(game_dir, exist_ok=True)
 
         from java_runtime import required_java_for_version
-        required_java = required_java_for_version(minecraft_version)
+        from runtime_install import read_java_spec, ensure_runtime
+        stage = "Требования Java"
+        java_spec = read_java_spec(minecraft_version, game_dir)
+        required_java = java_spec[1] if java_spec else required_java_for_version(minecraft_version)
         stage = "Поиск Java"
-        java_path, java_version = find_java(required_java, required_java)
+        java_path, java_version = None, None
         if profile_java and os.path.isfile(profile_java):
             from java_runtime import java_major
             custom_major = java_major(profile_java)
             if custom_major == required_java:
                 java_path, java_version = profile_java, custom_major
         if not java_path:
-            from runtime_install import ensure_runtime
-            java_path, java_version = ensure_runtime(minecraft_version, game_dir, required_java, callbacks, mclib)
+            java_path, java_version = find_java(required_java, required_java)
+        if not java_path:
+            java_path, java_version = ensure_runtime(
+                minecraft_version, game_dir, java_spec[1] if java_spec else None, callbacks, mclib
+            )
 
         stage = "Установка Minecraft и загрузчика"
         target_version = _installed_version_id(game_dir, minecraft_version, loader)
         if not target_version:
             target_version = _install_game(minecraft_version, loader, game_dir, callbacks, java_path)
 
-        import psutil
-        from memory_manager import calculate_ram
-
+        # Memory pressure may change during installation, so check again.
+        stage = "Проверка свободной памяти"
         memory = psutil.virtual_memory()
         requested_mb, ram_mb = calculate_ram(
             requested_ram,
@@ -208,7 +245,9 @@ def run_minecraft(config_data, callbacks, finish_callback):
 
         ram_gb = round(ram_mb / 1024, 2)
 
-        if ram_mb < requested_mb:
+        if ram_mb < 2048:
+            callbacks["setStatus"](f"Облегчённый режим: {ram_mb} МБ Java. Возможны задержки и вылеты тяжёлых сборок.")
+        elif ram_mb < requested_mb:
             callbacks["setStatus"](
                 f"RAM ограничена: {ram_mb} из {requested_mb} МБ. "
                 "Недостаточно свободной памяти."
@@ -241,12 +280,15 @@ def run_minecraft(config_data, callbacks, finish_callback):
             except Exception:
                 # Local/offline profiles remain usable; premium auth is never faked.
                 pass
-        # Verify the executable before starting Minecraft.
+        # Installation may have supplied more accurate Java requirements.
+        stage = "Проверка Java перед запуском"
+        installed_spec = read_java_spec(minecraft_version, game_dir)
+        expected_java = installed_spec[1] if installed_spec else java_version
         from java_runtime import java_major as verify_java_major
-        if not java_path or not Path(java_path).is_file() or verify_java_major(str(java_path)) != java_version:
-            from runtime_install import ensure_runtime
+        if (not java_path or not Path(java_path).is_file() or
+                java_version != expected_java or verify_java_major(str(java_path)) != expected_java):
             java_path, java_version = ensure_runtime(
-                minecraft_version, game_dir, None, callbacks, mclib
+                minecraft_version, game_dir, expected_java, callbacks, mclib
             )
 
         java_path = str(Path(java_path).resolve())
@@ -254,14 +296,24 @@ def run_minecraft(config_data, callbacks, finish_callback):
         if not Path(java_path).is_file():
             raise RuntimeError("Исполняемый файл Java не найден.")
 
+        stage = "Диагностика модов"
+        mod_warnings = []
+        try:
+            from mod_diagnostics import inspect_mods
+            mod_warnings = inspect_mods(game_dir, loader)
+        except (OSError, ValueError):
+            mod_warnings = [("mods", "Не удалось выполнить диагностику модов")]
+        # Warnings are advisory: do not remove or disable user mods.
+        if mod_warnings:
+            callbacks["setStatus"](f"Моды: обнаружено предупреждений — {len(mod_warnings)}")
+
         options = {
             "username": nickname,
             "uuid": stored_uuid,
             "token": access_token,
-            "jvmArguments": [f"-Xmx{ram_mb}M", "-Xms1G"],
+            "jvmArguments": [f"-Xmx{ram_mb}M", "-Xms512M"],
             "executablePath": java_path,
         }
-        target_server = str(config_data.get("selected_server_host") or "").strip()
         if target_server:
             options["quickPlayMultiplayer"] = target_server
 
@@ -272,6 +324,17 @@ def run_minecraft(config_data, callbacks, finish_callback):
         else:
             stage = "Настройка ресурспаков"
             activate_pack(game_dir, enabled=False)
+
+        # Resource preparation and account refresh can take time. Recalculate
+        # immediately before command creation, not only before installation.
+        stage = "Проверка свободной памяти"
+        final_memory = psutil.virtual_memory()
+        _, final_ram_mb = calculate_ram(requested_ram, final_memory.available, final_memory.total)
+        ram_mb = min(ram_mb, final_ram_mb)
+        ram_gb = round(ram_mb / 1024, 2)
+        options["jvmArguments"] = [f"-Xmx{ram_mb}M", "-Xms512M"]
+        if ram_mb < 2048:
+            callbacks["setStatus"](f"Запуск с ограниченной памятью: {ram_mb} МБ Java. Возможны задержки.")
 
         callbacks["setMax"](100)
         callbacks["setProgress"](100)
@@ -308,6 +371,10 @@ def run_minecraft(config_data, callbacks, finish_callback):
         with log_path.open("a", encoding="utf-8", errors="replace") as game_log:
             stage = "Запуск процесса Java"
             game_log.write(f"Java executable: {java_path}\n")
+            for filename, reason in mod_warnings[:100]:
+                clean_filename = str(filename).replace("\r", " ").replace("\n", " ")[:255]
+                clean_reason = str(reason).replace("\r", " ").replace("\n", " ")[:500]
+                game_log.write(f"Mod warning: {clean_filename}: {clean_reason}\n")
             game_log.flush()
             proc = subprocess.Popen(
                 command,
@@ -323,16 +390,28 @@ def run_minecraft(config_data, callbacks, finish_callback):
         # Save history only when the client log contains an explicit join marker.
         if target_server:
             from connection_history import record_confirmed_connection
-            record_confirmed_connection(
-                Path(game_dir) / "connection_history.json",
-                address=target_server,
-                nickname=nickname,
-                version=minecraft_version,
-                loader=loader,
-                log_path=log_path,
-            )
+            try:
+                record_confirmed_connection(
+                    Path(game_dir) / "connection_history.json",
+                    address=target_server,
+                    nickname=nickname,
+                    version=minecraft_version,
+                    loader=loader,
+                    log_path=log_path,
+                )
+            except OSError:
+                # A nonessential history write must not mask the game exit status.
+                pass
         if return_code:
-            callbacks["setStatus"](f"Игра завершилась с кодом {return_code}. Проверьте {log_path}")
+            from crash_analyzer import analyze_launch_log
+            findings = analyze_launch_log(log_path)
+            advice = findings[0]["advice"]
+            # Write only known diagnostic messages, not the command or credentials.
+            with log_path.open("a", encoding="utf-8") as diagnostic:
+                diagnostic.write(f"\nExit code: {return_code}\n")
+                for finding in findings:
+                    diagnostic.write(f"Diagnosis: {finding['category']}: {finding['advice']}\n")
+            callbacks["setStatus"](f"Игра завершилась с кодом {return_code}. {advice}")
         else:
             callbacks["setStatus"]("Готов к запуску")
     except Exception as exc:
@@ -349,12 +428,26 @@ def run_minecraft(config_data, callbacks, finish_callback):
                     f"Error type: {type(exc).__name__}\n"
                     f"WinError: {getattr(exc, 'winerror', None)}\n"
                 )
+                from memory_manager import InsufficientMemoryError
+                if isinstance(exc, InsufficientMemoryError):
+                    diagnostic.write(
+                        f"Memory available MiB: {exc.available_mib}\n"
+                        f"Memory reserve MiB: {exc.reserve_mib}\n"
+                        f"Memory minimum game MiB: {exc.minimum_mib}\n"
+                        f"Memory shortfall MiB: {exc.shortfall_mib}\n"
+                    )
                 for frame in frames:
                     diagnostic.write(
                         f"{Path(frame.filename).name}:{frame.lineno} {frame.name}\n"
                     )
         except Exception:
             pass
-        callbacks["setStatus"](f"Ошибка: {stage} — {type(exc).__name__} ({getattr(exc, 'winerror', '')})")
+        from memory_manager import InsufficientMemoryError
+        if isinstance(exc, InsufficientMemoryError):
+            callbacks["setStatus"](str(exc))
+        elif stage == "Проверка свободной памяти" and isinstance(exc, RuntimeError):
+            callbacks["setStatus"]("Не удалось проверить свободную память. Закройте лишние программы и повторите запуск.")
+        else:
+            callbacks["setStatus"](f"Ошибка: {stage} — {type(exc).__name__} ({getattr(exc, 'winerror', '')})")
     finally:
         finish_callback()

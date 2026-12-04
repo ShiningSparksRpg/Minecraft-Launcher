@@ -10,7 +10,20 @@ HOST_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?
 def _load():
     try:
         data = json.loads(STORE.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
+        if not isinstance(data, list):
+            return []
+        from server_version import parse_server_address
+        rows = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            try:
+                parse_server_address(item.get("address"))
+            except ValueError:
+                continue
+            rows.append(dict(item, name=str(item.get("name") or item["address"]),
+                             favorite=bool(item.get("favorite"))))
+        return rows
     except (OSError, ValueError):
         return []
 
@@ -20,31 +33,46 @@ def list_servers():
 def add_server(name: str, address: str):
     name = str(name).strip()[:60]
     address = str(address).strip().lower()
-    if not name or not HOST_RE.fullmatch(address):
-        raise ValueError("Укажите название и корректный адрес сервера (домен или IP, порт необязателен).")
-    if ":" in address and address.rsplit(":", 1)[1].isdigit() and int(address.rsplit(":", 1)[1]) > 65535:
-        raise ValueError("Порт должен быть от 1 до 65535.")
+    from server_version import parse_server_address
+    if not name:
+        raise ValueError("Укажите название сервера.")
+    try:
+        parse_server_address(address)
+    except ValueError as exc:
+        raise ValueError("Укажите корректный домен или IPv4-адрес и порт от 1 до 65535.") from exc
     rows = _load()
-    if any(x.get("address", "").lower() == address for x in rows):
-        raise ValueError("Этот сервер уже добавлен.")
+    identity = parse_server_address(address)
+    for row in rows:
+        try:
+            existing = parse_server_address(row.get("address")) if isinstance(row, dict) else None
+        except ValueError:
+            continue
+        if existing == identity:
+            raise ValueError("Этот сервер уже добавлен.")
     rows.append({"name": name, "address": address, "favorite": True})
     _save(rows)
     return rows[-1]
 
 def remove_server(address: str):
-    rows = [x for x in _load() if x.get("address") != address]
+    from server_version import parse_server_address
+    identity = parse_server_address(address)
+    rows = [x for x in _load() if parse_server_address(x["address"]) != identity]
     _save(rows)
 
 def toggle_favorite(address: str):
+    from server_version import parse_server_address
+    identity = parse_server_address(address)
     rows = _load()
     for row in rows:
-        if row.get("address") == address:
+        if parse_server_address(row["address"]) == identity:
             row["favorite"] = not bool(row.get("favorite"))
             _save(rows)
             return row
     raise KeyError("Сервер не найден")
 
 def check_server(address: str):
+    from server_version import parse_server_address
+    parse_server_address(address)
     from mcstatus import JavaServer
     status = JavaServer.lookup(address).status()
     return {"online": True, "players": status.players.online, "maximum": status.players.max, "motd": str(status.motd)[:180], "latency": round(status.latency)}

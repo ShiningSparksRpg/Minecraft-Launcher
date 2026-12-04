@@ -10,18 +10,53 @@ from config import GAME_DIR, GAME_VERSION
 
 # --- 1. ДИАГНОСТИКА И ПОЧИНКА КЛИЕНТА ---
 def repair_client_files(game_dir=None):
-    """Удаляет системные папки игры для чистой переустановки, сохраняя настройки и ресурспаки."""
-    folders_to_clean = ["assets", "libraries", "versions"]
+    """Move system directories into a recoverable backup; never remove worlds."""
+    from pathlib import Path
     from uuid import uuid4
-    game_dir = game_dir or GAME_DIR
-    backup_root = os.path.join(game_dir, "repair-backups", uuid4().hex)
-    for folder in folders_to_clean:
-        target = os.path.join(game_dir, folder)
-        if os.path.exists(target):
-            os.makedirs(backup_root, exist_ok=True)
-            backup = os.path.join(backup_root, f"{folder}-{int(time.time())}")
-            # Move aside instead of permanently deleting: users can restore files if needed.
-            shutil.move(target, backup)
+    from recovery_manager import _is_reparse
+
+    root = Path(game_dir or GAME_DIR).expanduser()
+    if _is_reparse(root) or not root.is_dir():
+        raise ValueError("Игровая папка отсутствует или небезопасна.")
+    backup_parent = root / "repair-backups"
+    if _is_reparse(backup_parent):
+        raise ValueError("Папка резервных копий является ссылкой или junction.")
+    sources = []
+    # Validate all sources before moving any of them.
+    for name in ("assets", "libraries", "versions"):
+        target = root / name
+        if _is_reparse(target):
+            raise ValueError(f"Папка {name} является ссылкой или junction.")
+        if target.exists():
+            if not target.is_dir():
+                raise ValueError(f"Путь {name} не является папкой.")
+            sources.append(target)
+    if not sources:
+        return None
+    backup = backup_parent / uuid4().hex
+    backup.mkdir(parents=True, exist_ok=False)
+    moved = []
+    try:
+        for target in sources:
+            destination = backup / target.name
+            # Same-volume rename, not a recursive copy or deletion.
+            os.rename(target, destination)
+            moved.append((target, destination))
+    except OSError as exc:
+        failed = []
+        for original, saved in reversed(moved):
+            try:
+                if original.exists() or _is_reparse(original):
+                    raise OSError("Original path is occupied")
+                os.rename(saved, original)
+            except OSError:
+                failed.append(original.name)
+        if failed:
+            raise RuntimeError(f"Ремонт прерван; резервные файлы сохранены в {backup}. Не удалось вернуть: {', '.join(failed)}") from exc
+        backup.rmdir()
+        raise
+    return backup
+
 
 
 def analyze_latest_crash():

@@ -66,11 +66,10 @@ def fetch_public_catalog(url: str, session=None) -> list[dict]:
             continue
         if not re.fullmatch(r"[a-z0-9.-]+", host):
             continue
-        logo = item.get('logo')
-        if not isinstance(logo, str) or not re.fullmatch(r'/uploads/servers/[A-Za-z0-9_.-]+\.(?:webp|png|jpg|jpeg)', logo):
-            logo = None
+        logo = server_image_url(item.get('logo') or item.get('logo_url'))
+        banner = server_image_url(item.get('banner') or item.get('banner_url'))
         result.append({'rank': rank, 'id': item.get('id') if type(item.get('id')) is int and item['id'] > 0 else None,
-                       'logo': 'https://sparky-monitoring.ru' + logo if logo else None,
+                       'logo': logo, 'banner': banner,
                        'rating_points': nonnegative(item.get('rating_points')),
                        'name': name.strip(), 'address': f'{host}:{port}',
                        'online': bool(item['online']) if item.get('online') in (0, 1) else None,
@@ -78,6 +77,18 @@ def fetch_public_catalog(url: str, session=None) -> list[dict]:
                        'players_max': nonnegative(item.get('players_max')),
                        'players_online': nonnegative(item.get('players_online'))})
     return result
+
+
+def server_image_url(value):
+    """Allow only first-party uploaded static images."""
+    if not isinstance(value, str):
+        return None
+    prefix = 'https://sparky-monitoring.ru'
+    if value.startswith(prefix + '/'):
+        value = value[len(prefix):]
+    if re.fullmatch(r'/uploads/servers/[A-Za-z0-9_.-]+\.(?:webp|png|jpg|jpeg)', value, re.I):
+        return prefix + value
+    return None
 
 
 def nonnegative(value):

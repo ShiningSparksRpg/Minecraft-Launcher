@@ -1,10 +1,20 @@
 """Bounded, read-only inspection of local mod archives."""
 import json
 import zipfile
+import stat
 from pathlib import Path
 
 MAX_METADATA = 256 * 1024
 MAX_ARCHIVE_ENTRIES = 100000
+
+
+def _is_link(path):
+    try:
+        info = path.lstat()
+        return path.is_symlink() or bool(getattr(info, "st_file_attributes", 0) &
+                                         getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400))
+    except OSError:
+        return True
 
 
 def inspect_mods(game_dir, loader):
@@ -14,10 +24,10 @@ def inspect_mods(game_dir, loader):
     provided = set()
     dependencies = []
     declared_conflicts = []
-    if folder.is_symlink() or not folder.is_dir():
+    if _is_link(folder) or not folder.is_dir():
         return issues
     for path in sorted(folder.iterdir()):
-        if path.suffix.lower() != ".jar" or path.is_symlink() or not path.is_file():
+        if path.suffix.lower() != ".jar" or _is_link(path) or not path.is_file():
             continue
         try:
             with zipfile.ZipFile(path) as archive:

@@ -44,7 +44,8 @@ def recommend_performance_profile(total_ram_bytes: int, available_ram_bytes: int
     requested_gb = 2 if key == "low" else 4 if key == "balanced" else 6
     try:
         requested_mb, allocated_mb = calculate_ram(requested_gb, available, total)
-        warning = None
+        warning = ("Облегчённый режим: менее 2 ГБ Java heap; возможны задержки и вылеты тяжёлых сборок."
+                   if allocated_mb < 2048 else None)
     except RuntimeError as exc:
         requested_mb, allocated_mb = requested_gb * 1024, 0
         warning = str(exc)
@@ -102,8 +103,10 @@ def diagnose_fps(game_dir: str, *, total_ram_bytes: int | None = None,
     log_path = Path(game_dir) / "logs" / "latest.log"
     if log_path.is_file() and not log_path.is_symlink():
         try:
-            if log_path.stat().st_size <= 8 * 1024 * 1024:
-                text = log_path.read_text(encoding="utf-8", errors="replace")
+            # Read the newest bounded portion even when the log is large.
+            with log_path.open("rb") as stream:
+                stream.seek(max(0, log_path.stat().st_size - 8 * 1024 * 1024))
+                text = stream.read(8 * 1024 * 1024).decode("utf-8", errors="replace")
                 patterns = (
                     ("out_of_memory", "OutOfMemoryError", "Недостаточно памяти Java: проверьте выделение ОЗУ."),
                     ("gc_pressure", "GC overhead limit exceeded", "Java тратит слишком много времени на сборку мусора."),

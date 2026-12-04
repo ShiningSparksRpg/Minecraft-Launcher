@@ -17,6 +17,16 @@ class MicrosoftAuthUnitTests(unittest.TestCase):
                 microsoft_auth.microsoft_login('')
             browser.assert_not_called()
 
+    def test_missing_or_invalid_publisher_id_fails_closed(self):
+        for value in ("", "not-a-uuid", "00000000-0000-0000-0000-000000000000"):
+            with self.subTest(value=value), patch("config.MICROSOFT_CLIENT_ID", value):
+                with self.assertRaises(ValueError):
+                    microsoft_auth.configured_client_id()
+
+    def test_public_publisher_id_is_loaded(self):
+        with patch("config.MICROSOFT_CLIENT_ID", "12345678-1234-1234-1234-123456789abc"):
+            self.assertEqual(microsoft_auth.configured_client_id(), "12345678-1234-1234-1234-123456789abc")
+
     def test_xbox_response_without_user_hash_is_rejected(self):
         with patch.object(microsoft_auth, '_post_json', return_value={'Token': 'fake', 'DisplayClaims': {'xui': []}}):
             with self.assertRaisesRegex(RuntimeError, 'Xbox Live'):

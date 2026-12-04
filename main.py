@@ -136,8 +136,8 @@ class SparkyLauncher(ctk.CTk):
         self.tab_play = ctk.CTkFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
         self.tab_addons = self._new_page()
         self.tab_servers = self._new_page()
-        self.tab_accounts = self._new_page()
-        self.tab_settings = self._new_page()
+        self.tab_accounts = ctk.CTkScrollableFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
+        self.tab_settings = ctk.CTkScrollableFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
 
         main_tabs = MainAndAddonsTabs(self)
         self.main_tabs = main_tabs
@@ -243,6 +243,8 @@ class SparkyLauncher(ctk.CTk):
 
             def finish():
                 self._update_check_running = False
+                if self._closing:
+                    return
                 if release:
                     version = release.get("version", "новая версия")
                     if messagebox.askyesno(
@@ -254,7 +256,7 @@ class SparkyLauncher(ctk.CTk):
                         parent=self,
                     ):
                         self._install_launcher_update(release)
-                elif error:
+                elif error and manual:
                     messagebox.showerror(
                         "Не удалось проверить обновления",
                         f"Версия лаунчера: {APP_VERSION}\n\n"
@@ -262,18 +264,14 @@ class SparkyLauncher(ctk.CTk):
                         f"Журнал диагностики: {log_path}",
                         parent=self,
                     )
-                elif manual:
+                elif manual and not error:
                     messagebox.showinfo(
                         "Sparky Launcher",
-                        f"Проверка завершена. Установлена последняя версия — v. {APP_VERSION}.",
+                        f"Проверка обновлений завершена. Установлена последняя версия — v. {APP_VERSION}.",
                         parent=self,
                     )
-                else:
-                    messagebox.showinfo(
-                        "Sparky Launcher",
-                        f"Проверка обновлений завершена. Версия v. {APP_VERSION} актуальна.",
-                        parent=self,
-                    )
+                # Automatic checks stay silent unless a newer signed release
+                # is available. Errors remain in the update diagnostics log.
 
             self.dispatch_ui(finish)
 

@@ -62,15 +62,16 @@ def create_recovery_snapshot(game_dir: str | Path, destination: str | Path) -> P
                     if count > MAX_RECOVERY_FILES or total > MAX_RECOVERY_BYTES:
                         raise RecoveryError("Данные для резервной копии превышают лимиты")
                     archive.write(item, item.relative_to(root).as_posix())
-            manifest = root / ".sparky-modrinth-installed.json"
-            if _is_reparse(manifest):
-                raise RecoveryError("Файл учёта Modrinth-модов является ссылкой или junction")
-            if manifest.is_file():
-                count += 1
-                total += manifest.stat().st_size
-                if count > MAX_RECOVERY_FILES or total > MAX_RECOVERY_BYTES:
-                    raise RecoveryError("Данные для резервной копии превышают лимиты")
-                archive.write(manifest, manifest.name)
+            for name in (".sparky-modrinth-installed.json", "options.txt"):
+                selected = root / name
+                if _is_reparse(selected):
+                    raise RecoveryError(f"Файл {name} является ссылкой или junction")
+                if selected.is_file():
+                    count += 1
+                    total += selected.stat().st_size
+                    if count > MAX_RECOVERY_FILES or total > MAX_RECOVERY_BYTES:
+                        raise RecoveryError("Данные для резервной копии превышают лимиты")
+                    archive.write(selected, selected.name)
         with zipfile.ZipFile(temporary, "r") as archive:
             if archive.testzip():
                 raise RecoveryError("Не удалось проверить резервную копию")
@@ -121,8 +122,8 @@ def restore_quarantined_mod(game_dir: str | Path, filename: str, *, confirmed: b
         raise FileNotFoundError("Отключённый мод не найден")
     mods.mkdir(exist_ok=True)
     destination = mods / filename
-    if destination.exists():
-        raise FileExistsError("Мод с таким именем уже установлен; перезапись запрещена")
+    if destination.exists() or _is_reparse(destination):
+        raise FileExistsError("Мод с таким именем уже установлен или путь небезопасен; перезапись запрещена")
     os.replace(source, destination)
     return destination
 
@@ -130,6 +131,11 @@ def restore_quarantined_mod(game_dir: str | Path, filename: str, *, confirmed: b
 def recovery_report(game_dir: str | Path) -> dict:
     """Return crash analysis and a conservative next-step recommendation."""
     name, findings = analyze_latest_crash(game_dir)
+    if name is None:
+        from crash_analyzer import analyze_launch_log
+        launch_log = Path(game_dir) / "logs" / "sparky-launcher-latest.log"
+        if launch_log.is_file() and not launch_log.is_symlink():
+            name, findings = launch_log.name, analyze_launch_log(launch_log)
     return {
         "report": name,
         "findings": findings,

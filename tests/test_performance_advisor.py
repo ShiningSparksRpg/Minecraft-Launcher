@@ -27,6 +27,11 @@ class PerformanceAdvisorTests(unittest.TestCase):
         self.assertEqual(result["allocated_ram_mb"], 0)
         self.assertTrue(result["warning"])
 
+    def test_low_memory_mode_warns_without_blocking(self):
+        result = recommend_performance_profile(8 * GIB, int(2.5 * GIB), 4)
+        self.assertEqual(result['allocated_ram_mb'], 1536)
+        self.assertTrue(result['warning'])
+
     def test_rejects_invalid_hardware(self):
         with self.assertRaises(ValueError):
             recommend_performance_profile(0, GIB, 4)

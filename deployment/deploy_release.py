@@ -150,23 +150,41 @@ def process(archive_path):
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#eaf7ff">
-<meta name="description" content="Скачайте Sparky Launcher для Minecraft. Установка один раз, дальнейшие обновления автоматически.">
-<title>Sparky Launcher — скачать</title>
+<meta name="description" content="Sparky Launcher — удобный запуск Minecraft. Скачать для Windows.">
+<title>Sparky Launcher</title>
 <style>
-:root{{--bg:#eaf7ff;--blue:#69bfe9;--ink:#19384e;--muted:#607d91;--white:#fff}}
-*{{box-sizing:border-box}}body{{margin:0;min-height:100vh;background:linear-gradient(145deg,#eaf7ff,#f8fcff 58%,#e4f4ff);color:var(--ink);font:16px/1.6 "Segoe UI",Arial,sans-serif;display:grid;place-items:center;padding:24px}}
-main{{width:min(760px,100%);background:var(--white);border:1px solid #d5ecfa;border-radius:28px;padding:clamp(28px,6vw,56px);box-shadow:0 24px 70px #8bbbd333}}
-.kicker{{color:#318fbe;font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:12px}}h1{{font-size:clamp(36px,7vw,56px);line-height:1.08;margin:12px 0}}p{{color:var(--muted)}}.version{{display:inline-block;background:#e8f6ff;border-radius:999px;padding:6px 14px;font-weight:700;color:#247ba8}}
-a.download{{display:inline-flex;align-items:center;justify-content:center;margin:24px 0 12px;padding:15px 25px;background:var(--blue);color:#10344b;text-decoration:none;font-weight:800;border-radius:14px;box-shadow:0 8px 20px #69bfe944}}a.download:hover{{background:#91d3f3}}
-.features{{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-top:24px}}.feature{{background:#f4faff;border:1px solid #e0f0fa;border-radius:14px;padding:14px}}.feature strong{{display:block}}small{{color:var(--muted)}}footer{{margin-top:32px;font-size:13px;color:var(--muted)}}footer a{{color:#318fbe}}
+:root{{--ink:#19384e;--muted:#607d91;--blue:#69bfe9;--line:#d8edf8;--ice:#f1f9fe}}
+*{{box-sizing:border-box}}
+body{{margin:0;min-height:100vh;background:linear-gradient(145deg,#eaf7ff,#f8fcff 58%,#e4f4ff);color:var(--ink);font:16px/1.5 "Segoe UI",Arial,sans-serif;padding:24px;display:grid;place-items:center}}
+main{{width:min(720px,100%);background:#fff;border:1px solid var(--line);border-radius:28px;padding:clamp(22px,5vw,44px);box-shadow:0 24px 70px #8bbbd333}}
+.brand{{display:flex;align-items:center;justify-content:center;gap:14px;margin-bottom:8px}}
+.mark{{width:54px;height:54px;border-radius:17px;background:linear-gradient(145deg,#9cddf7,#4da8d7);display:grid;place-items:center;color:#fff;font-size:30px;font-weight:900;box-shadow:0 8px 20px #69bfe944}}
+h1{{font-size:clamp(30px,7vw,46px);line-height:1.1;margin:0}}
+.lead{{text-align:center;color:var(--muted);margin:8px 0 24px}}
+.version{{display:table;margin:0 auto 26px;background:#e8f6ff;border-radius:999px;padding:6px 15px;font-weight:700;color:#247ba8}}
+h2{{font-size:19px;text-align:center;margin:0 0 14px}}
+.platforms{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}}
+.platform{{border:1px solid var(--line);border-radius:18px;padding:18px;background:var(--ice);text-align:left;min-width:0}}
+.platform h3{{margin:0 0 4px;font-size:18px}}.platform p{{margin:0;color:var(--muted);font-size:14px}}
+a.download{{display:block;margin-top:14px;padding:12px 14px;background:var(--blue);color:#10344b;text-decoration:none;text-align:center;font-weight:800;border-radius:12px}}
+.soon{{display:block;margin-top:14px;padding:12px 14px;background:#e7edf1;color:#718391;text-align:center;font-weight:700;border-radius:12px}}
+a:focus-visible{{outline:3px solid #247ba8;outline-offset:4px}}
+footer{{margin-top:28px;text-align:center;font-size:14px;color:var(--muted)}}footer a{{color:#318fbe}}
+@media(max-width:520px){{body{{padding:12px}}main{{border-radius:22px}}.platforms{{grid-template-columns:1fr}}}}
 </style></head>
-<body><main><div class="kicker">Sparky Launcher</div><h1>Твой Minecraft.<br>Твои приключения.</h1>
-<p>Установи лаунчер один раз. Новые версии будут загружаться и устанавливаться прямо из приложения — без повторного ручного скачивания установщика.</p>
-<span class="version">Актуальная версия v. {html.escape(version)}</span><br>
-<a class="download" href="{installer_url}" download>Скачать установщик для Windows x64</a>
-<div><small>Windows 10 / 11 · EXE · SHA-256 проверяется лаунчером перед обновлением</small></div>
-<div class="features"><div class="feature"><strong>Автообновления</strong><small>Проверка новых версий внутри лаунчера</small></div><div class="feature"><strong>Светло-голубой дизайн</strong><small>Утверждённый интерфейс Ice Side News 2</small></div><div class="feature"><strong>Безопасная доставка</strong><small>Подпись издателя Ed25519 и SHA-256</small></div></div>
-<footer>© Sparky Launcher · <a href="https://sparky-monitoring.ru/">Sparky Monitoring</a></footer></main></body></html>
+<body><main>
+<div class="brand"><div class="mark" aria-hidden="true">S</div><h1>Sparky Launcher</h1></div>
+<p class="lead">Твой Minecraft. Твои приключения.</p>
+<span class="version">Актуальная версия · v. {html.escape(version)}</span>
+<h2>Выберите платформу</h2>
+<section class="platforms" aria-label="Платформы">
+<div class="platform"><h3>Windows</h3><p>Windows 10 / 11 · 64-бит</p><a class="download" href="{installer_url}" download>Скачать</a></div>
+<div class="platform"><h3>macOS</h3><p>Intel и Apple Silicon</p><span class="soon">Скоро</span></div>
+<div class="platform"><h3>Linux</h3><p>64-бит</p><span class="soon">Скоро</span></div>
+<div class="platform"><h3>Android</h3><p>Мобильная версия</p><span class="soon">Скоро</span></div>
+</section>
+<footer>© Sparky Launcher · <a href="https://sparky-monitoring.ru/">Sparky Monitoring</a></footer>
+</main></body></html>
 """
         page_fd,page_tmp=tempfile.mkstemp(prefix="index-",suffix=".html",dir=WEBROOT)
         try:

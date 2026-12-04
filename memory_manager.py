@@ -2,6 +2,24 @@
 
 MIB = 1024 ** 2
 GIB = 1024 ** 3
+MINIMUM_HEAP_MIB = 1536
+NORMAL_HEAP_MIB = 2048
+MINIMUM_RESERVE_MIB = 1024
+
+
+class InsufficientMemoryError(RuntimeError):
+    """Structured, non-sensitive diagnostic for a blocked game launch."""
+    def __init__(self, available_mib, reserve_mib, minimum_mib=MINIMUM_HEAP_MIB):
+        self.available_mib = available_mib
+        self.reserve_mib = reserve_mib
+        self.minimum_mib = minimum_mib
+        self.shortfall_mib = max(0, minimum_mib + reserve_mib - available_mib)
+        super().__init__(
+            f"Недостаточно свободной памяти: доступно {available_mib} МБ, "
+            f"нужно {minimum_mib + reserve_mib} МБ "
+            f"(игра {minimum_mib} МБ + резерв {reserve_mib} МБ). "
+            f"Освободите ещё {self.shortfall_mib} МБ и повторите запуск."
+        )
 
 
 def calculate_ram(requested_gb, available_bytes, total_bytes=None):
@@ -11,25 +29,38 @@ def calculate_ram(requested_gb, available_bytes, total_bytes=None):
     except (ValueError, TypeError, OverflowError):
         requested = 4096
 
-    requested = max(2048, min(requested, 16384))
-    available = max(0, int(available_bytes // MIB))
-
-    # Keep at least 1 GiB free; on larger machines reserve 20% of physical RAM.
-    reserve = 1024
-    if total_bytes is not None:
-        try:
-            total_mb = max(0, int(total_bytes // MIB))
-            reserve = max(reserve, int(total_mb * 0.20))
-        except (TypeError, ValueError, OverflowError):
-            pass
+    requested = max(NORMAL_HEAP_MIB, min(requested, 16384))
+    available, reserve = memory_limits(available_bytes, total_bytes)
 
     budget = available - reserve
-    if budget < 2048:
-        raise RuntimeError(
-            "Недостаточно свободной памяти. "
-            "Закройте ненужные программы и повторите запуск."
-        )
+    if budget < MINIMUM_HEAP_MIB:
+        raise InsufficientMemoryError(available, reserve)
 
     allocated = min(requested, budget)
     allocated = (allocated // 128) * 128
     return requested, allocated
+
+
+def memory_limits(available_bytes, total_bytes=None):
+    """The same memory budget for the launch guard and visible UI."""
+    available = max(0, int(available_bytes // MIB))
+
+    # Keep at least 1 GiB free on 8 GiB PCs; increase the reserve gradually above 8 GiB.
+    reserve = MINIMUM_RESERVE_MIB
+    if total_bytes is not None:
+        try:
+            total_mb = max(0, int(total_bytes // MIB))
+            reserve = max(reserve, min(total_mb // 5, 1024 + max(0, total_mb - 8192) // 2))
+        except (TypeError, ValueError, OverflowError):
+            pass
+    # Under pressure allow a smaller Java heap, not a smaller minimum OS reserve.
+    reserve = min(reserve, max(MINIMUM_RESERVE_MIB, available - MINIMUM_HEAP_MIB))
+    return available, reserve
+
+
+def memory_status(available_bytes, total_bytes=None):
+    available, reserve = memory_limits(available_bytes, total_bytes)
+    required = MINIMUM_HEAP_MIB + reserve
+    return {"available_mib": available, "required_mib": required,
+            "shortfall_mib": max(0, required - available),
+            "low_memory_mode": required <= available < reserve + NORMAL_HEAP_MIB}
