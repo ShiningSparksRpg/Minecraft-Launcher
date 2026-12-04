@@ -722,7 +722,7 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(parent, text="⚡ Sparky Boost · Рекомендации", width=260, command=self.show_sparky_boost).pack(pady=5)
         ctk.CTkButton(parent, text="📊 Диагностика FPS и узких мест", width=260, command=self.run_fps_diagnostics).pack(pady=5)
         ctk.CTkButton(parent, text="Проверить моды", width=240, command=self.check_mods).pack(pady=5)
-        ctk.CTkButton(parent, text="Проверить файлы Minecraft", width=240, command=self.audit_game_files).pack(pady=5)
+        ctk.CTkButton(parent, text="Sparky Repair · Проверить файлы", width=240, command=self.audit_game_files).pack(pady=5)
         ctk.CTkButton(parent, text="Анализировать последний вылет", width=240, command=self.analyze_last_crash).pack(pady=5)
         ctk.CTkButton(parent, text="📋 Сохранить отчёт диагностики", width=240, command=self.export_diagnostics).pack(pady=(5, 10))
         ctk.CTkButton(parent, text="📦 Создать пакет для поддержки", width=240, command=self.export_support_bundle).pack(pady=(0, 10))
@@ -783,7 +783,7 @@ class ProfileAndSettingsTabs:
         game_dir, _loader, version = self._active_mod_context()
         if not messagebox.askyesno(
             "Sparky resurspack",
-            "Установить пробное ледяное оформление в выбранную сборку?\n"
+            "Установить или обновить Sparky resurspack в выбранной сборке?\n"
             "Оформление включается вручную в настройках ресурсов Minecraft. "
             "Оригинальные файлы игры не изменяются.",
             parent=self.app,
