@@ -324,3 +324,79 @@ def update_profile_settings(profile_id: str, *, ram_gb: int | None = None,
     index["profiles"][slug] = item
     _write_index(index)
     return {"id": slug, **item, "game_dir": str(PROFILE_ROOT / slug / ".minecraft")}
+
+
+def clone_profile(profile_id: str, new_name: str) -> dict:
+    """Create an independent copy of a profile without following links/junctions."""
+    slug = _slug(profile_id)
+    source_profile = next((item for item in list_profiles() if item["id"] == slug), None)
+    if not source_profile:
+        raise KeyError("Исходная сборка не найдена")
+    new_slug = _slug(new_name)
+    index = _read_index()
+    if new_slug in index["profiles"]:
+        raise FileExistsError("Сборка с таким именем уже существует")
+    source_root = PROFILE_ROOT / slug
+    source_game = source_root / ".minecraft"
+    if (_is_reparse_point(source_root) or _is_reparse_point(source_game)
+            or not source_game.is_dir()):
+        raise ValueError("Исходная игровая папка отсутствует или небезопасна")
+    destination_root = PROFILE_ROOT / new_slug
+    if _is_reparse_point(destination_root) or destination_root.exists():
+        raise FileExistsError("Папка для новой сборки уже существует")
+    count = 0
+    total = 0
+    for current, dirs, files in os.walk(source_game, topdown=True, followlinks=False):
+        current_path = Path(current)
+        safe_dirs = []
+        for name in dirs:
+            child = current_path / name
+            if _is_reparse_point(child):
+                raise ValueError("Клонирование остановлено: найдена ссылка или junction")
+            safe_dirs.append(name)
+        dirs[:] = safe_dirs
+        for name in files:
+            child = current_path / name
+            if _is_reparse_point(child) or not child.is_file():
+                raise ValueError("Клонирование остановлено: найден небезопасный файл")
+            size = child.stat().st_size
+            count += 1
+            total += size
+            if count > MAX_PROFILE_FILES or total > MAX_PROFILE_BYTES or size > MAX_PROFILE_FILE_BYTES:
+                raise ValueError("Сборка превышает ограничения клонирования")
+    destination_game = destination_root / ".minecraft"
+    destination_game.mkdir(parents=True, exist_ok=False)
+    try:
+        for current, dirs, files in os.walk(source_game, topdown=True, followlinks=False):
+            current_path = Path(current)
+            relative = current_path.relative_to(source_game)
+            target_dir = destination_game / relative
+            for name in dirs:
+                child = current_path / name
+                if _is_reparse_point(child):
+                    raise ValueError("Клонирование остановлено: найдена ссылка или junction")
+                (target_dir / name).mkdir(exist_ok=True)
+            for name in files:
+                source = current_path / name
+                if _is_reparse_point(source) or not source.is_file():
+                    raise ValueError("Клонирование остановлено: найден небезопасный файл")
+                target = target_dir / name
+                if target.exists() or _is_reparse_point(target):
+                    raise ValueError("Целевой файл уже существует или небезопасен")
+                shutil.copy2(source, target)
+        metadata = {
+            "name": str(new_name).strip()[:48],
+            "minecraft_version": source_profile["minecraft_version"],
+            "loader": source_profile["loader"],
+            "ram_gb": source_profile.get("ram_gb", 4),
+            "java_path": source_profile.get("java_path", ""),
+            "created_at": __import__("datetime").datetime.now().isoformat(timespec="seconds"),
+            "cloned_from": slug,
+        }
+        index["profiles"][new_slug] = metadata
+        _write_index(index)
+    except Exception:
+        shutil.rmtree(destination_root, ignore_errors=True)
+        raise
+    return {"id": new_slug, **metadata, "game_dir": str(destination_game)}
+
