@@ -9,6 +9,7 @@ import os
 import hashlib
 import re
 import shutil
+import stat
 import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
@@ -23,15 +24,26 @@ class BackupError(ValueError):
     pass
 
 
+def _is_reparse_point(path: Path) -> bool:
+    """Detect symlinks and Windows junction/reparse points without following them."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    attributes = getattr(info, "st_file_attributes", 0)
+    flag = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
+    return path.is_symlink() or bool(attributes & flag)
+
+
 def _world_path(game_dir: str | Path, world_name: str) -> Path:
     if not isinstance(world_name, str) or not WORLD_ID.fullmatch(world_name) or world_name in {".", ".."}:
         raise BackupError("Некорректное имя мира")
     saves_input = Path(game_dir) / "saves"
-    if saves_input.is_symlink():
+    if _is_reparse_point(saves_input):
         raise BackupError("Небезопасная папка saves")
     saves = saves_input.resolve()
     world = saves / world_name
-    if world.is_symlink() or world.resolve().parent != saves:
+    if _is_reparse_point(world) or world.resolve().parent != saves:
         raise BackupError("Небезопасный путь игрового мира")
     if not world.is_dir():
         raise BackupError("Мир Minecraft не найден")
@@ -40,11 +52,11 @@ def _world_path(game_dir: str | Path, world_name: str) -> Path:
 
 def list_worlds(game_dir: str | Path) -> list[dict]:
     saves = Path(game_dir) / "saves"
-    if not saves.is_dir() or saves.is_symlink():
+    if not saves.is_dir() or _is_reparse_point(saves):
         return []
     result = []
     for path in saves.iterdir():
-        if path.is_dir() and not path.is_symlink() and WORLD_ID.fullmatch(path.name):
+        if path.is_dir() and not _is_reparse_point(path) and WORLD_ID.fullmatch(path.name):
             result.append({"name": path.name, "path": str(path)})
     return sorted(result, key=lambda item: item["name"].casefold())
 
@@ -53,13 +65,13 @@ def create_world_backup(game_dir: str | Path, world_name: str, destination: str 
     world = _world_path(game_dir, world_name)
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    if destination.exists() or destination.is_symlink():
+    if destination.exists() or _is_reparse_point(destination):
         raise BackupError("Файл резервной копии уже существует")
     entries = []
     total = 0
     for path in world.rglob("*"):
-        if path.is_symlink():
-            raise BackupError("Символические ссылки в мире запрещены")
+        if _is_reparse_point(path):
+            raise BackupError("Символические ссылки и junctions в мире запрещены")
         if path.is_file():
             size = path.stat().st_size
             if size > MAX_FILE_BYTES:
@@ -89,7 +101,7 @@ def create_world_backup(game_dir: str | Path, world_name: str, destination: str 
 def inspect_world_backup(source: str | Path) -> dict:
     """Verify archive CRC and return a bounded inventory and SHA-256 digest."""
     source = Path(source)
-    if source.is_symlink() or not source.is_file():
+    if _is_reparse_point(source) or not source.is_file():
         raise BackupError("Архив резервной копии не найден или небезопасен")
     digest = hashlib.sha256()
     with source.open("rb") as stream:
@@ -114,11 +126,11 @@ def inspect_world_backup(source: str | Path) -> dict:
 def list_world_backups(folder: str | Path) -> list[dict]:
     """List ZIP backups in a user-selected folder, newest first."""
     root = Path(folder)
-    if not root.is_dir() or root.is_symlink():
+    if not root.is_dir() or _is_reparse_point(root):
         return []
     results = []
     for path in root.glob("*.zip"):
-        if path.is_symlink() or not path.is_file():
+        if _is_reparse_point(path) or not path.is_file():
             continue
         try:
             item = inspect_world_backup(path)
@@ -131,9 +143,9 @@ def list_world_backups(folder: str | Path) -> list[dict]:
 
 def restore_world_backup(game_dir: str | Path, source: str | Path) -> Path:
     saves = Path(game_dir) / "saves"
-    saves.mkdir(parents=True, exist_ok=True)
-    if saves.is_symlink():
+    if _is_reparse_point(saves):
         raise BackupError("Небезопасная папка saves")
+    saves.mkdir(parents=True, exist_ok=True)
     source = Path(source)
     if source.is_symlink() or not source.is_file():
         raise BackupError("Архив резервной копии не найден или небезопасен")
