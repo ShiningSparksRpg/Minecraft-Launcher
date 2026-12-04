@@ -1,9 +1,13 @@
 """Opt-in advisory tools; never modify game settings or delete files."""
 import hashlib
+import math
+import re
 from pathlib import Path
 
 def boost_plan(available_mib):
     """Conservative suggestions, not guaranteed FPS or launch readiness."""
+    if isinstance(available_mib, bool) or not isinstance(available_mib, (int, float)) or not math.isfinite(available_mib) or available_mib < 0:
+        raise ValueError("Invalid available memory")
     if available_mib < 2560:
         return {"render_distance": 6, "simulation_distance": 4, "particles": "minimal", "warning": "low_memory"}
     if available_mib < 5120:
@@ -12,6 +16,8 @@ def boost_plan(available_mib):
 
 def inspect_file(root, relative, expected_sha1):
     """Check one trusted manifest entry without modifying it."""
+    if not isinstance(expected_sha1, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", expected_sha1):
+        raise ValueError("Invalid expected SHA-1")
     root=Path(root).resolve()
     rel=Path(relative)
     if rel.is_absolute() or ".." in rel.parts:
@@ -29,3 +35,15 @@ def inspect_file(root, relative, expected_sha1):
     except OSError:
         return "unreadable"
     return "ok" if digest.hexdigest()==expected_sha1.lower() else "corrupt"
+
+
+def audit_manifest(root, entries):
+    """Read-only aggregate audit of trusted client manifest entries."""
+    report = {"ok": [], "missing": [], "corrupt": [], "unreadable": [], "invalid": []}
+    for relative, expected in entries.items():
+        try:
+            status = inspect_file(root, relative, expected)
+        except (ValueError, TypeError, OSError):
+            status = "invalid"
+        report[status].append(relative)
+    return report
