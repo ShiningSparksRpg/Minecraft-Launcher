@@ -59,9 +59,9 @@ private fun SparkyMobileHome() {
             Spacer(Modifier.height(8.dp))
             Text("Твой Minecraft. Твои приключения.", color = Muted, fontSize = 16.sp)
             Spacer(Modifier.height(28.dp))
-            MobileFeatureCard("Серверы", "Избранные Minecraft-серверы и быстрый доступ")
-            MobileFeatureCard("Аккаунт", "Единый аккаунт Sparky")
-            MobileFeatureCard("Новости", "Обновления и события проекта")
+            MobileFeatureCard("Серверы", "Скоро — избранные Minecraft-серверы и быстрый доступ")
+            MobileFeatureCard("Аккаунт", "Скоро — единый аккаунт Sparky")
+            MobileFeatureCard("Новости", "Скоро — обновления и события проекта")
             Spacer(Modifier.height(20.dp))
             Text(
                 "Мобильная версия находится в разработке. Запуск Minecraft Java Edition пока не поддерживается.",
