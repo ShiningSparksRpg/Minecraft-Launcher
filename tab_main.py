@@ -132,6 +132,7 @@ class MainAndAddonsTabs:
         self.target_label.pack(side="left")
         ctk.CTkButton(target, text="Без сервера", width=100, fg_color="#D9F0FF", text_color="#24577D", hover_color="#C5E5FA", command=lambda: self.connect_server("")).pack(side="right", padx=4)
         ctk.CTkButton(target, text="Серверы", width=80, command=lambda: self.app.show_tab("servers")).pack(side="right", padx=4)
+        ctk.CTkButton(target, text="История", width=75, command=self.show_connection_history).pack(side="right", padx=4)
         self.status_label = ctk.CTkLabel(bar, text="Готов к запуску", text_color="#58788F", wraplength=650)
         self.status_label.pack(fill="x", padx=12)
         self.percent_label = ctk.CTkLabel(bar, text="0%")
@@ -443,6 +444,67 @@ class MainAndAddonsTabs:
         self.app.show_tab("play")
         self.sync_launch_bar()
         self.status_label.configure(text=f"Выбран сервер {address}" if address else "Запуск без быстрого подключения")
+
+    def show_connection_history(self):
+        """Show confirmed joins for the currently selected game profile."""
+        from connection_history import load_connection_history
+        history_path = Path(self.active_game_dir()) / "connection_history.json"
+        entries = load_connection_history(history_path)
+
+        window = ctk.CTkToplevel(self.app)
+        window.title("Sparky Launcher · История подключений")
+        window.geometry("500x520")
+        window.minsize(420, 360)
+        window.transient(self.app)
+
+        ctk.CTkLabel(
+            window,
+            text="История подключений",
+            font=("Arial", 20, "bold"),
+            text_color="#24577D",
+        ).pack(padx=16, pady=(16, 4))
+        ctk.CTkLabel(
+            window,
+            text="Показываются только подключения с подтверждённым входом игрока.",
+            text_color="#58788F",
+            wraplength=440,
+        ).pack(padx=16, pady=(0, 10))
+
+        listing = ctk.CTkScrollableFrame(window, fg_color="#F4FAFE")
+        listing.pack(fill="both", expand=True, padx=12, pady=8)
+        if not entries:
+            ctk.CTkLabel(
+                listing,
+                text="Подтверждённых подключений пока нет.",
+                text_color="#58788F",
+            ).pack(padx=12, pady=24)
+        else:
+            for entry in entries:
+                address = str(entry.get("address") or "").strip()
+                if not address:
+                    continue
+                card = ctk.CTkFrame(listing, fg_color="#FFFFFF", corner_radius=9)
+                card.pack(fill="x", padx=4, pady=4)
+                ctk.CTkLabel(
+                    card, text=address, font=("Arial", 13, "bold"),
+                    text_color="#24577D", anchor="w",
+                ).pack(fill="x", padx=10, pady=(8, 2))
+                details = " · ".join(filter(None, [
+                    str(entry.get("minecraft_version") or ""),
+                    str(entry.get("loader") or "").upper(),
+                    str(entry.get("connected_at") or "").replace("T", " ")[:19],
+                ]))
+                ctk.CTkLabel(
+                    card, text=details, text_color="#58788F", anchor="w",
+                ).pack(fill="x", padx=10, pady=(0, 4))
+                ctk.CTkButton(
+                    card, text="Подключиться", width=120, height=28,
+                    command=lambda host=address: (window.destroy(), self.connect_server(host)),
+                ).pack(anchor="e", padx=8, pady=(0, 8))
+        ctk.CTkButton(
+            window, text="Закрыть", width=110,
+            command=window.destroy,
+        ).pack(pady=(0, 12))
 
     def _toggle_server_favorite(self, address):
         try:
