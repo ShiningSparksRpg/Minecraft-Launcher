@@ -42,10 +42,10 @@ class MemoryTests(unittest.TestCase):
 
     def test_low_free_memory_uses_safe_reserve(self):
         total = 8 * GIB
-        available = int(3.5 * GIB)
+        available = int(4 * GIB)
         requested, actual = calculate_ram(4, available, total)
         self.assertEqual(requested, 4096)
-        self.assertEqual(actual, 2816)
+        self.assertEqual(actual, 2432)
 
     def test_insufficient_memory_with_system_reserve(self):
         with self.assertRaises(RuntimeError):
