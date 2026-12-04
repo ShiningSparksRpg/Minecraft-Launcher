@@ -58,7 +58,13 @@ def find_compatible_pack(game_dir):
 
 
 def activate_pack(game_dir, enabled=True, pack_name=PACK_NAME):
-    options = Path(game_dir) / "options.txt"
+    root = Path(game_dir).resolve()
+    options = root / "options.txt"
+    if options.is_symlink():
+        raise ValueError("Небезопасный символический путь options.txt")
+    if (not isinstance(pack_name, str) or Path(pack_name).name != pack_name
+            or not pack_name.lower().endswith(".zip") or pack_name in {".zip", "..zip"}):
+        raise ValueError("Некорректное имя ресурспака")
     lines = (
         options.read_text(encoding="utf-8").splitlines()
         if options.exists() else []
@@ -69,39 +75,35 @@ def activate_pack(game_dir, enabled=True, pack_name=PACK_NAME):
     key = "resourcePacks:"
     pack = "file/" + pack_name
     found = False
-
-    for index, line in enumerate(lines):
-        if line.startswith(key):
+    updated = []
+    for line in lines:
+        if not line.startswith(key):
+            updated.append(line)
+            continue
+        if found:
+            continue
+        try:
             packs = json.loads(line[len(key):])
-            if not isinstance(packs, list):
-                raise ValueError("Invalid resourcePacks setting")
-
-            packs = [
-                item for item in packs
-                if not (
-                    isinstance(item, str)
-                    and (
-                        item.lower() == ("file/" + PACK_NAME).lower()
-                        or item.lower().startswith(COMPATIBLE_PACK_PREFIX)
-                    )
-                )
-            ]
-
-            if "vanilla" not in packs:
-                packs.insert(0, "vanilla")
-
-            if enabled:
-                packs.append(pack)
-            lines[index] = key + json.dumps(
-                packs, ensure_ascii=False
-            )
-            found = True
-            break
-
+        except json.JSONDecodeError as exc:
+            raise ValueError("Повреждён список ресурспаков в options.txt") from exc
+        if not isinstance(packs, list) or not all(isinstance(item, str) for item in packs):
+            raise ValueError("Некорректный список ресурспаков")
+        packs = [
+            item for item in packs
+            if item.lower() != ("file/" + PACK_NAME).lower()
+            and not item.lower().startswith(COMPATIBLE_PACK_PREFIX)
+        ]
+        if "vanilla" not in packs:
+            packs.insert(0, "vanilla")
+        if enabled:
+            packs.append(pack)
+        updated.append(key + json.dumps(packs, ensure_ascii=False))
+        found = True
+    lines = updated
     if not found and not enabled:
         return
     if not found:
-        lines.append(key + json.dumps(["vanilla", pack]))
+        lines.append(key + json.dumps(["vanilla", pack], ensure_ascii=False))
 
     fd, temp = tempfile.mkstemp(
         prefix="options-", dir=options.parent
