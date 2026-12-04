@@ -43,6 +43,16 @@ class InstallationAuditTests(unittest.TestCase):
         self.write_metadata({"libraries": [{"downloads": {"artifact": {"path": "../../outside.jar"}}}]})
         self.assertIn("небезопасный путь", audit_installation(self.root, self.version)[0])
 
+    def test_rejects_version_metadata_symlink_escape(self):
+        outside = self.root / "outside.json"
+        outside.write_text(json.dumps({"libraries": []}), encoding="utf-8")
+        metadata = self.directory / (self.version + ".json")
+        try:
+            metadata.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlinks unavailable")
+        self.assertIn("Небезопасный путь", audit_installation(self.root, self.version)[0])
+
     def test_inherited_version_without_own_jar(self):
         self.write_metadata({"libraries": []})
         child = self.root / "versions" / "fabric-test"
