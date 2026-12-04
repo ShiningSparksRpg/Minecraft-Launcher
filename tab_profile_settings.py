@@ -713,6 +713,10 @@ class ProfileAndSettingsTabs:
             backup_actions, text="↩ Восстановить из ZIP",
             command=self.restore_world_backup_dialog,
         ).pack(side="left", padx=5)
+        ctk.CTkButton(
+            backup_actions, text="Посмотреть копии",
+            command=self.show_world_backups_dialog,
+        ).pack(side="left", padx=5)
 
 
     def _active_backup_game_dir(self):
@@ -785,6 +789,34 @@ class ProfileAndSettingsTabs:
             messagebox.showinfo("Мир восстановлен", f"Мир восстановлен в папку:\n{restored}")
         except Exception as exc:
             messagebox.showerror("Восстановление мира", str(exc))
+
+
+    def show_world_backups_dialog(self):
+        try:
+            from world_backup import list_world_backups
+            from pathlib import Path
+            game_dir = self._active_backup_game_dir()
+            default_folder = Path(game_dir) / "backups"
+            folder = filedialog.askdirectory(
+                title="Выберите папку с резервными копиями",
+                initialdir=str(default_folder if default_folder.is_dir() else Path(game_dir)),
+            )
+            if not folder:
+                return
+            backups = list_world_backups(folder)
+            if not backups:
+                messagebox.showinfo("Резервные копии", "Проверенные ZIP-копии миров в этой папке не найдены.", parent=self.app)
+                return
+            lines = [f"Найдено проверенных копий: {len(backups)}", ""]
+            for item in backups[:30]:
+                modified = __import__("datetime").datetime.fromtimestamp(item["modified"]).strftime("%d.%m.%Y %H:%M")
+                lines.append(
+                    f"• {Path(item['path']).name} · {item['file_count']} файлов · "
+                    f"{item['total_bytes'] / (1024 * 1024):.1f} МБ · {modified}"
+                )
+            messagebox.showinfo("Резервные копии миров", "\n".join(lines), parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Резервные копии", str(exc), parent=self.app)
 
 
     def show_performance_advice(self):
