@@ -129,7 +129,7 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
     try:
         write_log("Python handoff entered")
         write_log(f"Python handoff entered; installer_exists={Path(installer).is_file()}; pid={pid}")
-        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\\n") as stream:
+        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\n") as stream:
             stream.write(script)
             stream.flush()
             os.fsync(stream.fileno())
@@ -138,7 +138,7 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
             raise FileNotFoundError("Windows PowerShell was not found")
         write_log(f"PowerShell resolved: {powershell}; script={script_name}; marker={marker}")
         with powershell_log.open("a", encoding="utf-8") as log_stream:
-            log_stream.write("PowerShell output follows\\n")
+            log_stream.write("PowerShell output follows\n")
             log_stream.flush()
             startupinfo = subprocess.STARTUPINFO()
             startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
