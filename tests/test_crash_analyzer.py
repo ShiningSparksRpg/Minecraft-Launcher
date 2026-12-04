@@ -17,6 +17,18 @@ class CrashAnalyzerTests(unittest.TestCase):
     def test_graphics_error(self):
         self.assertEqual(analyze_crash_text("GLFW error: failed to create window")[0]["category"], "graphics")
 
+    def test_mixin_failure(self):
+        self.assertEqual(analyze_crash_text("Mixin apply failed")[0]["category"], "mixins")
+
+    def test_missing_java_class(self):
+        self.assertEqual(analyze_crash_text("java.lang.NoClassDefFoundError")[0]["category"], "dependencies")
+
+    def test_shader_failure(self):
+        self.assertEqual(analyze_crash_text("shader compilation failed")[0]["category"], "graphics")
+
+    def test_config_parse_failure(self):
+        self.assertEqual(analyze_crash_text("JsonParseException malformed JSON")[0]["category"], "config")
+
     def test_unknown_is_honest(self):
         self.assertEqual(analyze_crash_text("some unrelated stack trace")[0]["category"], "unknown")
 
