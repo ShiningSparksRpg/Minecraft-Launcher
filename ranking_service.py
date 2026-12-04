@@ -5,9 +5,11 @@ import tempfile
 import time
 from pathlib import Path
 import requests
-from PIL import Image
+from PIL import Image, ImageOps
 from config import GAME_DIR
-from sparky_api import configured_catalog_url, fetch_public_catalog
+from sparky_api import configured_catalog_url, fetch_public_catalog, server_image_url
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 
 CACHE = Path(GAME_DIR) / 'sparky-ranking-cache.json'
 
@@ -38,8 +40,8 @@ def load_ranking():
         pass
     return rows, f'Sparky Monitoring · {len(rows)} серверов'
 
-def load_logo(url):
-    if not url or not url.startswith('https://sparky-monitoring.ru/uploads/servers/'):
+def _download_image(url, size, max_bytes, max_pixels, crop):
+    if not url or server_image_url(url) != url:
         return None
     try:
         with requests.get(url, stream=True, timeout=(3, 4), allow_redirects=False) as response:
@@ -48,12 +50,39 @@ def load_logo(url):
             data = bytearray()
             for chunk in response.iter_content(16384):
                 data.extend(chunk)
-                if len(data) > 1024*1024:
+                if len(data) > max_bytes:
                     return None
         with Image.open(io.BytesIO(data)) as image:
-            if image.width * image.height > 1024*1024:
+            if image.width * image.height > max_pixels:
                 return None
-            image.thumbnail((64,64))
-            return image.convert('RGBA')
+            image = ImageOps.exif_transpose(image).convert("RGBA")
+            if crop:
+                return ImageOps.fit(image, size, Image.Resampling.LANCZOS)
+            return ImageOps.pad(image, size, Image.Resampling.LANCZOS, color=(0, 0, 0, 0))
     except (OSError, ValueError, requests.RequestException, Image.DecompressionBombError):
         return None
+
+
+@lru_cache(maxsize=80)
+def _cached_image(url, kind, bucket):
+    if kind == "banner":
+        return _download_image(url, (640, 200), 3 * 1024 * 1024, 4 * 1024 * 1024, True)
+    return _download_image(url, (96, 96), 1024 * 1024, 1024 * 1024, False)
+
+
+def load_logo(url):
+    return _cached_image(url, "logo", int(time.monotonic() // 300))
+
+
+def load_banner(url):
+    return _cached_image(url, "banner", int(time.monotonic() // 300))
+
+
+def load_ranking_images(rows):
+    """Fetch at most twenty images in a bounded worker pool, never on the UI thread."""
+    jobs = []
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        for row in rows[:10]:
+            jobs.append((row["rank"], pool.submit(load_logo, row.get("logo")),
+                         pool.submit(load_banner, row.get("banner"))))
+        return {rank: (logo.result(), banner.result()) for rank, logo, banner in jobs}

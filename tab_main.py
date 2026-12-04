@@ -16,7 +16,7 @@ from server_catalog import list_servers, add_server, remove_server, toggle_favor
 from pathlib import Path
 from profile_manager import list_profiles
 from catalog_bridge import merge_servers
-from ranking_service import load_ranking, load_logo
+from ranking_service import load_ranking, load_ranking_images
 
 
 class MainAndAddonsTabs:
@@ -331,9 +331,9 @@ class MainAndAddonsTabs:
         def worker():
             try:
                 rows, message = load_ranking()
-                logos = {row['rank']: load_logo(row.get('logo')) for row in rows[:10]}
+                images = load_ranking_images(rows)
             except Exception:
-                rows, message, logos = [], "Рейтинг временно недоступен", {}
+                rows, message, images = [], "Рейтинг временно недоступен", {}
             def render():
                 self._ranking_loading = False
                 if self.app._closing:
@@ -347,31 +347,58 @@ class MainAndAddonsTabs:
                 ctk.CTkLabel(self.ranking_box, text=message, wraplength=190, text_color="#58788F").pack(pady=4)
                 ctk.CTkButton(self.ranking_box, text="↻ Обновить", height=28, command=self.refresh_ranking).pack(fill="x", padx=5, pady=4)
                 for row in rows[:10]:
-                    self._add_ranking_card(row, logos.get(row['rank']))
+                    self._add_ranking_card(row, *images.get(row['rank'], (None, None)))
                 ctk.CTkButton(self.ranking_box, text="Все серверы", command=lambda: self.app.show_tab("servers")).pack(fill="x", padx=5, pady=4)
                 self._ranking_timer = self.app.after(60000, self.refresh_ranking)
             self.app.dispatch_ui(render)
         threading.Thread(target=worker, daemon=True).start()
 
-    def _add_ranking_card(self, item, logo):
-        card = ctk.CTkFrame(self.ranking_box, fg_color="#FFFFFF", corner_radius=8)
-        card.pack(fill="x", pady=5, padx=5)
+    def _add_ranking_card(self, item, logo, banner=None):
+        card = ctk.CTkFrame(self.ranking_box, fg_color="#FFFFFF", corner_radius=12,
+                            border_width=1, border_color="#CFE4F2")
+        card.pack(fill="x", pady=6, padx=4)
+        top = ctk.CTkFrame(card, fg_color="#D9F0FF", corner_radius=9)
+        top.pack(fill="x", padx=6, pady=(6, 3))
+        if banner is not None:
+            image = ctk.CTkImage(light_image=banner, size=(240, 75))
+            label = ctk.CTkLabel(top, text="", image=image)
+            label.image = image
+            label.pack(pady=(5, 0))
+        ctk.CTkLabel(top, text=f"ТОП #{item['rank']}", font=("Arial", 12, "bold"),
+                     text_color="#24577D").pack(anchor="w", padx=9, pady=4)
         header = ctk.CTkFrame(card, fg_color="transparent")
-        header.pack(fill="x", padx=6, pady=4)
+        header.pack(fill="x", padx=9, pady=5)
         if logo is not None:
-            image = ctk.CTkImage(light_image=logo, size=(32, 32))
+            image = ctk.CTkImage(light_image=logo, size=(44, 44))
             label = ctk.CTkLabel(header, text="", image=image)
             label.image = image
-            label.pack(side="left", padx=3)
-        ctk.CTkLabel(header, text=f"#{item['rank']}  {item['name']}", font=("Arial", 13, "bold"), text_color="#24577D", wraplength=155, justify="left").pack(side="left", fill="x", expand=True)
-        online = f"Онлайн: {item['players_online']}/{item['players_max']}" if item['online'] else "Оффлайн" if item['online'] is False else "Статус неизвестен"
+        else:
+            label = ctk.CTkLabel(header, text="MC", width=44, height=44,
+                                 corner_radius=8, fg_color="#D9F0FF", text_color="#24577D",
+                                 font=("Arial", 14, "bold"))
+        label.pack(side="left", padx=(0, 7))
+        info = ctk.CTkFrame(header, fg_color="transparent")
+        info.pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(info, text=item['name'], font=("Arial", 14, "bold"),
+                     text_color="#24577D", wraplength=155, justify="left", anchor="w").pack(fill="x")
+        ctk.CTkLabel(info, text=item.get("address", ""), text_color="#58788F",
+                     wraplength=155, justify="left", anchor="w", font=("Arial", 11)).pack(fill="x")
+        online = f"{item['players_online'] if item['players_online'] is not None else '?'}/{item['players_max'] if item['players_max'] is not None else '?'} онлайн" if item['online'] else "Оффлайн" if item['online'] is False else "Статус неизвестен"
+        color = "#21865C" if item['online'] else "#B85B65" if item['online'] is False else "#58788F"
         points = item['rating_points'] if item['rating_points'] is not None else "—"
-        ctk.CTkLabel(card, text=f"{online} · {points} баллов\n{item['version']}", text_color="#58788F", wraplength=190, justify="left").pack(fill="x", padx=6)
+        ctk.CTkLabel(card, text=f"● {online}  ·  {points} баллов", text_color=color,
+                     wraplength=220, anchor="w").pack(fill="x", padx=10)
+        if item.get("version"):
+            ctk.CTkLabel(card, text=short_label(item["version"], 50), text_color="#58788F",
+                         wraplength=220, anchor="w").pack(fill="x", padx=10)
         buttons = ctk.CTkFrame(card, fg_color="transparent")
-        buttons.pack(fill="x", padx=5, pady=5)
-        ctk.CTkButton(buttons, text="Играть", width=65, command=lambda: self.select_ranked_server(item)).pack(side="left", padx=2)
+        buttons.pack(fill="x", padx=8, pady=8)
+        ctk.CTkButton(buttons, text="Играть", width=65, height=31, fg_color="#438FBE",
+                      hover_color="#287EAE", command=lambda: self.select_ranked_server(item)).pack(side="left", fill="x", expand=True, padx=2)
         if item.get('id'):
-            ctk.CTkButton(buttons, text="Голосовать", width=80, command=lambda: webbrowser.open(f"https://sparky-monitoring.ru/server/{item['id']}")).pack(side="left", padx=2)
+            ctk.CTkButton(buttons, text="Голосовать", width=80, height=31, fg_color="#D9F0FF",
+                          hover_color="#C8E8FA", text_color="#24577D",
+                          command=lambda: webbrowser.open(f"https://sparky-monitoring.ru/server/{item['id']}")).pack(side="left", padx=2)
 
     def select_ranked_server(self, item):
         self.select_smart_server(item)
