@@ -390,14 +390,18 @@ def run_minecraft(config_data, callbacks, finish_callback):
         # Save history only when the client log contains an explicit join marker.
         if target_server:
             from connection_history import record_confirmed_connection
-            record_confirmed_connection(
-                Path(game_dir) / "connection_history.json",
-                address=target_server,
-                nickname=nickname,
-                version=minecraft_version,
-                loader=loader,
-                log_path=log_path,
-            )
+            try:
+                record_confirmed_connection(
+                    Path(game_dir) / "connection_history.json",
+                    address=target_server,
+                    nickname=nickname,
+                    version=minecraft_version,
+                    loader=loader,
+                    log_path=log_path,
+                )
+            except OSError:
+                # A nonessential history write must not mask the game exit status.
+                pass
         if return_code:
             from crash_analyzer import analyze_launch_log
             findings = analyze_launch_log(log_path)
