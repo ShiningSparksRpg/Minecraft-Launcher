@@ -1,8 +1,4 @@
-"""Explicitly confirmed multiplayer connection history.
-
-Launching the Minecraft process is not proof of a server connection. This module
-records an entry only when the game log contains a positive connection marker.
-"""
+"""Explicitly confirmed multiplayer connection history."""
 from __future__ import annotations
 
 import json
@@ -13,34 +9,34 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 MAX_ENTRIES = 100
-_SUCCESS_MARKERS = (
-    re.compile(r"\bjoined the game\b", re.IGNORECASE),
-    re.compile(r"\bconnected to server\b", re.IGNORECASE),
-    re.compile(r"\bjoined server\b", re.IGNORECASE),
-)
 
 
-def has_confirmed_connection(log_path: str | Path) -> bool:
-    """Return true only for an explicit join/connected marker in the client log."""
+def has_confirmed_connection(log_path: str | Path, nickname: str) -> bool:
+    """Require the active player's own join announcement; unrelated joins do not count."""
+    nickname = str(nickname or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_]{3,16}", nickname):
+        return False
+    own_join = re.compile(
+        r"(?<![A-Za-z0-9_])" + re.escape(nickname)
+        + r"(?![A-Za-z0-9_]).{0,160}\bjoined the game\b",
+        re.IGNORECASE,
+    )
     path = Path(log_path)
     try:
         if path.is_symlink() or not path.is_file() or path.stat().st_size > 32 * 1024 * 1024:
             return False
         with path.open("r", encoding="utf-8", errors="replace") as stream:
-            for line in stream:
-                if any(marker.search(line) for marker in _SUCCESS_MARKERS):
-                    return True
+            return any(own_join.search(line) for line in stream)
     except OSError:
         return False
-    return False
 
 
 def record_confirmed_connection(history_path: str | Path, *, address: str,
                                 nickname: str, version: str, loader: str,
                                 log_path: str | Path, now: datetime | None = None) -> bool:
-    """Atomically append a connection only after an explicit success marker."""
+    """Atomically append a connection only after the active player joined."""
     address = str(address or "").strip()
-    if not address or not has_confirmed_connection(log_path):
+    if not address or not has_confirmed_connection(log_path, nickname):
         return False
 
     target = Path(history_path)
@@ -58,7 +54,7 @@ def record_confirmed_connection(history_path: str | Path, *, address: str,
     timestamp = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat()
     entries.insert(0, {
         "address": address[:253],
-        "nickname": str(nickname)[:16],
+        "nickname": nickname[:16],
         "minecraft_version": str(version)[:32],
         "loader": str(loader)[:16],
         "connected_at": timestamp,
