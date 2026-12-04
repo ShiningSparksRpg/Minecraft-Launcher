@@ -770,13 +770,7 @@ class ProfileAndSettingsTabs:
 
 
     def open_sparkyfriends(self):
-        from sparkyfriends_ui import FriendsWindow
-        window = getattr(self, "_sparkyfriends_window", None)
-        if window is not None and window.winfo_exists():
-            window.lift()
-            window.focus_force()
-            return
-        self._sparkyfriends_window = FriendsWindow(self.app)
+        self.app.show_tab("friends")
 
     def show_sparky_boost(self):
         import psutil
