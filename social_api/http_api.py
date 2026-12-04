@@ -8,6 +8,10 @@ from .store import SocialStore, SocialError
 
 def make_server(store, port=0):
     class Handler(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(5)
+
         def log_message(self, *args):
             pass
 
@@ -30,7 +34,10 @@ def make_server(store, port=0):
         def body(self):
             if self.headers.get("Transfer-Encoding"):
                 raise SocialError("Unsupported encoding")
-            length=int(self.headers.get("Content-Length","0"))
+            lengths=self.headers.get_all("Content-Length") or []
+            if len(lengths)!=1:
+                raise SocialError("Invalid content length")
+            length=int(lengths[0])
             if not 0<length<=8192 or self.headers.get_content_type()!="application/json":
                 raise SocialError("Invalid request body")
             data=json.loads(self.rfile.read(length))
@@ -46,6 +53,10 @@ def make_server(store, port=0):
 
         def route(self,method):
             try:
+                expected_host="127.0.0.1:"+str(self.server.server_port)
+                if self.headers.get_all("Host") != [expected_host]:
+                    self.respond(403,{"error":"Invalid host"})
+                    return
                 if self.headers.get("Origin"):
                     self.respond(403,{"error":"Browser access disabled"})
                     return
@@ -76,7 +87,7 @@ def make_server(store, port=0):
                     self.respond(401,{"error":"Unauthorized"})
                     return
                 if method=="GET":
-                    q=parse_qs(url.query)
+                    q=parse_qs(url.query,max_num_fields=16)
                     routes={"/moderation/history":lambda:store.moderation_history(user),"/moderation/appeals":lambda:store.pending_appeals(user),"/moderation/reports":lambda:store.moderation_queue(user),"/me":lambda:store.own_profile(user),"/players":lambda:store.search(user,q.get("q",[""])[0]),"/friends":lambda:store.friends(user),"/notifications":lambda:store.notifications(user),"/parties":lambda:store.parties(user),"/parties/invitations":lambda:store.invitations(user),"/messages":lambda:store.messages(user,int(q["target"][0]))}
                     if path in routes:
                         self.respond(200,{"data":routes[path]()})
