@@ -1,0 +1,77 @@
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from urllib.request import Request, urlopen
+from urllib.error import HTTPError
+from social_api.store import SocialStore
+from social_api.http_api import make_server
+
+class SocialHTTPTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.store=SocialStore(Path(self.temp.name)/"test.db")
+        self.server=make_server(self.store)
+        self.thread=threading.Thread(target=self.server.serve_forever,daemon=True)
+        self.thread.start()
+        self.addCleanup(self.close_server)
+        self.base="http://127.0.0.1:"+str(self.server.server_port)
+
+    def close_server(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(3)
+
+    def call(self,path,data=None,token=None):
+        headers={}
+        if token: headers["Authorization"]="Bearer "+token
+        if data is not None: headers["Content-Type"]="application/json"
+        request=Request(self.base+path,data=None if data is None else json.dumps(data).encode(),headers=headers)
+        try:
+            response=urlopen(request,timeout=5)
+        except HTTPError as exc:
+            response=exc
+        with response:
+            return response.status,json.load(response)
+
+    def account(self,nick):
+        payload={"nick":nick,"password":"test-password-123"}
+        self.assertEqual(self.call("/register",payload)[0],201)
+        status,result=self.call("/login",payload)
+        self.assertEqual(status,200)
+        token=result["token"]
+        return self.call("/me",token=token)[1]["data"]["id"],token
+
+    def test_auth_privacy_logout(self):
+        self.assertEqual(self.call("/me")[0],401)
+        _,token=self.account("SnowFox")
+        self.assertEqual(self.call("/me",token=token)[1]["data"]["discoverable"],0)
+        self.assertEqual(self.call("/profile",{"discoverable":True},token)[0],400)
+        self.assertEqual(self.call("/logout",{},token)[0],200)
+        self.assertEqual(self.call("/me",token=token)[0],401)
+
+    def test_friend_chat_party_and_block(self):
+        a,ta=self.account("SnowFox")
+        b,tb=self.account("IceWolf")
+        # Synthetic fixtures only: public discovery remains disabled via API.
+        with self.store.db() as db:
+            db.execute("UPDATE accounts SET discoverable=1 WHERE id IN (?,?)",(a,b))
+        self.assertEqual(self.call("/messages/send",{"target":b,"phrase":"hello"},ta)[0],400)
+        self.assertEqual(self.call("/friends/request",{"target":b},ta)[1]["data"],False)
+        self.assertEqual(self.call("/friends/request",{"target":a},tb)[1]["data"],True)
+        self.assertEqual(self.call("/friends",token=ta)[1]["data"][0]["id"],b)
+        self.assertEqual(self.call("/messages/send",{"target":b,"phrase":"hello"},ta)[0],200)
+        self.assertEqual(self.call("/messages?target="+str(a),token=tb)[1]["data"][0]["phrase"],"hello")
+        party=self.call("/parties/create",{"mode":"rpg"},ta)[1]["data"]
+        self.assertEqual(self.call("/parties/join",{"party":party},tb)[0],400)
+        self.assertEqual(self.call("/parties/invite",{"party":party,"target":b},ta)[0],200)
+        self.assertEqual(self.call("/parties/invitations",token=tb)[1]["data"][0]["id"],party)
+        self.assertEqual(self.call("/parties/join",{"party":party},tb)[0],200)
+        self.assertEqual(self.call("/block",{"target":a},tb)[0],200)
+        self.assertEqual(self.call("/messages/send",{"target":b,"phrase":"hello"},ta)[0],400)
+        self.assertEqual(self.call("/friends",token=ta)[1]["data"],[])
+
+if __name__=="__main__":
+    unittest.main()
