@@ -710,7 +710,7 @@ class ProfileAndSettingsTabs:
         tools_frame.pack(pady=10)
         ctk.CTkButton(tools_frame, text="📥 Импорт из .minecraft", width=170, command=self.do_import).pack(side="left", padx=5)
         ctk.CTkButton(tools_frame, text="🖼 Сменить фон", width=140, command=self.app.choose_background).pack(side="left", padx=5)
-        ctk.CTkButton(tools_frame, text="🛠 Починить клиент", width=160, fg_color="#C0392B", hover_color="#962D22", command=self.do_repair).pack(side="left", padx=5)
+        ctk.CTkButton(tools_frame, text="Sparky Repair", width=160, fg_color="#C0392B", hover_color="#962D22", command=self.do_repair).pack(side="left", padx=5)
 
         utility_frame = ctk.CTkFrame(parent, fg_color="transparent")
         utility_frame.pack(pady=(2, 6))
@@ -719,13 +719,15 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(utility_frame, text="📄 Папка логов", width=120, command=lambda: self.open_folder(os.path.join(GAME_DIR, "logs"))).pack(side="left", padx=4)
 
         ctk.CTkButton(parent, text="🧪 Проверить готовность ПК", width=240, command=self.run_system_check).pack(pady=(5, 5))
-        ctk.CTkButton(parent, text="⚡ Рекомендации производительности", width=260, command=self.show_performance_advice).pack(pady=5)
+        ctk.CTkButton(parent, text="⚡ Sparky Boost · Рекомендации", width=260, command=self.show_sparky_boost).pack(pady=5)
         ctk.CTkButton(parent, text="📊 Диагностика FPS и узких мест", width=260, command=self.run_fps_diagnostics).pack(pady=5)
         ctk.CTkButton(parent, text="Проверить моды", width=240, command=self.check_mods).pack(pady=5)
-        ctk.CTkButton(parent, text="Проверить файлы Minecraft", width=240, command=self.audit_game_files).pack(pady=5)
+        ctk.CTkButton(parent, text="Sparky Repair · Проверить файлы", width=240, command=self.audit_game_files).pack(pady=5)
         ctk.CTkButton(parent, text="Анализировать последний вылет", width=240, command=self.analyze_last_crash).pack(pady=5)
         ctk.CTkButton(parent, text="📋 Сохранить отчёт диагностики", width=240, command=self.export_diagnostics).pack(pady=(5, 10))
         ctk.CTkButton(parent, text="📦 Создать пакет для поддержки", width=240, command=self.export_support_bundle).pack(pady=(0, 10))
+
+        ctk.CTkButton(parent, text="Sparky resurspack · Установить / обновить", width=290, command=self.install_ice_pack).pack(pady=5)
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
         ctk.CTkButton(parent, text="Синхронизировать серверные моды", command=lambda: self.release_task(True)).pack(pady=5)
@@ -764,6 +766,58 @@ class ProfileAndSettingsTabs:
             command=self.configure_auto_backup_dialog,
         ).pack(pady=(0, 10))
 
+
+    def show_sparky_boost(self):
+        import psutil
+        from sparky_tools import boost_plan
+        available = psutil.virtual_memory().available // (1024**2)
+        plan = boost_plan(available)
+        particles = {"minimal":"Минимум","decreased":"Меньше","all":"Все"}[plan["particles"]]
+        messagebox.showinfo("Sparky Boost", f"Доступно ОЗУ: {available} МиБ\n"
+            f"Дальность прорисовки: {plan['render_distance']} чанков\n"
+            f"Дальность симуляции: {plan['simulation_distance']} чанков\n"
+            f"Частицы: {particles}\n\nРекомендации не изменяют настройки и не гарантируют FPS.", parent=self.app)
+
+    def install_ice_pack(self):
+        from ice_pack import install_pack
+        game_dir, _loader, version = self._active_mod_context()
+        if not messagebox.askyesno(
+            "Sparky resurspack",
+            "Установить или обновить Sparky resurspack в выбранной сборке?\n"
+            "Оформление включается вручную в настройках ресурсов Minecraft. "
+            "Оригинальные файлы игры не изменяются.",
+            parent=self.app,
+        ):
+            return
+        try:
+            self._ensure_game_stopped_for_backup()
+            from pathlib import Path
+            import hashlib
+            from ice_pack import PACK_NAME
+            target = Path(game_dir).resolve() / "resourcepacks" / PACK_NAME
+            key = str(target)
+            records = self.app.config_data.get("sparky_pack_digests", {})
+            if not isinstance(records, dict):
+                records = {}
+            previous = records.get(key)
+            if not previous and target.is_file() and not target.is_symlink() and not target.parent.is_symlink():
+                digest = hashlib.sha256(target.read_bytes()).hexdigest()
+                # Exact ZIP digests from successful official pack CI runs.
+                if digest in {
+                    "46891c6c51aeca38d38e30f5ae56ed72252a40e627a9093c3d7812dacabbba26",
+                    "0629ac860965ebc13581c0bb375ae8f2098fc06f3e7acc4e0da0e6f9c1a1075c",
+                }:
+                    previous = digest
+            result = install_pack(game_dir, version, expected_previous_sha256=previous)
+            records[key] = hashlib.sha256(result.read_bytes()).hexdigest()
+            self.app.config_data["sparky_pack_digests"] = records
+            save_config(self.app.config_data)
+            messagebox.showinfo("Sparky resurspack",
+                "Ресурспак установлен. В Minecraft откройте Настройки → Наборы ресурсов "
+                "и выберите Sparky resurspack. Для отключения уберите его из активных наборов.",
+                parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
 
     def configure_auto_backup_dialog(self):
         if getattr(self.app, "_auto_backup_running", False):

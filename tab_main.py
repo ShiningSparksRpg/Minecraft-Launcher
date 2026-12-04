@@ -16,7 +16,7 @@ from server_catalog import list_servers, add_server, remove_server, toggle_favor
 from pathlib import Path
 from profile_manager import list_profiles
 from catalog_bridge import merge_servers
-from ranking_service import load_ranking, load_ranking_images
+from ranking_service import load_ranking, load_ranking_images, compose_ranking_artwork
 
 
 class MainAndAddonsTabs:
@@ -53,7 +53,13 @@ class MainAndAddonsTabs:
         canvas = tk.Canvas(hero, width=1, height=1, bg="#D9F0FF", highlightthickness=0, borderwidth=0)
         canvas.pack(fill="both", expand=True, padx=4, pady=4)
         image_item = canvas.create_image(0, 0, anchor="center")
-        ctk.CTkLabel(ranking, text="ТОП серверов", text_color="#24577D", font=("Arial", 15, "bold")).pack(anchor="w", padx=10, pady=6)
+        rank_header = ctk.CTkFrame(ranking, fg_color="transparent")
+        rank_header.pack(fill="x", padx=8, pady=(5, 2))
+        ctk.CTkLabel(rank_header, text="ТОП серверов", text_color="#24577D", font=("Arial", 15, "bold")).pack(side="left")
+        ctk.CTkButton(rank_header, text="↻", width=30, height=25, command=self.refresh_ranking).pack(side="right")
+        ctk.CTkButton(rank_header, text="Все", width=46, height=25, command=lambda: self.app.show_tab("servers")).pack(side="right", padx=4)
+        self.ranking_status = ctk.CTkLabel(ranking, text="Загрузка рейтинга…", text_color="#58788F", font=("Arial", 10), height=16)
+        self.ranking_status.pack(anchor="w", padx=9, pady=(0,2))
         self.ranking_box = ctk.CTkScrollableFrame(ranking, width=1, height=1, fg_color="#F4FAFE")
         self.ranking_box.pack(fill="both", expand=True, padx=5, pady=(0, 5))
         self._hero_source = None
@@ -344,61 +350,67 @@ class MainAndAddonsTabs:
                     self.servers_status.configure(text=message)
                     self.refresh_servers()
                 self._clear_list(self.ranking_box)
-                ctk.CTkLabel(self.ranking_box, text=message, wraplength=190, text_color="#58788F").pack(pady=4)
-                ctk.CTkButton(self.ranking_box, text="↻ Обновить", height=28, command=self.refresh_ranking).pack(fill="x", padx=5, pady=4)
+                self.ranking_status.configure(text=message)
                 for row in rows[:10]:
                     self._add_ranking_card(row, *images.get(row['rank'], (None, None)))
-                ctk.CTkButton(self.ranking_box, text="Все серверы", command=lambda: self.app.show_tab("servers")).pack(fill="x", padx=5, pady=4)
+                if not rows:
+                    ctk.CTkLabel(self.ranking_box, text="Нет доступных серверов", text_color="#58788F", wraplength=200).pack(pady=12)
                 self._ranking_timer = self.app.after(60000, self.refresh_ranking)
             self.app.dispatch_ui(render)
         threading.Thread(target=worker, daemon=True).start()
 
     def _add_ranking_card(self, item, logo, banner=None):
-        card = ctk.CTkFrame(self.ranking_box, fg_color="#FFFFFF", corner_radius=12,
+        card = ctk.CTkFrame(self.ranking_box, fg_color="#FFFFFF", corner_radius=9,
                             border_width=1, border_color="#CFE4F2")
-        card.pack(fill="x", pady=6, padx=4)
-        top = ctk.CTkFrame(card, fg_color="#D9F0FF", corner_radius=9)
-        top.pack(fill="x", padx=6, pady=(6, 3))
-        if banner is not None:
-            image = ctk.CTkImage(light_image=banner, size=(240, 75))
-            label = ctk.CTkLabel(top, text="", image=image)
-            label.image = image
-            label.pack(pady=(5, 0))
-        ctk.CTkLabel(top, text=f"ТОП #{item['rank']}", font=("Arial", 12, "bold"),
-                     text_color="#24577D").pack(anchor="w", padx=9, pady=4)
-        header = ctk.CTkFrame(card, fg_color="transparent")
-        header.pack(fill="x", padx=9, pady=5)
-        if logo is not None:
-            image = ctk.CTkImage(light_image=logo, size=(44, 44))
-            label = ctk.CTkLabel(header, text="", image=image)
-            label.image = image
-        else:
-            label = ctk.CTkLabel(header, text="MC", width=44, height=44,
-                                 corner_radius=8, fg_color="#D9F0FF", text_color="#24577D",
-                                 font=("Arial", 14, "bold"))
-        label.pack(side="left", padx=(0, 7))
-        info = ctk.CTkFrame(header, fg_color="transparent")
-        info.pack(side="left", fill="x", expand=True)
-        ctk.CTkLabel(info, text=item['name'], font=("Arial", 14, "bold"),
-                     text_color="#24577D", wraplength=155, justify="left", anchor="w").pack(fill="x")
-        ctk.CTkLabel(info, text=item.get("address", ""), text_color="#58788F",
-                     wraplength=155, justify="left", anchor="w", font=("Arial", 11)).pack(fill="x")
-        online = f"{item['players_online'] if item['players_online'] is not None else '?'}/{item['players_max'] if item['players_max'] is not None else '?'} онлайн" if item['online'] else "Оффлайн" if item['online'] is False else "Статус неизвестен"
-        color = "#21865C" if item['online'] else "#B85B65" if item['online'] is False else "#58788F"
+        card.pack(fill="x", pady=2, padx=2)
+        # One 49px artwork row replaces the separate banner and logo sections.
+        art = compose_ranking_artwork(logo, banner)
+        header = ctk.CTkFrame(card, fg_color="#D9F0FF", corner_radius=6, height=49)
+        header.pack(fill="x", padx=4, pady=(4, 1))
+        header.pack_propagate(False)
+        artwork = ctk.CTkLabel(header, text="", height=49)
+        artwork.pack(fill="both", expand=True)
+        from PIL import ImageOps, Image
+        last_size = None
+        def fit_artwork(event=None):
+            nonlocal last_size
+            width = max(1, artwork.winfo_width())
+            if width < 40 or width == last_size:
+                return
+            last_size = width
+            # Fit to the actual card width; preserve the logo's square proportions.
+            height = 49
+            source = ImageOps.contain(art, (width * 2, height * 2), Image.Resampling.LANCZOS)
+            image = ctk.CTkImage(light_image=source,
+                                 size=(max(1, source.width // 2), max(1, source.height // 2)))
+            artwork.configure(image=image)
+            artwork.image = image
+        artwork.bind("<Configure>", fit_artwork)
+        artwork.after_idle(fit_artwork)
+        line = ctk.CTkFrame(card, fg_color="transparent")
+        line.pack(fill="x", padx=6, pady=(0,0))
+        ctk.CTkLabel(line, text=f"#{item['rank']}  {short_label(item['name'], 28)}",
+                     font=("Arial", 12, "bold"), text_color="#24577D", anchor="w", height=18).pack(side="left", fill="x", expand=True)
         points = item['rating_points'] if item['rating_points'] is not None else "—"
-        ctk.CTkLabel(card, text=f"● {online}  ·  {points} баллов", text_color=color,
-                     wraplength=220, anchor="w").pack(fill="x", padx=10)
-        if item.get("version"):
-            ctk.CTkLabel(card, text=short_label(item["version"], 50), text_color="#58788F",
-                         wraplength=220, anchor="w").pack(fill="x", padx=10)
+        ctk.CTkLabel(line, text=f"{points} б.", font=("Arial", 10), text_color="#58788F", height=18).pack(side="right")
+        online = f"{item['players_online'] if item['players_online'] is not None else '?'}/{item['players_max'] if item['players_max'] is not None else '?'} онлайн" if item['online'] else "Оффлайн" if item['online'] is False else "Неизвестно"
+        color = "#21865C" if item['online'] else "#B85B65" if item['online'] is False else "#58788F"
+        detail = ctk.CTkFrame(card, fg_color="transparent")
+        detail.pack(fill="x", padx=6, pady=(0,0))
+        ctk.CTkLabel(detail, text=short_label(item.get("address", ""), 30),
+                     font=("Arial", 10), text_color="#58788F", anchor="w", height=16).pack(side="left", fill="x", expand=True)
+        ctk.CTkLabel(detail, text=f"● {online}", font=("Arial", 10), text_color=color, height=16).pack(side="right")
         buttons = ctk.CTkFrame(card, fg_color="transparent")
-        buttons.pack(fill="x", padx=8, pady=8)
-        ctk.CTkButton(buttons, text="Играть", width=65, height=31, fg_color="#438FBE",
+        buttons.pack(fill="x", padx=4, pady=(1,4))
+        ctk.CTkButton(buttons, text="Играть", width=60, height=24, fg_color="#438FBE",
                       hover_color="#287EAE", command=lambda: self.select_ranked_server(item)).pack(side="left", fill="x", expand=True, padx=2)
         if item.get('id'):
-            ctk.CTkButton(buttons, text="Голосовать", width=80, height=31, fg_color="#D9F0FF",
+            ctk.CTkButton(buttons, text="Голосовать", width=74, height=24, fg_color="#D9F0FF",
                           hover_color="#C8E8FA", text_color="#24577D",
                           command=lambda: webbrowser.open(f"https://sparky-monitoring.ru/server/{item['id']}")).pack(side="left", padx=2)
+        if item.get("version"):
+            ctk.CTkLabel(buttons, text=short_label(item["version"], 12), font=("Arial", 10),
+                         text_color="#58788F", height=20).pack(side="right", padx=2)
 
     def select_ranked_server(self, item):
         self.select_smart_server(item)

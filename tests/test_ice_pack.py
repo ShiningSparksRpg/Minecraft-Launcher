@@ -1,0 +1,106 @@
+import io
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+import zipfile
+from PIL import Image
+import ice_pack as p
+
+class IcePackTests(unittest.TestCase):
+    def test_archive(self):
+        data=p.build_pack()
+        self.assertEqual(data,p.build_pack())
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            self.assertIsNone(z.testzip())
+            self.assertEqual(set(z.namelist()),set(p.pack_entries()))
+            meta=json.loads(z.read("pack.mcmeta"))["pack"]
+            self.assertEqual(meta["description"],"Sparky resurspack")
+            self.assertEqual(p.PACK_NAME,"Sparky resurspack.zip")
+            self.assertEqual(meta["min_format"],[75,0])
+            self.assertEqual(meta["max_format"],[75,0])
+            for name in p.BUTTON_STATES:
+                with Image.open(io.BytesIO(z.read(p.WIDGET_ROOT+name))) as im:
+                    self.assertEqual(im.size,(200,20));self.assertEqual(im.mode,"RGBA")
+    def test_branding_and_settings_sprites(self):
+        entries=p.pack_entries()
+        expected={p.TITLE_ROOT+"minecraft.png":(1024,256),p.TITLE_ROOT+"mojangstudios.png":(512,512),"pack.png":(64,64)}
+        for path in p.settings_sprites():
+            expected[path]=(8,20) if "slider_handle" in path else (20,20) if "checkbox" in path else (200,20)
+        for path,size in expected.items():
+            with Image.open(io.BytesIO(entries[path])) as im:
+                self.assertEqual(im.size,size,path)
+                self.assertEqual(im.mode,"RGBA",path)
+                self.assertIsNotNone(im.getbbox(),path)
+        with Image.open(io.BytesIO(entries[p.TITLE_ROOT+"minecraft.png"])) as im:
+            self.assertTrue(im.crop((0,0,165,170)).getbbox())
+            self.assertTrue(im.crop((180,0,1024,180)).getbbox())
+
+    def test_container_sprites(self):
+        for path,data in p.container_sprites().items():
+            with Image.open(io.BytesIO(data)) as im:
+                self.assertEqual(im.size,(256,256),path)
+                self.assertEqual(im.mode,"RGBA")
+                self.assertEqual(im.getpixel((255,255))[3],0)
+                self.assertEqual(im.getpixel((10,90))[3],255)
+
+    def test_hud_sprites(self):
+        entries=p.pack_entries()
+        for name,size in (("hotbar.png",(182,22)),("hotbar_selection.png",(24,23))):
+            path=p.HUD_ROOT+name
+            with Image.open(io.BytesIO(entries[path])) as im:
+                self.assertEqual(im.size,size)
+                self.assertEqual(im.mode,"RGBA")
+                if name=="hotbar_selection.png":
+                    self.assertEqual(im.getpixel((12,11))[3],0)
+                else:
+                    self.assertEqual(im.getpixel((10,10))[3],255)
+
+    def test_panorama_faces_and_seams(self):
+        faces=dict(p.panorama_faces())
+        self.assertEqual(len(faces),6)
+        ims=[Image.open(io.BytesIO(faces[p.PANORAMA_ROOT+f"panorama_{i}.png"])) for i in range(6)]
+        try:
+            for im in ims:
+                self.assertEqual(im.size,(512,512))
+                self.assertEqual(im.mode,"RGB")
+            for y in (0,127,255,383,511):
+                for i in range(4):
+                    self.assertEqual(ims[i].getpixel((511,y)),ims[(i+1)%4].getpixel((0,y)))
+                self.assertEqual(ims[4].getpixel((y,511)),ims[0].getpixel((y,0)))
+                self.assertEqual(ims[5].getpixel((y,0)),ims[0].getpixel((y,511)))
+        finally:
+            for im in ims:im.close()
+
+    def test_install_is_opt_in_and_preserves_everything(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d); opts=root/"options.txt";opts.write_bytes(b"resourcePacks:[\"vanilla\",\"file/custom.zip\"]\n")
+            jar=root/"client.jar";jar.write_bytes(b"untouched")
+            target=p.install_pack(root,"1.21.11")
+            self.assertEqual(target,p.install_pack(root,"1.21.11"))
+            self.assertEqual(opts.read_bytes(),b"resourcePacks:[\"vanilla\",\"file/custom.zip\"]\n")
+            self.assertEqual(jar.read_bytes(),b"untouched")
+            target.write_bytes(b"user customized")
+            with self.assertRaises(FileExistsError):p.install_pack(root,"1.21.11")
+            self.assertEqual(target.read_bytes(),b"user customized")
+    def test_explicit_upgrade_preserves_backup(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            target=p.install_pack(root,"1.21.11")
+            previous=b"previous official pack fixture"
+            target.write_bytes(previous)
+            digest=hashlib.sha256(previous).hexdigest()
+            with self.assertRaises(FileExistsError):
+                p.install_pack(root,"1.21.11",expected_previous_sha256="0"*64)
+            self.assertEqual(target.read_bytes(),previous)
+            self.assertEqual(p.install_pack(root,"1.21.11",expected_previous_sha256=digest),target)
+            self.assertEqual(target.read_bytes(),p.build_pack())
+            self.assertEqual((target.parent/(p.PACK_NAME+"."+digest+".bak")).read_bytes(),previous)
+
+    def test_wrong_version(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(ValueError):p.install_pack(d,"1.20.1")
+            self.assertFalse((Path(d)/"resourcepacks").exists())
+
+if __name__=="__main__":unittest.main()

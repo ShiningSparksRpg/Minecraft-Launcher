@@ -1,4 +1,4 @@
-# Sparky Ice Edition — implementation plan
+# Sparky resurspack — implementation plan
 
 ## Visual direction
 - Preserve the approved Ice Side News 2 launcher shell: light ice-blue, white surfaces, soft blue shadows, centered mascot, compact header and right-side news on wide screens.
@@ -20,4 +20,8 @@
 - Loading/splash artwork
 
 ## Current state
-This document defines the first implementation slice. No incomplete or placeholder pack is enabled automatically. Asset production and version-specific pack validation must precede public distribution.
+Public pack name: **Sparky resurspack**. Launcher branding remains **Sparky Launcher**.
+
+First experimental slice: original ice-blue button sprites and branded splash text for Java 1.21.11 (resource pack format 75.0). The pack is generated locally by the launcher, opt-in and installed into the selected instance. The game itself controls activation. No vanilla JAR or options.txt is modified. Six original matching pixel-art mountain panorama faces now accompany the button sprites; cube seams are covered by tests, and the polar caps use smooth azimuth-independent gradients to avoid radial streaking. Development 1.0.20 adds the existing launcher axolotl artwork as a pack icon and title badge, an original SPARKY LAUNCHER title logo, a branded loading-overlay atlas, and nine slider/checkbox/text-field sprites with the official dimensions. The standard Java Edition label is retained. The game's first startup splash may load before optional packs are enabled; the loading texture is not a guarantee of cold-start branding. Actual in-game visual QA and safe upgrade of existing installed packs remain pending.
+
+Experimental HUD slice: original ice-blue nine-slot hotbar and transparent selection border. Official client path and size checks are mandatory; health, hunger, armor and gameplay behavior remain untouched. In-game visual acceptance remains pending.
