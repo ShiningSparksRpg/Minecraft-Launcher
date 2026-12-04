@@ -774,24 +774,35 @@ class ProfileAndSettingsTabs:
 
     def show_sparky_boost(self):
         import psutil
-        from sparky_tools import extended_boost_plan
+        from sparky_tools import extended_boost_plan, format_boost_report
         memory = psutil.virtual_memory()
         available = memory.available // (1024**2)
         total = memory.total // (1024**2)
         cpus = psutil.cpu_count(logical=True) or 1
         plan = extended_boost_plan(available, total, cpus)
-        particles = {"minimal":"Минимум","decreased":"Меньше","all":"Все"}[plan["particles"]]
-        ram = plan["recommended_ram_mib"]
-        ram_text = f"{ram} МиБ" if ram is not None else "Недостаточно свободной памяти"
-        clouds = "Выключены" if plan["clouds"] == "off" else "Быстрые"
-        messagebox.showinfo("Sparky Boost", f"Доступно ОЗУ: {available} из {total} МиБ\n"
-            f"Логических процессоров: {cpus}\n"
-            f"Рекомендуемая память Minecraft: {ram_text}\n"
-            f"Дальность прорисовки: {plan['render_distance']} чанков\n"
-            f"Дальность симуляции: {plan['simulation_distance']} чанков\n"
-            f"Частицы: {particles}\nОблака: {clouds}\n"
-            f"Ограничение FPS: {plan['fps_limit']}\n\n"
-            "Рекомендации не изменяют настройки и не гарантируют FPS.", parent=self.app)
+        report = format_boost_report(available, total, cpus, plan)
+        window = ctk.CTkToplevel(self.app)
+        window.title("Sparky Boost · рекомендации")
+        window.geometry("560x470")
+        window.transient(self.app)
+        ctk.CTkLabel(window, text="⚡ Sparky Boost", font=("Arial", 22, "bold"),
+                     text_color="#24577D").pack(pady=(18, 5))
+        ctk.CTkLabel(window, text="Подбор рекомендаций по текущему состоянию ПК",
+                     text_color="#58788F").pack(pady=(0, 10))
+        details = ctk.CTkTextbox(window, width=500, height=285, wrap="word")
+        details.pack(fill="both", expand=True, padx=18, pady=8)
+        details.insert("1.0", report)
+        details.configure(state="disabled")
+        actions = ctk.CTkFrame(window, fg_color="transparent")
+        actions.pack(pady=12)
+        def copy_report():
+            window.clipboard_clear()
+            window.clipboard_append(report)
+            messagebox.showinfo("Sparky Boost", "Рекомендации скопированы.", parent=window)
+        ctk.CTkButton(actions, text="Копировать рекомендации",
+                      command=copy_report).pack(side="left", padx=5)
+        ctk.CTkButton(actions, text="Закрыть", fg_color="#58788F",
+                      command=window.destroy).pack(side="left", padx=5)
 
     def preview_ice_pack(self):
         from io import BytesIO
@@ -803,7 +814,7 @@ class ProfileAndSettingsTabs:
             window = ctk.CTkToplevel(self.app)
             window.title("Sparky resurspack — предпросмотр")
             window.geometry("760x650")
-            ctk.CTkLabel(window, text="Текстуры GUI • без изменения файлов игры").pack(pady=8)
+            ctk.CTkLabel(window, text=f"GUI, настройки и HUD · {len(entries)} текстур · без изменения файлов игры").pack(pady=8)
             grid = ctk.CTkScrollableFrame(window)
             grid.pack(fill="both", expand=True, padx=10, pady=10)
             window._preview_images = []
