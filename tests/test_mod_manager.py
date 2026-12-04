@@ -76,7 +76,7 @@ class ModManagerTests(unittest.TestCase):
             metadata={"id": "beta", "depends": {"minecraft": "*"}},
         )
         report = audit_mods(self.game, "fabric")
-        self.assertTrue(any("конфликт" in reason.lower() and "beta" in reason
+        self.assertTrue(any("конфликтует" in reason.lower() and "beta" in reason
                             for _, reason in report["issues"]))
 
     def test_audit_reports_declared_breaks_relationships(self):
