@@ -38,7 +38,10 @@ def _is_reparse_point(path: Path) -> bool:
 def _world_path(game_dir: str | Path, world_name: str) -> Path:
     if not isinstance(world_name, str) or not WORLD_ID.fullmatch(world_name) or world_name in {".", ".."}:
         raise BackupError("Некорректное имя мира")
-    saves_input = Path(game_dir) / "saves"
+    game_root = Path(game_dir)
+    if _is_reparse_point(game_root):
+        raise BackupError("Небезопасная папка игрового профиля")
+    saves_input = game_root / "saves"
     if _is_reparse_point(saves_input):
         raise BackupError("Небезопасная папка saves")
     saves = saves_input.resolve()
@@ -51,8 +54,9 @@ def _world_path(game_dir: str | Path, world_name: str) -> Path:
 
 
 def list_worlds(game_dir: str | Path) -> list[dict]:
-    saves = Path(game_dir) / "saves"
-    if not saves.is_dir() or _is_reparse_point(saves):
+    game_root = Path(game_dir)
+    saves = game_root / "saves"
+    if _is_reparse_point(game_root) or not saves.is_dir() or _is_reparse_point(saves):
         return []
     result = []
     for path in saves.iterdir():
@@ -142,8 +146,9 @@ def list_world_backups(folder: str | Path) -> list[dict]:
 
 
 def restore_world_backup(game_dir: str | Path, source: str | Path) -> Path:
-    saves = Path(game_dir) / "saves"
-    if _is_reparse_point(saves):
+    game_root = Path(game_dir)
+    saves = game_root / "saves"
+    if _is_reparse_point(game_root) or _is_reparse_point(saves):
         raise BackupError("Небезопасная папка saves")
     saves.mkdir(parents=True, exist_ok=True)
     source = Path(source)
