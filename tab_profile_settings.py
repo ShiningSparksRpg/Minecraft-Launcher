@@ -320,6 +320,7 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(utility_frame, text="📄 Папка логов", width=120, command=lambda: self.open_folder(os.path.join(GAME_DIR, "logs"))).pack(side="left", padx=4)
 
         ctk.CTkButton(parent, text="🧪 Проверить готовность ПК", width=240, command=self.run_system_check).pack(pady=(5, 5))
+        ctk.CTkButton(parent, text="⚡ Рекомендации производительности", width=260, command=self.show_performance_advice).pack(pady=5)
         ctk.CTkButton(parent, text="Проверить моды", width=240, command=self.check_mods).pack(pady=5)
         ctk.CTkButton(parent, text="Проверить файлы Minecraft", width=240, command=self.audit_game_files).pack(pady=5)
         ctk.CTkButton(parent, text="Анализировать последний вылет", width=240, command=self.analyze_last_crash).pack(pady=5)
@@ -328,6 +329,33 @@ class ProfileAndSettingsTabs:
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
         ctk.CTkButton(parent, text="Синхронизировать серверные моды", command=lambda: self.release_task(True)).pack(pady=5)
+
+
+    def show_performance_advice(self):
+        """Show hardware-based FPS/RAM guidance without silently changing game settings."""
+        try:
+            import psutil
+            from performance_advisor import recommend_performance_profile
+            memory = psutil.virtual_memory()
+            result = recommend_performance_profile(
+                memory.total, memory.available, psutil.cpu_count(logical=True) or 1
+            )
+            settings = result["settings"]
+            lines = [
+                f"Профиль: {result['label']}",
+                f"Рекомендуемая память: {result['requested_ram_mb'] // 1024} ГБ",
+                f"Доступно к выделению сейчас: {result['allocated_ram_mb'] // 1024} ГБ",
+                f"Дальность прорисовки: {settings['render_distance']} чанков",
+                f"Дальность симуляции: {settings['simulation_distance']} чанков",
+                f"Частицы: {settings['particles']}",
+                f"Облака: {settings['clouds']}",
+            ]
+            if result["warning"]:
+                lines.append("\\nВНИМАНИЕ: " + result["warning"])
+            lines.append("\\nЭто рекомендации. Настройки не изменены.")
+            messagebox.showinfo("SPARKY · Производительность", "\\n".join(lines))
+        except Exception as exc:
+            messagebox.showerror("Производительность", str(exc))
 
     def release_task(self, mods):
         import config
