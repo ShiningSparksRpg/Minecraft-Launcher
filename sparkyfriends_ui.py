@@ -1,5 +1,7 @@
 """Opt-in local development UI for SparkyFriends."""
 import json
+import queue
+import threading
 from urllib.parse import urlencode
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
 from urllib.error import HTTPError
@@ -15,6 +17,7 @@ class FriendsWindow(ctk.CTkToplevel):
         self.title("SparkyFriends")
         self.geometry("760x640")
         self.token=None
+        self.busy=False
         self.base_url=f"http://127.0.0.1:{port}"
         self.opener=build_opener(ProxyHandler({}),NoRedirect())
         ctk.CTkLabel(self,text="SparkyFriends",font=("Arial",30,"bold"),text_color="#24577D").pack(pady=(18,2))
@@ -35,6 +38,32 @@ class FriendsWindow(ctk.CTkToplevel):
         with self.opener.open(request,timeout=2) as response:
             return json.loads(response.read(262144))
 
+    def request_async(self,path,data,success):
+        if self.busy:
+            return
+        self.busy=True
+        self.status.configure(text="Загрузка…")
+        result=queue.Queue(maxsize=1)
+        def worker():
+            try:
+                result.put((True,self.api(path,data)))
+            except Exception as exc:
+                result.put((False,exc))
+        def poll():
+            try:
+                ok,value=result.get_nowait()
+            except queue.Empty:
+                self.after(30,poll)
+                return
+            self.busy=False
+            if ok:
+                self.status.configure(text="Готово")
+                self.action(lambda:success(value))
+            else:
+                self.status.configure(text="Запрос отклонён" if isinstance(value,HTTPError) else "Локальный API недоступен")
+        threading.Thread(target=worker,daemon=True).start()
+        self.after(30,poll)
+
     def action(self,fn):
         try:
             fn()
@@ -48,7 +77,7 @@ class FriendsWindow(ctk.CTkToplevel):
             child.destroy()
 
     def button(self,parent,text,command):
-        return ctk.CTkButton(parent,text=text,fg_color="#377DAA",hover_color="#29658E",command=lambda:self.action(command))
+        return ctk.CTkButton(parent,text=text,fg_color="#377DAA",hover_color="#29658E",command=lambda:None if self.busy else self.action(command))
 
     def login_view(self):
         self.clear()
@@ -58,16 +87,14 @@ class FriendsWindow(ctk.CTkToplevel):
         password.pack(pady=8)
         def auth(register):
             data={"nick":nick.get(),"password":password.get()}
-            try:
+            password.delete(0,"end")
+            def complete(response):
                 if register:
-                    self.api("/register",data)
                     self.status.configure(text="Аккаунт создан. Теперь войдите.")
                 else:
-                    self.token=self.api("/login",data)["token"]
+                    self.token=response["token"]
                     self.dashboard()
-            finally:
-                if password.winfo_exists():
-                    password.delete(0,"end")
+            self.request_async("/register" if register else "/login",data,complete)
         self.button(self.body,"Войти",lambda:auth(False)).pack(pady=6)
         self.button(self.body,"Регистрация",lambda:auth(True)).pack(pady=6)
 
@@ -104,12 +131,12 @@ class FriendsWindow(ctk.CTkToplevel):
             self.button(row,label,fn).pack(side="left",padx=3)
 
     def mutate(self,path,data,refresh):
-        self.api(path,data)
-        self.status.configure(text="Действие выполнено")
-        refresh()
+        self.request_async(path,data,lambda response:refresh())
 
     def profile(self):
-        data=self.api("/me")["data"]
+        self.request_async("/me",None,lambda response:self.render_profile(response["data"]))
+
+    def render_profile(self,data):
         self.reset_cards()
         self.card(data["nick"],"Личная анкета • скрыта от публичного поиска")
 
@@ -133,7 +160,9 @@ class FriendsWindow(ctk.CTkToplevel):
         results.pack(fill="x")
 
     def friends(self):
-        rows=self.api("/friends")["data"]
+        self.request_async("/friends",None,lambda response:self.render_friends(response["data"]))
+
+    def render_friends(self,rows):
         self.reset_cards()
         if not rows:
             self.card("Пока нет друзей")
@@ -167,7 +196,9 @@ class FriendsWindow(ctk.CTkToplevel):
                 self.button(frame,"Пригласить "+friend["nick"],lambda p=pid,t=friend["id"]:self.mutate("/parties/invite",{"party":p,"target":t},self.parties)).pack(pady=3)
 
     def invitations(self):
-        rows=self.api("/parties/invitations")["data"]
+        self.request_async("/parties/invitations",None,lambda response:self.render_invitations(response["data"]))
+
+    def render_invitations(self,rows):
         self.reset_cards()
         if not rows:
             self.card("Нет приглашений")
@@ -178,7 +209,9 @@ class FriendsWindow(ctk.CTkToplevel):
                 ("Отклонить",lambda p=pid:self.mutate("/parties/decline",{"party":p},self.invitations))])
 
     def notifications(self):
-        rows=self.api("/notifications")["data"]
+        self.request_async("/notifications",None,lambda response:self.render_notifications(response["data"]))
+
+    def render_notifications(self,rows):
         self.reset_cards()
         labels={"friend_match":"Новый друг","message":"Новое сообщение","party_invite":"Приглашение в группу"}
         for item in rows:
@@ -188,7 +221,9 @@ class FriendsWindow(ctk.CTkToplevel):
             self.card("Нет уведомлений")
 
     def moderation(self):
-        rows=self.api("/moderation/reports")["data"]
+        self.request_async("/moderation/reports",None,lambda response:self.render_moderation(response["data"]))
+
+    def render_moderation(self,rows):
         self.reset_cards()
         self.buttons(self.card("Обжалования"),[("Открыть",self.appeal_queue)])
         if not rows:
@@ -199,8 +234,10 @@ class FriendsWindow(ctk.CTkToplevel):
                 ("На проверку",lambda i=report["id"]:self.mutate("/moderation/review",{"id":i,"decision":"escalated"},self.moderation))])
 
     def history(self):
+        self.request_async("/moderation/history",None,lambda response:self.render_history(response["data"]))
+
+    def render_history(self,rows):
         from datetime import datetime
-        rows=self.api("/moderation/history")["data"]
         self.reset_cards()
         if not rows:
             self.card("Нарушений нет","Автоматическая защита SparkyFriends")
@@ -218,7 +255,9 @@ class FriendsWindow(ctk.CTkToplevel):
                 self.buttons(frame,[("Обжаловать",lambda i=item["id"]:self.mutate("/moderation/appeal",{"id":i},self.history))])
 
     def appeal_queue(self):
-        rows=self.api("/moderation/appeals")["data"]
+        self.request_async("/moderation/appeals",None,lambda response:self.render_appeal_queue(response["data"]))
+
+    def render_appeal_queue(self,rows):
         self.reset_cards()
         if not rows:
             self.card("Нет ожидающих обжалований")
