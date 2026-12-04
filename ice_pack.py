@@ -296,7 +296,7 @@ def local_container_sprites(game_dir):
                 continue
             try:
                 entries[path]=recolor_container(archive.read(info))
-            except (ValueError, OSError, zipfile.BadZipFile, RuntimeError):
+            except (ValueError, OSError, zipfile.BadZipFile, RuntimeError, Image.DecompressionBombError):
                 continue
     return entries
 
