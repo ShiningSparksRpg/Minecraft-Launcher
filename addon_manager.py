@@ -24,7 +24,11 @@ def _game_dir() -> Path:
 
 
 def _mod_dir(game_dir=None) -> Path:
-    path = (Path(game_dir).resolve() if game_dir else _game_dir()) / "mods"
+    root = Path(game_dir).expanduser() if game_dir else _game_dir()
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / "mods"
+    if path.is_symlink():
+        raise ValueError("Папка модов является символической ссылкой")
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -83,6 +87,8 @@ def install_modrinth_mod(project_id: str, loader: str = "fabric", game_version: 
 
     folder = _mod_dir(game_dir)
     destination = folder / filename
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError("Мод с таким именем уже установлен. Удалите старую версию перед заменой.")
     fd, temp_name = tempfile.mkstemp(prefix=".sparky-mod-", suffix=".part", dir=folder)
     digest = hashlib.sha512()
     try:
@@ -115,6 +121,8 @@ def list_installed_mods(game_dir=None):
     result = []
     for path in sorted(folder.glob("*.jar"), key=lambda p: p.name.lower()):
         try:
+            if path.is_symlink() or not path.is_file():
+                continue
             stat = path.stat()
             result.append({"name": path.name, "size": stat.st_size, "modified": stat.st_mtime})
         except OSError:
@@ -126,8 +134,9 @@ def remove_installed_mod(filename: str, game_dir=None):
     """Remove only a direct .jar child of the launcher's mods directory."""
     if not filename or Path(filename).name != filename or not filename.lower().endswith(".jar"):
         raise ValueError("Недопустимое имя файла")
-    target = (_mod_dir(game_dir) / filename).resolve()
-    if target.parent != _mod_dir(game_dir).resolve() or not target.is_file():
+    folder = _mod_dir(game_dir)
+    target = folder / filename
+    if target.is_symlink() or target.parent != folder or not target.is_file():
         raise FileNotFoundError("Мод не найден")
     target.unlink()
     return True
