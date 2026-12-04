@@ -310,8 +310,8 @@ class SparkyLauncher(ctk.CTk):
                     self._update_install_running = False
                     messagebox.showerror(
                         "Не удалось запустить обновление",
-                        f"Лаунчер не будет закрыт, пока помощник обновления не подтвердит запуск.\\n\\n"
-                        f"{message[:700]}\\n\\n"
+                        f"Лаунчер не будет закрыт, пока помощник обновления не подтвердит запуск.\n\n"
+                        f"{message[:700]}\n\n"
                         "Журналы: %TEMP%\\SparkyLauncherUpdates\\update-handoff.log и "
                         "powershell-output.log",
                         parent=self,
