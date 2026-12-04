@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS likes(sender INTEGER REFERENCES accounts(id), recipie
 CREATE TABLE IF NOT EXISTS blocks(sender INTEGER REFERENCES accounts(id), recipient INTEGER REFERENCES accounts(id), PRIMARY KEY(sender,recipient));
 CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, reporter INTEGER REFERENCES accounts(id), target INTEGER REFERENCES accounts(id), reason TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(reporter,target));
 CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES accounts(id), kind TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS moderators(user_id INTEGER PRIMARY KEY REFERENCES accounts(id));
+CREATE TABLE IF NOT EXISTS report_reviews(report_id INTEGER PRIMARY KEY REFERENCES reports(id), moderator INTEGER NOT NULL REFERENCES accounts(id), decision TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, sender INTEGER NOT NULL REFERENCES accounts(id), recipient INTEGER NOT NULL REFERENCES accounts(id), phrase TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS parties(id INTEGER PRIMARY KEY, owner INTEGER NOT NULL REFERENCES accounts(id), mode TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS party_members(party INTEGER REFERENCES parties(id) ON DELETE CASCADE, user_id INTEGER REFERENCES accounts(id), PRIMARY KEY(party,user_id));
@@ -246,3 +248,25 @@ class SocialStore:
     def decline_invitation(self,user,party):
         with self.db() as db:
             db.execute("DELETE FROM party_invites WHERE party=? AND user_id=?",(party,user))
+
+    def _require_moderator(self,db,user):
+        if not db.execute("SELECT 1 FROM moderators WHERE user_id=?",(user,)).fetchone():
+            raise SocialError("Forbidden")
+
+    def moderation_queue(self,user):
+        with self.db() as db:
+            self._require_moderator(db,user)
+            return [dict(r) for r in db.execute("""SELECT r.id,r.reporter,r.target,r.reason,r.created FROM reports r
+                LEFT JOIN report_reviews v ON v.report_id=r.id WHERE v.report_id IS NULL ORDER BY r.id LIMIT 100""")]
+
+    def review_report(self,user,report_id,decision):
+        # Review is an audited disposition only, not an automatic account sanction.
+        if type(report_id) is not int or decision not in ("dismissed","escalated"):
+            raise SocialError("Invalid review")
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._require_moderator(db,user)
+            if not db.execute("SELECT 1 FROM reports WHERE id=?",(report_id,)).fetchone():
+                raise SocialError("Report unavailable")
+            if not db.execute("INSERT OR IGNORE INTO report_reviews VALUES(?,?,?,?)",(report_id,user,decision,int(time.time()))).rowcount:
+                raise SocialError("Report already reviewed")
