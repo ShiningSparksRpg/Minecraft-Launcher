@@ -126,7 +126,7 @@ class ProfileAndSettingsTabs:
                 lines.extend(["", "Проверка версии Minecraft: для части JAR её нельзя достоверно определить по общим метаданным."])
                 listing.configure(state="normal")
                 listing.delete("1.0", "end")
-                listing.insert("1.0", "\\n".join(lines))
+                listing.insert("1.0", "\n".join(lines))
                 listing.configure(state="disabled")
                 status.configure(text="Проверка завершена" if report["status"] == "ok" else "Есть предупреждения — проверьте список",
                                  text_color="#25834A" if report["status"] == "ok" else "#B07824")
@@ -177,7 +177,7 @@ class ProfileAndSettingsTabs:
                 lines.extend(["", *report["actions"]])
                 listing.configure(state="normal")
                 listing.delete("1.0", "end")
-                listing.insert("1.0", "\\n".join(lines))
+                listing.insert("1.0", "\n".join(lines))
                 listing.configure(state="disabled")
                 status.configure(text="Анализ вылета завершён", text_color="#25834A")
             except Exception as exc:
@@ -196,14 +196,14 @@ class ProfileAndSettingsTabs:
                 messagebox.showerror("Ошибка резервной копии", str(exc), parent=window)
 
         actions = ctk.CTkFrame(window, fg_color="transparent")
-        actions.pack(pady=(4, 8))
+        actions.pack(pady=(4, 4))
         ctk.CTkButton(actions, text="Добавить JAR", command=add_mod).pack(side="left", padx=4)
         ctk.CTkButton(actions, text="Каталог Modrinth", command=self.open_modrinth_catalog).pack(side="left", padx=4)
         ctk.CTkButton(actions, text="Установить .mrpack", command=self.install_modpack_dialog).pack(side="left", padx=4)
         ctk.CTkButton(actions, text="Проверить", command=refresh).pack(side="left", padx=4)
-        ctk.CTkButton(actions, text="Анализ вылета", command=analyze_crash).pack(side="left", padx=4)
         recovery_actions = ctk.CTkFrame(window, fg_color="transparent")
         recovery_actions.pack(pady=(0, 5))
+        ctk.CTkButton(recovery_actions, text="Анализ вылета", command=analyze_crash).pack(side="left", padx=4)
         ctk.CTkButton(recovery_actions, text="В карантин", fg_color="#B07824", command=delete_mod).pack(side="left", padx=4)
         ctk.CTkButton(recovery_actions, text="Вернуть", command=restore_mod).pack(side="left", padx=4)
         ctk.CTkButton(window, text="Создать резервную копию config + mods", command=snapshot).pack(pady=(0, 14))
@@ -720,9 +720,9 @@ class ProfileAndSettingsTabs:
                 f"Облака: {settings['clouds']}",
             ]
             if result["warning"]:
-                lines.append("\\nВНИМАНИЕ: " + result["warning"])
-            lines.append("\\nЭто рекомендации. Настройки не изменены.")
-            messagebox.showinfo("SPARKY · Производительность", "\\n".join(lines))
+                lines.append("\nВНИМАНИЕ: " + result["warning"])
+            lines.append("\nЭто рекомендации. Настройки не изменены.")
+            messagebox.showinfo("SPARKY · Производительность", "\n".join(lines))
         except Exception as exc:
             messagebox.showerror("Производительность", str(exc))
 
@@ -748,7 +748,7 @@ class ProfileAndSettingsTabs:
             else:
                 lines.append("Явных признаков перегрузки в доступных данных не найдено.")
             lines.extend(["", report["fps_note"], "Изменения настроек не применялись."])
-            messagebox.showinfo("SPARKY · Диагностика FPS", "\\n".join(lines), parent=self.app)
+            messagebox.showinfo("SPARKY · Диагностика FPS", "\n".join(lines), parent=self.app)
         except Exception as exc:
             messagebox.showerror("Диагностика FPS", str(exc), parent=self.app)
 
