@@ -1,7 +1,7 @@
 name: Sparky resurspack validation
 "on":
   push:
-    branches: [game-readiness-1.0.19-compact-top]
+    branches: [game-readiness-1.0.19-panorama]
 permissions:
   contents: read
 jobs:
@@ -36,11 +36,23 @@ jobs:
                   assert path in z.namelist(),path
                   print("Official texture path verified:",path)
               assert "assets/minecraft/texts/splashes.txt" in z.namelist()
+              for i in range(6):
+                  path=ice_pack.PANORAMA_ROOT+f"panorama_{i}.png"
+                  assert path in z.namelist(),path
+                  print("Official panorama face verified:",path)
               version=json.loads(z.read("version.json"))
-              print("Official pack version:",version.get("pack_version"))
+              pack=version["pack_version"]
+              assert (pack["resource_major"],pack["resource_minor"])==ice_pack.PACK_FORMAT
+              print("Official pack version:",pack)
           out=Path(ice_pack.PACK_NAME);out.write_bytes(ice_pack.build_pack())
           print("Sparky Launcher resource pack SHA256:",hashlib.sha256(out.read_bytes()).hexdigest())
           PY
+      - name: Test actual compact ranking layout under virtual display
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb python3-tk
+          python -m pip install -r requirements.txt
+          xvfb-run -a python ci/check_compact_ranking.py
       - uses: actions/upload-artifact@v4
         with:
           name: Sparky-resurspack

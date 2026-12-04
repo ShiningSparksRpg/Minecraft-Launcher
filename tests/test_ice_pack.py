@@ -22,6 +22,22 @@ class IcePackTests(unittest.TestCase):
             for name in p.BUTTON_STATES:
                 with Image.open(io.BytesIO(z.read(p.WIDGET_ROOT+name))) as im:
                     self.assertEqual(im.size,(200,20));self.assertEqual(im.mode,"RGBA")
+    def test_panorama_faces_and_seams(self):
+        faces=dict(p.panorama_faces())
+        self.assertEqual(len(faces),6)
+        ims=[Image.open(io.BytesIO(faces[p.PANORAMA_ROOT+f"panorama_{i}.png"])) for i in range(6)]
+        try:
+            for im in ims:
+                self.assertEqual(im.size,(512,512))
+                self.assertEqual(im.mode,"RGB")
+            for y in (0,127,255,383,511):
+                for i in range(4):
+                    self.assertEqual(ims[i].getpixel((511,y)),ims[(i+1)%4].getpixel((0,y)))
+                self.assertEqual(ims[4].getpixel((y,511)),ims[0].getpixel((y,0)))
+                self.assertEqual(ims[5].getpixel((y,0)),ims[0].getpixel((y,511)))
+        finally:
+            for im in ims:im.close()
+
     def test_install_is_opt_in_and_preserves_everything(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); opts=root/"options.txt";opts.write_bytes(b"resourcePacks:[\"vanilla\",\"file/custom.zip\"]\n")

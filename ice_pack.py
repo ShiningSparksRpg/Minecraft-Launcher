@@ -1,6 +1,7 @@
 """Opt-in local Sparky Launcher pack for Minecraft Java 1.21.11."""
 from io import BytesIO
 import json
+import math
 import os
 from pathlib import Path
 import tempfile
@@ -11,6 +12,8 @@ from PIL import Image, ImageDraw
 GAME_VERSION = "1.21.11"
 PACK_NAME = "Sparky resurspack.zip"
 PACK_FORMAT = (75, 0)
+PANORAMA_ROOT = "assets/minecraft/textures/gui/title/background/"
+PANORAMA_SIZE = 512
 WIDGET_ROOT = "assets/minecraft/textures/gui/sprites/widget/"
 BUTTON_STATES = {
     "button.png": ((37, 85, 123), (52, 104, 143), (152, 211, 240)),
@@ -51,6 +54,51 @@ def pack_icon():
     return png(image)
 
 
+
+def panorama_direction(face, u, v):
+    """Cube faces 0–3 left to right, 4 above face 0, 5 below face 0."""
+    return ((u,v,1),(1,v,-u),(-u,v,-1),(-1,v,u),(u,1,-v),(u,-1,v))[face]
+
+
+def landscape_color(x, y, z):
+    """Original pixel-art icy mountain horizon, continuous across cube faces."""
+    az = math.atan2(x, z)
+    el = y / math.sqrt(x*x+y*y+z*z)
+    def mix(a,b,t):
+        t=max(0.0,min(1.0,t))
+        return tuple(round(i+(j-i)*t) for i,j in zip(a,b))
+    # Sky gradient, pale snowy atmosphere, three angular mountain ridges.
+    far = 0.13 + 0.055*math.sin(az*5+0.6) + 0.065*abs(math.sin(az*7-0.8))
+    mid = 0.025 + 0.085*abs(math.sin(az*4+1.5)) + 0.065*abs(math.sin(az*9))
+    near = -0.07 + 0.06*abs(math.sin(az*6-1.1))
+    if el > far:
+        sky=mix((213,238,251),(93,164,215),(el-far)/(1-far))
+        cloud=math.sin(az*9+el*21)+0.4*math.cos(az*17-el*8)
+        if 0.38<el<0.7 and cloud>0.95:
+            sky=mix(sky,(246,252,255),0.38)
+        return sky
+    if el > mid:
+        snow=el > far-0.045
+        return mix((126,172,209),(236,248,255),0.9 if snow else 0.35+0.18*math.sin(az*25))
+    if el > near:
+        snow=el > mid-0.035
+        return mix((67,115,157),(224,243,251),0.92 if snow else 0.30+0.20*math.cos(az*21))
+    # Ice lake at the foreground, with continuous faceted blue highlights.
+    facet=math.sin(az*18+el*19)*math.cos(az*11-el*12)
+    return mix((52,108,151),(194,233,249),0.40+0.22*facet+0.16*(-el))
+
+
+def panorama_faces():
+    # Pixel-art resolution, upsampled to uniform cube faces.
+    resolution=128
+    for face in range(6):
+        im=Image.new("RGB",(resolution,resolution))
+        im.putdata([landscape_color(*panorama_direction(
+            face,2*x/(resolution-1)-1,1-2*y/(resolution-1)))
+            for y in range(resolution) for x in range(resolution)])
+        yield PANORAMA_ROOT+f"panorama_{face}.png",png(im.resize((PANORAMA_SIZE,PANORAMA_SIZE),Image.Resampling.NEAREST))
+
+
 def pack_entries():
     metadata={"pack":{"description":"Sparky resurspack",
                       "min_format":list(PACK_FORMAT),"max_format":list(PACK_FORMAT)}}
@@ -61,6 +109,7 @@ def pack_entries():
              ).encode("utf-8")}
     for name,palette in BUTTON_STATES.items():
         entries[WIDGET_ROOT+name]=button_texture(*palette)
+    entries.update(panorama_faces())
     return entries
 
 

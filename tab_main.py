@@ -362,7 +362,7 @@ class MainAndAddonsTabs:
     def _add_ranking_card(self, item, logo, banner=None):
         card = ctk.CTkFrame(self.ranking_box, fg_color="#FFFFFF", corner_radius=9,
                             border_width=1, border_color="#CFE4F2")
-        card.pack(fill="x", pady=3, padx=2)
+        card.pack(fill="x", pady=2, padx=2)
         # One 49px artwork row replaces the separate banner and logo sections.
         art = compose_ranking_artwork(logo, banner)
         header = ctk.CTkFrame(card, fg_color="#D9F0FF", corner_radius=6, height=49)
@@ -371,10 +371,13 @@ class MainAndAddonsTabs:
         artwork = ctk.CTkLabel(header, text="", height=49)
         artwork.pack(fill="both", expand=True)
         from PIL import ImageOps, Image
+        last_size = None
         def fit_artwork(event=None):
+            nonlocal last_size
             width = max(1, artwork.winfo_width())
-            if width < 40:
+            if width < 40 or width == last_size:
                 return
+            last_size = width
             # Fit to the actual card width; preserve the logo's square proportions.
             height = 49
             source = ImageOps.contain(art, (width * 2, height * 2), Image.Resampling.LANCZOS)
