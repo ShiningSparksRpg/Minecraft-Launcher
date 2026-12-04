@@ -1,0 +1,25 @@
+name: SparkyFriends isolated API QA
+on:
+  push:
+    branches: [feature/sparky-social]
+  pull_request:
+    paths:
+      - 'social_api/**'
+      - 'tests/test_sparkyfriends*.py'
+      - '.github/workflows/sparkyfriends.yml'
+permissions:
+  contents: read
+jobs:
+  api:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m compileall -q social_api
+      - run: python -m unittest discover -s tests -p "test_sparkyfriends*.py" -v
