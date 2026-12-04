@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, user_id INTEGER
 CREATE TABLE IF NOT EXISTS moderation_events(id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES accounts(id), reason TEXT NOT NULL, created INTEGER NOT NULL, muted_until INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS moderation_events_user ON moderation_events(user_id,created);
 CREATE TABLE IF NOT EXISTS appeals(event_id INTEGER PRIMARY KEY REFERENCES moderation_events(id), created INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending');
+CREATE TABLE IF NOT EXISTS appeal_reviews(event_id INTEGER PRIMARY KEY REFERENCES appeals(event_id), moderator INTEGER NOT NULL REFERENCES accounts(id), decision TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS moderators(user_id INTEGER PRIMARY KEY REFERENCES accounts(id));
 CREATE TABLE IF NOT EXISTS report_reviews(report_id INTEGER PRIMARY KEY REFERENCES reports(id), moderator INTEGER NOT NULL REFERENCES accounts(id), decision TEXT NOT NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, sender INTEGER NOT NULL REFERENCES accounts(id), recipient INTEGER NOT NULL REFERENCES accounts(id), phrase TEXT NOT NULL, created INTEGER NOT NULL);
@@ -192,7 +193,7 @@ class SocialStore:
             if not self._friends(db,user,target):
                 raise SocialError("Player unavailable")
             now=int(time.time())
-            if db.execute("SELECT 1 FROM moderation_events WHERE user_id=? AND muted_until>?",(user,now)).fetchone():
+            if db.execute("SELECT 1 FROM moderation_events WHERE user_id=? AND muted_until>? AND NOT EXISTS(SELECT 1 FROM appeals a WHERE a.event_id=moderation_events.id AND a.status='accepted')",(user,now)).fetchone():
                 raise SocialError("Temporarily muted")
             if db.execute("SELECT COUNT(*) FROM messages WHERE sender=? AND created>?",(user,now-60)).fetchone()[0]>=10:
                 self._record_event(db,user,"spam",now)
@@ -314,3 +315,25 @@ class SocialStore:
             if not db.execute("SELECT 1 FROM moderation_events WHERE id=? AND user_id=?",(event,user)).fetchone():
                 raise SocialError("Event unavailable")
             db.execute("INSERT OR IGNORE INTO appeals(event_id,created) VALUES(?,?)",(event,int(time.time())))
+
+    def pending_appeals(self,user):
+        with self.db() as db:
+            self._require_moderator(db,user)
+            return [dict(r) for r in db.execute("""SELECT a.event_id,e.user_id,e.reason,e.created,e.muted_until
+                FROM appeals a JOIN moderation_events e ON e.id=a.event_id
+                WHERE a.status='pending' ORDER BY a.created LIMIT 100""")]
+
+    def review_appeal(self,user,event,decision):
+        if type(event) is not int or decision not in ("accepted","rejected"):
+            raise SocialError("Invalid decision")
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            self._require_moderator(db,user)
+            row=db.execute("""SELECT e.user_id FROM appeals a JOIN moderation_events e ON e.id=a.event_id
+                WHERE a.event_id=? AND a.status='pending'""",(event,)).fetchone()
+            if not row or row["user_id"]==user:
+                raise SocialError("Appeal unavailable")
+            now=int(time.time())
+            db.execute("UPDATE appeals SET status=? WHERE event_id=?",(decision,event))
+            db.execute("INSERT INTO appeal_reviews VALUES(?,?,?,?)",(event,user,decision,now))
+            db.execute("INSERT INTO notifications(user_id,kind,created) VALUES(?,?,?)",(row["user_id"],"appeal_"+decision,now))
