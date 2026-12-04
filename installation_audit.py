@@ -21,6 +21,8 @@ def audit_installation(game_dir, version_id, _seen=None):
     metadata_path = version_dir / (version_id + ".json")
     jar_path = version_dir / (version_id + ".jar")
     issues = []
+    if any(not p.resolve().is_relative_to(root) for p in (metadata_path, jar_path)):
+        return ["Небезопасный путь файла версии"]
     if not metadata_path.is_file():
         return ["Отсутствует JSON-файл версии: " + metadata_path.name]
     try:
