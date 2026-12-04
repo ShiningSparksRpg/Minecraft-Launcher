@@ -44,7 +44,9 @@ class InstallationAuditTests(unittest.TestCase):
         self.assertIn("небезопасный путь", audit_installation(self.root, self.version)[0])
 
     def test_rejects_version_metadata_symlink_escape(self):
-        outside = self.root / "outside.json"
+        external = tempfile.TemporaryDirectory()
+        self.addCleanup(external.cleanup)
+        outside = Path(external.name) / "outside.json"
         outside.write_text(json.dumps({"libraries": []}), encoding="utf-8")
         metadata = self.directory / (self.version + ".json")
         try:
