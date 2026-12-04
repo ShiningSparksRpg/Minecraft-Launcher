@@ -217,8 +217,35 @@ class MainAndAddonsTabs:
             ctk.CTkButton(buttons, text="Голосовать", width=80, command=lambda: webbrowser.open(f"https://sparky-monitoring.ru/server/{item['id']}")).pack(side="left", padx=2)
 
     def select_ranked_server(self, item):
-        self.connect_server(item['address'])
-        self.status_label.configure(text=f"Выбран сервер. Версия сервера: {item['version'] or 'не указана'}. Проверьте сборку и нажмите ИГРАТЬ.")
+        self.select_smart_server(item)
+
+    def select_smart_server(self, item):
+        if self._launching:
+            return
+        from server_version import exact_version
+        from profile_manager import ensure_server_profile
+        from config import save_config
+        hint = item.get("version") or ""
+        version = exact_version(hint)
+        if version is None:
+            version = simpledialog.askstring("Версия Minecraft", f"Сервер сообщает: {hint or 'не указана'}. Введите совместимую версию Minecraft:", parent=self.app)
+            if version is None:
+                return
+            version = exact_version(version)
+            if version is None:
+                messagebox.showerror("Версия Minecraft", "Укажите одну точную версию Minecraft.")
+                return
+        loader = simpledialog.askstring("Игровая сборка", f"Версия: {version}. Выберите загрузчик: vanilla, fabric, forge, neoforge, quilt.", initialvalue=self.active_profile_meta().get("loader", "vanilla"), parent=self.app)
+        if loader is None:
+            return
+        try:
+            profile = ensure_server_profile(item["address"], version, loader.strip().lower(), self.app.config_data.get("ram_gb", 4))
+        except (ValueError, OSError) as exc:
+            messagebox.showerror("Игровая сборка", str(exc))
+            return
+        self.app.config_data["active_game_profile"] = profile["id"]
+        self.connect_server(item["address"])
+        self.status_label.configure(text=f"Сборка сервера: {version} · {profile['loader']}. Нажмите ИГРАТЬ.")
 
     def update_status(self, text):
         self.app.dispatch_ui(lambda: self.status_label.configure(text=text))
@@ -394,7 +421,7 @@ class MainAndAddonsTabs:
             ctk.CTkLabel(info, text=server["address"] + (f" · {server.get('players_online', 0)}/{server.get('players_max') or '?'} игроков" if server.get("online") else "") + (" · " + server["version"] if server.get("version") else ""), text_color="#58788F", anchor="w").pack(fill="x")
             ctk.CTkButton(row, text="Проверить", width=82, command=lambda a=server["address"]: self.check_server_async(a)).pack(side="right", padx=3)
             ctk.CTkButton(row, text="★" if server.get("favorite") else "☆", width=38, command=lambda a=server["address"]: self._toggle_server_favorite(a)).pack(side="right", padx=3)
-            ctk.CTkButton(row, text="Играть", width=68, command=lambda a=server["address"]: self.connect_server(a)).pack(side="right", padx=3)
+            ctk.CTkButton(row, text="Играть", width=68, command=lambda item=server: self.select_smart_server(item)).pack(side="right", padx=3)
             if server.get("source") == "local":
                 ctk.CTkButton(row, text="×", width=32, fg_color="#C65B67", command=lambda a=server["address"]: self._remove_server(a)).pack(side="right", padx=3)
 
