@@ -117,16 +117,8 @@ def run_minecraft(config_data, callbacks, finish_callback):
             raise ValueError("Некорректная версия Minecraft в выбранной сборке.")
         os.makedirs(game_dir, exist_ok=True)
 
-        # Mojang runtime requirements vary by Minecraft generation.
-        parts = tuple(int(part) for part in minecraft_version.split("."))
-        if parts >= (1, 20, 5):
-            required_java = 21
-        elif parts >= (1, 18):
-            required_java = 17
-        elif parts >= (1, 17):
-            required_java = 16
-        else:
-            required_java = 8
+        from java_runtime import required_java_for_version
+        required_java = required_java_for_version(minecraft_version)
         stage = "Поиск Java"
         java_path, java_version = find_java(required_java, required_java)
         if profile_java and os.path.isfile(profile_java):
