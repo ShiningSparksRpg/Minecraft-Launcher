@@ -32,6 +32,6 @@ def merge_servers(local, public):
                 continue
             row = {**previous, **item, "address": address, "source": source}
             row["name"] = str(row.get("name") or address)
-            row["favorite"] = bool(item.get("favorite")) if source == "local" else False
+            row["favorite"] = bool(item.get("favorite") or previous.get("favorite")) if source == "local" else False
             result[identity] = row
     return list(result.values())

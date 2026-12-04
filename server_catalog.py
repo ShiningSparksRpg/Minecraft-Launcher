@@ -10,7 +10,20 @@ HOST_RE = re.compile(r"^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?
 def _load():
     try:
         data = json.loads(STORE.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
+        if not isinstance(data, list):
+            return []
+        from server_version import parse_server_address
+        rows = []
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            try:
+                parse_server_address(item.get("address"))
+            except ValueError:
+                continue
+            rows.append(dict(item, name=str(item.get("name") or item["address"]),
+                             favorite=bool(item.get("favorite"))))
+        return rows
     except (OSError, ValueError):
         return []
 
@@ -41,13 +54,17 @@ def add_server(name: str, address: str):
     return rows[-1]
 
 def remove_server(address: str):
-    rows = [x for x in _load() if x.get("address") != address]
+    from server_version import parse_server_address
+    identity = parse_server_address(address)
+    rows = [x for x in _load() if parse_server_address(x["address"]) != identity]
     _save(rows)
 
 def toggle_favorite(address: str):
+    from server_version import parse_server_address
+    identity = parse_server_address(address)
     rows = _load()
     for row in rows:
-        if row.get("address") == address:
+        if parse_server_address(row["address"]) == identity:
             row["favorite"] = not bool(row.get("favorite"))
             _save(rows)
             return row

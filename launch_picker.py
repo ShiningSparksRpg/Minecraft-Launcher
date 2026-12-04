@@ -49,7 +49,7 @@ def profile_rows(profiles, default_version, default_loader, active=""):
         key = item.get("id")
         version = str(item.get("minecraft_version", ""))
         loader = item.get("loader")
-        if not isinstance(key, str) or not key or loader not in LOADERS or not VERSION.fullmatch(version):
+        if not isinstance(key, str) or not key or not isinstance(loader, str) or loader not in LOADERS or not VERSION.fullmatch(version):
             continue
         if key in seen_keys:
             continue
@@ -105,9 +105,15 @@ def direct_version_rows(profiles, entries, supported, default_version, default_l
             rows.append(Choice(f"catalog:{loader}:{version}", f"{title} {version}",
                                "Загрузится при запуске", False, version, loader))
     order = {title: index for index, title in enumerate(LOADERS.values())}
+    def version_order(row):
+        version = row.title.split()[-1]
+        if not VERSION.fullmatch(version):
+            return (0, 0, 0)
+        parts = [int(n) for n in version.split(".")]
+        return tuple(-n for n in (parts + [0, 0, 0])[:3])
     return sorted(rows, key=lambda row: (
         not row.selected,
-        tuple(-int(n) for n in row.title.split()[-1].split(".")),
+        version_order(row),
         order.get(row.title.split()[0], 99),
         bool(row.version), row.subtitle.casefold(), row.key))
 
