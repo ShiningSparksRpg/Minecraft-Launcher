@@ -41,7 +41,7 @@ def build_installer_handoff_script(installer: str | Path, executable: str | Path
     marker_path = Path(ready_marker).resolve() if ready_marker else installer_path.with_name("update-helper.ready")
     return f"""$ErrorActionPreference = 'Stop'
 $processIdToWait = {process_id}
-$testMode = {str(test_mode).lower()}
+$testMode = {('$true' if test_mode else '$false')}
 $installer = {_ps_quote(installer_path)}
 $executable = {_ps_quote(executable_path)}
 $installDir = {_ps_quote(install_path)}
@@ -50,7 +50,7 @@ $log = Join-Path (Split-Path -Parent $installer) 'update-powershell.log'
 $success = $false
 try {{
     Set-Content -LiteralPath $readyMarker -Value ('READY ' + (Get-Date -Format o)) -Encoding UTF8
-    Add-Content -LiteralPath $log -Value ('Helper script entered: ' + (Get-Date -Format o))
+    Add-Content -LiteralPath $log -Value ('Helper started: ' + (Get-Date -Format o))
     if ($testMode) {{
         $success = $true
         Add-Content -LiteralPath $log -Value ('TEST MODE completed: ' + (Get-Date -Format o))
@@ -89,12 +89,13 @@ try {{
 def hand_off_to_installer(installer: str | Path, executable: str | Path,
                           install_dir: str | Path, process_id: int | None = None,
                           *, test_mode: bool = False, ready_timeout: float = 12.0) -> Path:
-    """Launch detached PowerShell and wait until the helper confirms script execution."""
+    """Start PowerShell detached and wait for an explicit helper-ready marker."""
     if os.name != "nt":
         raise OSError("Автообновление установщика доступно только в Windows")
     pid = process_id if process_id is not None else os.getpid()
     folder = Path(tempfile.gettempdir()) / "SparkyLauncherUpdates"
     folder.mkdir(parents=True, exist_ok=True)
+    log_path = folder / "update.log"
     handoff_log = folder / "update-handoff.log"
     powershell_log = folder / "powershell-output.log"
     marker = folder / f"update-helper-{pid}.ready"
@@ -105,27 +106,30 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
 
     def write_log(message: str) -> None:
         line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n"
-        destinations = [handoff_log]
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        if local_app_data:
-            persistent = Path(local_app_data) / "SparkyLauncher" / "logs" / "update-handoff.log"
-            try:
-                persistent.parent.mkdir(parents=True, exist_ok=True)
-                destinations.append(persistent)
-            except OSError:
-                pass
-        for destination in destinations:
+        for destination in (log_path, handoff_log):
             try:
                 with destination.open("a", encoding="utf-8") as stream:
                     stream.write(line)
                     stream.flush()
                     os.fsync(stream.fileno())
             except OSError:
-                continue
+                pass
+        local_app_data = os.environ.get("LOCALAPPDATA")
+        if local_app_data:
+            persistent = Path(local_app_data) / "SparkyLauncher" / "logs" / "update-handoff.log"
+            try:
+                persistent.parent.mkdir(parents=True, exist_ok=True)
+                with persistent.open("a", encoding="utf-8") as stream:
+                    stream.write(line)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+            except OSError:
+                pass
 
     try:
+        write_log("Python handoff entered")
         write_log(f"Python handoff entered; installer_exists={Path(installer).is_file()}; pid={pid}")
-        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\n") as stream:
+        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\\n") as stream:
             stream.write(script)
             stream.flush()
             os.fsync(stream.fileno())
@@ -133,15 +137,21 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
         if not powershell:
             raise FileNotFoundError("Windows PowerShell was not found")
         write_log(f"PowerShell resolved: {powershell}; script={script_name}; marker={marker}")
-        with powershell_log.open("a", encoding="utf-8") as output:
+        with powershell_log.open("a", encoding="utf-8") as log_stream:
+            log_stream.write("PowerShell output follows\\n")
+            log_stream.flush()
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = 0
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
             process = subprocess.Popen(
                 [powershell, "-NoLogo", "-NoProfile", "-NonInteractive",
                  "-ExecutionPolicy", "Bypass", "-File", script_name],
-                stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-                close_fds=True, creationflags=flags,
+                stdin=subprocess.DEVNULL, stdout=log_stream,
+                stderr=subprocess.STDOUT, close_fds=True,
+                startupinfo=startupinfo, creationflags=flags,
             )
-        write_log(f"PowerShell process created; pid={process.pid}; waiting for ready marker")
+        write_log(f"PowerShell helper started; pid={process.pid}")
         deadline = time.monotonic() + max(1.0, ready_timeout)
         while time.monotonic() < deadline:
             if marker.is_file():
