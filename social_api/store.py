@@ -1,0 +1,116 @@
+"""Isolated gaming-friend social service, local development only."""
+import sqlite3
+import secrets
+import hashlib
+import hmac
+import re
+import time
+from contextlib import contextmanager
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS accounts(id INTEGER PRIMARY KEY, nick TEXT UNIQUE COLLATE NOCASE NOT NULL, salt TEXT NOT NULL, password TEXT NOT NULL, discoverable INTEGER NOT NULL DEFAULT 0, bio TEXT NOT NULL DEFAULT '', mode TEXT NOT NULL DEFAULT '', language TEXT NOT NULL DEFAULT '', version TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES accounts(id), expires INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS likes(sender INTEGER REFERENCES accounts(id), recipient INTEGER REFERENCES accounts(id), PRIMARY KEY(sender,recipient));
+CREATE TABLE IF NOT EXISTS blocks(sender INTEGER REFERENCES accounts(id), recipient INTEGER REFERENCES accounts(id), PRIMARY KEY(sender,recipient));
+CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY, reporter INTEGER REFERENCES accounts(id), target INTEGER REFERENCES accounts(id), reason TEXT NOT NULL, created INTEGER NOT NULL, UNIQUE(reporter,target));
+CREATE TABLE IF NOT EXISTS notifications(id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES accounts(id), kind TEXT NOT NULL, created INTEGER NOT NULL, seen INTEGER DEFAULT 0);
+"""
+class SocialError(ValueError):
+    pass
+
+class SocialStore:
+    def __init__(self, path):
+        self.path = str(path)
+        with self.db() as db:
+            db.executescript(SCHEMA)
+
+    @contextmanager
+    def db(self):
+        conn = sqlite3.connect(self.path, timeout=5)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys=ON")
+        try:
+            with conn:
+                yield conn
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _password(password, salt):
+        if not isinstance(password,str) or not 12 <= len(password) <= 128:
+            raise SocialError("Password must contain 12–128 characters")
+        return hashlib.scrypt(password.encode(), salt=bytes.fromhex(salt), n=16384,r=8,p=1).hex()
+
+    def register(self,nick,password):
+        if not isinstance(nick,str) or not re.fullmatch(r"[A-Za-z0-9_]{3,16}",nick):
+            raise SocialError("Invalid gaming nickname")
+        salt=secrets.token_hex(16)
+        digest=self._password(password,salt)
+        try:
+            with self.db() as db:
+                return db.execute("INSERT INTO accounts(nick,salt,password) VALUES(?,?,?)",(nick,salt,digest)).lastrowid
+        except sqlite3.IntegrityError as exc:
+            raise SocialError("Nickname unavailable") from exc
+
+    def login(self,nick,password):
+        with self.db() as db:
+            row=db.execute("SELECT id,salt,password FROM accounts WHERE nick=?",(nick,)).fetchone()
+            digest=self._password(password,row["salt"] if row else "00"*16)
+            if not row or not hmac.compare_digest(digest,row["password"]):
+                raise SocialError("Invalid credentials")
+            token=secrets.token_urlsafe(32)
+            db.execute("DELETE FROM sessions WHERE expires<=?",(int(time.time()),))
+            db.execute("INSERT INTO sessions VALUES(?,?,?)",(self._token(token),row["id"],int(time.time())+86400))
+            return token
+
+    @staticmethod
+    def _token(token):
+        return hashlib.sha256(token.encode()).hexdigest()
+
+    def authenticate(self,token):
+        if not isinstance(token,str) or len(token)>128:
+            raise SocialError("Unauthorized")
+        with self.db() as db:
+            row=db.execute("SELECT user_id FROM sessions WHERE token=? AND expires>?",(self._token(token),int(time.time()))).fetchone()
+            if not row:
+                raise SocialError("Unauthorized")
+            return row["user_id"]
+
+    def logout(self,token):
+        with self.db() as db:
+            db.execute("DELETE FROM sessions WHERE token=?",(self._token(token),))
+
+    def profile(self,user,*,discoverable,bio="",mode="",language="",version=""):
+        if type(discoverable) is not bool:
+            raise SocialError("Invalid privacy setting")
+        for value,limit in ((bio,160),(mode,32),(language,16),(version,24)):
+            if not isinstance(value,str) or len(value)>limit:
+                raise SocialError("Invalid profile field")
+        # No public free-text profile until moderation and age protections exist.
+        if bio or discoverable:
+            raise SocialError("Public profiles are disabled in development")
+        with self.db() as db:
+            db.execute("UPDATE accounts SET discoverable=?,bio=?,mode=?,language=?,version=? WHERE id=?",(int(discoverable),bio,mode,language,version,user))
+
+    def search(self,user,query=""):
+        if not isinstance(query,str) or len(query)>32:
+            raise SocialError("Invalid query")
+        with self.db() as db:
+            rows=db.execute("""SELECT id,nick,mode,language,version FROM accounts
+                WHERE discoverable=1 AND id<>? AND instr(lower(nick),lower(?))>0
+                AND NOT EXISTS(SELECT 1 FROM blocks WHERE (sender=? AND recipient=accounts.id) OR (recipient=? AND sender=accounts.id))
+                ORDER BY nick LIMIT 30""",(user,query,user,user)).fetchall()
+            return [dict(row) for row in rows]
+
+    def block(self,user,target):
+        if user==target:
+            raise SocialError("Invalid target")
+        with self.db() as db:
+            db.execute("INSERT OR IGNORE INTO blocks VALUES(?,?)",(user,target))
+            db.execute("DELETE FROM likes WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",(user,target,target,user))
+
+    def report(self,user,target,reason):
+        if user==target or reason not in {"spam","harassment","unsafe_contact","impersonation","other"}:
+            raise SocialError("Invalid report")
+        with self.db() as db:
+            db.execute("INSERT OR IGNORE INTO reports(reporter,target,reason,created) VALUES(?,?,?,?)",(user,target,reason,int(time.time())))
