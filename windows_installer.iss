@@ -53,14 +53,17 @@ begin
       if not FileCopy(ExistingExe, RollbackPath, False) then
         RaiseException('Не удалось создать резервную копию текущего лаунчера. Установка отменена.');
       RollbackCreated := True;
+#ifdef SparkyQAFailInstall
+      Log('QA: backup created; simulating interrupted replacement');
+      if not SaveStringToFile(ExistingExe, 'SPARKY QA damaged executable', False) then
+        RaiseException('QA: unable to simulate replacement');
+      Abort;
+#endif
     end;
   end;
 
   if CurStep = ssPostInstall then
   begin
-#ifdef SparkyQAFailInstall
-    RaiseException('QA: simulated installation failure');
-#endif
     if FileExists(ExistingExe) then
     begin
       InstallCompleted := True;
