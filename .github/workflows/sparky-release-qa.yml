@@ -1,0 +1,90 @@
+name: Sparky Launcher 1.0.22 client release QA
+
+on:
+  pull_request:
+    branches:
+      - game-readiness-1.0.21-hud
+    paths:
+      - 'config.py'
+      - 'windows_installer.iss'
+      - 'build_windows.bat'
+      - 'ice_pack.py'
+      - 'tests/**'
+      - '.github/workflows/sparky-release-qa.yml'
+  push:
+    branches:
+      - release/1.0.22-client-qa
+
+permissions:
+  contents: read
+
+jobs:
+  windows-client-build:
+    name: Windows client build and install QA
+    runs-on: windows-latest
+    steps:
+      - name: Checkout client source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 x64
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dir = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          if (!(Test-Path "$dir\ISCC.exe")) { throw 'Inno Setup compiler missing' }
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Build, compile and run full Python test suite
+        shell: cmd
+        run: build_windows.bat
+
+      - name: Verify versioned build outputs and hashes
+        shell: pwsh
+        run: |
+          $version = (Get-Content app_version.txt -ErrorAction SilentlyContinue)
+          if (!(Test-Path 'dist/SparkyLauncher.exe')) { throw 'Launcher EXE missing' }
+          if (!(Test-Path 'installer/SparkyLauncher-Setup-1.0.22.exe')) { throw '1.0.22 installer missing' }
+          Get-FileHash 'dist/SparkyLauncher.exe' -Algorithm SHA256
+          Get-FileHash 'installer/SparkyLauncher-Setup-1.0.22.exe' -Algorithm SHA256
+
+      - name: Silent install and verify installed executable
+        shell: pwsh
+        run: |
+          $installer = Resolve-Path 'installer/SparkyLauncher-Setup-1.0.22.exe'
+          $p = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer failed with exit code $($p.ExitCode)" }
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          if (!(Test-Path $installed)) { throw 'Installed launcher executable missing' }
+
+      - name: Silent uninstall and verify removal
+        shell: pwsh
+        run: |
+          $uninstaller = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/unins000.exe'
+          if (!(Test-Path $uninstaller)) { throw 'Uninstaller missing' }
+          $p = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($p.ExitCode)" }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe')) {
+            throw 'Launcher executable remains after uninstall'
+          }
+
+      - name: Upload Windows QA artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SparkyLauncher-1.0.22-Windows-QA
+          if-no-files-found: error
+          path: |
+            dist/SparkyLauncher.exe
+            installer/SparkyLauncher-Setup-1.0.22.exe
