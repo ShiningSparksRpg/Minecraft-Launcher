@@ -327,23 +327,30 @@ def install_modrinth_modpack(archive_path: str | Path, game_dir: str | Path,
     try:
         with zipfile.ZipFile(archive_path, "r") as archive:
             infos = archive.infolist()
-            if not infos or len(infos) > MAX_MODPACK_FILES * 3 or archive.testzip():
+            if not infos or len(infos) > MAX_MODPACK_FILES * 3:
                 raise ModrinthError("Модпак повреждён или содержит слишком много файлов")
             names = [item.filename for item in infos]
-            if len(names) != len(set(names)):
-                raise ModrinthError("В модпаке есть повторяющиеся пути")
+            if len({name.casefold() for name in names}) != len(names):
+                raise ModrinthError("В модпаке есть повторяющиеся пути с учётом регистра Windows")
+            unpacked_size = sum(item.file_size for item in infos)
+            if unpacked_size > MAX_MODPACK_BYTES:
+                raise ModrinthError("Распакованный архив модпака превышает допустимый размер")
             for info in infos:
                 _safe_rel(info.filename.rstrip("/"))
                 mode = (info.external_attr >> 16) & 0xFFFF
-                if stat.S_ISLNK(mode) or info.file_size > MAX_SINGLE_FILE:
-                    raise ModrinthError("В модпаке обнаружена ссылка или слишком большой файл")
+                if (stat.S_ISLNK(mode) or info.file_size > MAX_SINGLE_FILE
+                        or (info.compress_size == 0 and info.file_size > 0)
+                        or (info.compress_size and info.file_size / info.compress_size > 200)):
+                    raise ModrinthError("В модпаке обнаружена ссылка или подозрительно большой файл")
+            if archive.testzip():
+                raise ModrinthError("Модпак повреждён: проверка CRC не пройдена")
             if "modrinth.index.json" not in names:
                 raise ModrinthError("Это не Modrinth-модпак (.mrpack)")
             raw = archive.read("modrinth.index.json")
             if len(raw) > MAX_INDEX_BYTES:
                 raise ModrinthError("Индекс модпака слишком большой")
             index = json.loads(raw.decode("utf-8"))
-            if not isinstance(index, dict) or index.get("formatVersion") != 1:
+            if not isinstance(index, dict) or index.get("formatVersion") != 1 or index.get("game") != "minecraft":
                 raise ModrinthError("Неподдерживаемый формат Modrinth-модпака")
             dependencies = index.get("dependencies", {})
             if not isinstance(dependencies, dict) or dependencies.get("minecraft") != minecraft_version:
