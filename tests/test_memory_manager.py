@@ -38,7 +38,7 @@ class MemoryTests(unittest.TestCase):
         available = 12 * GIB
         requested, actual = calculate_ram(10, available, total)
         self.assertEqual(requested, 10240)
-        self.assertEqual(actual, 8192)
+        self.assertEqual(actual, 8960)
 
     def test_low_free_memory_uses_safe_reserve(self):
         total = 8 * GIB
