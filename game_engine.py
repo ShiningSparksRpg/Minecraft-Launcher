@@ -16,6 +16,9 @@ from features import analyze_latest_crash
 from java_runtime import find_java
 from profile_manager import list_profiles
 
+_INSTALLED_VERSION_CACHE: dict[tuple, str] = {}
+MAX_INSTALLED_VERSION_CACHE = 64
+
 
 def get_file_sha256(filepath):
     if not os.path.isfile(filepath):
@@ -34,27 +37,52 @@ def get_available_versions():
 
 
 def _installed_version_id(game_dir: str, minecraft_version: str, loader: str) -> str:
-    candidates = []
+    """Cache version discovery while the versions directory inventory is unchanged."""
+    versions_dir = Path(game_dir).expanduser() / "versions"
+    try:
+        if versions_dir.is_symlink() or not versions_dir.is_dir():
+            signature = None
+        else:
+            signature = versions_dir.stat().st_mtime_ns
+    except OSError:
+        signature = None
+    try:
+        root_key = str(Path(game_dir).expanduser().resolve())
+    except OSError:
+        root_key = str(Path(game_dir).expanduser())
+    key = (root_key, str(minecraft_version), str(loader), signature)
+    if key in _INSTALLED_VERSION_CACHE:
+        return _INSTALLED_VERSION_CACHE[key]
+
     try:
         candidates = mclib.utils.get_installed_versions(game_dir)
     except Exception:
-        pass
+        candidates = []
+    found = ""
     for item in candidates:
-        version_id = item.get("id", "")
+        version_id = item.get("id", "") if isinstance(item, dict) else ""
         if not re.search(r"(?<![0-9.])" + re.escape(minecraft_version) + r"(?![0-9.])", version_id):
             continue
         low = version_id.lower()
         if loader == "vanilla" and low == minecraft_version.lower():
-            return version_id
+            found = version_id
+            break
         if loader == "fabric" and "fabric-loader" in low:
-            return version_id
+            found = version_id
+            break
         if loader == "forge" and "forge" in low and "neoforge" not in low and "neo-forge" not in low:
-            return version_id
+            found = version_id
+            break
         if loader == "neoforge" and ("neoforge" in low or "neo-forge" in low):
-            return version_id
+            found = version_id
+            break
         if loader == "quilt" and "quilt" in low:
-            return version_id
-    return ""
+            found = version_id
+            break
+    if len(_INSTALLED_VERSION_CACHE) >= MAX_INSTALLED_VERSION_CACHE:
+        _INSTALLED_VERSION_CACHE.clear()
+    _INSTALLED_VERSION_CACHE[key] = found
+    return found
 
 
 def _call_loader_installer(installer, minecraft_version: str, game_dir: str,
