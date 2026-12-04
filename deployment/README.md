@@ -18,7 +18,13 @@
 
 ## One-time VPS setup
 
-Run `deployment/install-vps.sh` as root after extracting the `sparky-vps-setup.zip` bundle from the SFTP incoming directory. The script checks the publisher key pair before enabling the watcher. It does not publish a release by itself; any queued release is processed only after all checks pass.
+Run this one-time command in the VPS root shell:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/ShiningSparksRpg/Minecraft-Launcher/smart-server-connect/deployment/install-vps.sh | bash
+```
+
+The installer fetches its companion files over HTTPS, checks the publisher key pair against the public key embedded in the launcher, and only then enables the watcher. It does not publish a release by itself; any queued release is processed only after all checks pass.
 
 The deployment service fails closed. It refuses unexpected archive entries, invalid versions or commit IDs, checksum mismatches, signing-key mismatches, invalid signatures, and attempts to overwrite an existing version. Failed uploads are moved to `/var/lib/sparky-deploy/failed`; successfully published archives are moved to `/var/lib/sparky-deploy/processed`.
 
