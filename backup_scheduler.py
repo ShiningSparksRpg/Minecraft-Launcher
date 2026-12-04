@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import hashlib
 import stat
 import time
 from datetime import datetime
@@ -64,7 +65,8 @@ def _is_reparse(path: Path) -> bool:
 
 def _safe_world_slug(name: str) -> str:
     slug = re.sub(r"[^A-Za-z0-9_-]+", "-", name).strip("-_").lower()
-    return slug[:48] or "world"
+    digest = hashlib.sha256(name.encode("utf-8")).hexdigest()[:8]
+    return f"{slug[:38] or 'world'}-{digest}"
 
 
 def _prune(world_folder: Path, world_slug: str) -> int:
