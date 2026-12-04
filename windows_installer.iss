@@ -1,6 +1,6 @@
 ; SparkyLauncher Windows installer (Inno Setup 6)
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.8"
+  #define MyAppVersion "1.0.9"
 #endif
 #define MyAppName "Sparky Launcher"
 #define MyAppExeName "SparkyLauncher.exe"
