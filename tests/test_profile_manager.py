@@ -129,5 +129,47 @@ class ProfileManagerTests(unittest.TestCase):
             pm.update_profile_settings(first["id"], java_path=str(Path(self.tmp.name) / "missing.exe"))
 
 
+    def test_clone_profile_copies_worlds_and_is_independent(self):
+        source = pm.create_profile("Source Pack", "1.21.1", "fabric", 6)
+        source_game = Path(source["game_dir"])
+        world = source_game / "saves" / "My World"
+        world.mkdir(parents=True)
+        (world / "level.dat").write_bytes(b"world-data")
+        (source_game / "mods").mkdir()
+        (source_game / "mods" / "sample.jar").write_bytes(b"mod-data")
+        clone = pm.clone_profile(source["id"], "Copied Pack")
+        clone_game = Path(clone["game_dir"])
+        self.assertEqual(clone["minecraft_version"], source["minecraft_version"])
+        self.assertEqual(clone["loader"], source["loader"])
+        self.assertEqual((clone_game / "saves" / "My World" / "level.dat").read_bytes(), b"world-data")
+        self.assertEqual((clone_game / "mods" / "sample.jar").read_bytes(), b"mod-data")
+        (clone_game / "options.txt").write_text("clone-only", encoding="utf-8")
+        self.assertFalse((source_game / "options.txt").exists())
+        self.assertEqual(clone["cloned_from"], source["id"])
+
+    def test_clone_profile_rolls_back_on_copy_error(self):
+        source = pm.create_profile("Clone Source", "1.21.1", "vanilla", 4)
+        (Path(source["game_dir"]) / "options.txt").write_text("settings", encoding="utf-8")
+        with patch.object(pm.shutil, "copy2", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                pm.clone_profile(source["id"], "Failed Clone")
+        self.assertNotIn("failed-clone", [item["id"] for item in pm.list_profiles()])
+        self.assertFalse((pm.PROFILE_ROOT / "failed-clone").exists())
+
+    def test_clone_profile_rejects_symlink_without_copying_outside(self):
+        source = pm.create_profile("Link Source", "1.21.1", "vanilla", 4)
+        source_game = Path(source["game_dir"])
+        outside = Path(self.tmp.name) / "outside.txt"
+        outside.write_text("private", encoding="utf-8")
+        link = source_game / "linked.txt"
+        try:
+            link.symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlinks unavailable")
+        with self.assertRaises(ValueError):
+            pm.clone_profile(source["id"], "Unsafe Clone")
+        self.assertFalse((pm.PROFILE_ROOT / "unsafe-clone").exists())
+
+
 if __name__ == "__main__":
     unittest.main()
