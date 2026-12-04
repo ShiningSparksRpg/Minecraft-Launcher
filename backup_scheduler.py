@@ -76,7 +76,7 @@ def _prune(world_folder: Path, world_slug: str) -> int:
         if _is_reparse(path) or not path.is_file():
             continue
         candidates.append(path)
-    candidates.sort(key=lambda path: path.stat().st_mtime, reverse=True)
+    candidates.sort(key=lambda path: path.name, reverse=True)
     removed = 0
     for old in candidates[MAX_BACKUPS_PER_WORLD:]:
         old.unlink()
