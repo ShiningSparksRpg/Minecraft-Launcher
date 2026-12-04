@@ -147,7 +147,7 @@ def restore_world_backup(game_dir: str | Path, source: str | Path) -> Path:
         raise BackupError("Небезопасная папка saves")
     saves.mkdir(parents=True, exist_ok=True)
     source = Path(source)
-    if source.is_symlink() or not source.is_file():
+    if _is_reparse_point(source) or not source.is_file():
         raise BackupError("Архив резервной копии не найден или небезопасен")
     with zipfile.ZipFile(source, "r") as archive:
         infos = archive.infolist()
@@ -156,12 +156,17 @@ def restore_world_backup(game_dir: str | Path, source: str | Path) -> Path:
         names = [i.filename for i in infos]
         if len(names) != len(set(names)):
             raise BackupError("В архиве повторяются пути")
+        bad = archive.testzip()
+        if bad:
+            raise BackupError("Контроль целостности архива не пройдена")
         root_name = None
         for info in infos:
             raw = info.filename
             path = PurePosixPath(raw)
             mode = (info.external_attr >> 16) & 0xFFFF
-            if path.is_absolute() or "\\" in raw or ".." in path.parts or not path.parts:
+            if (path.is_absolute() or "\\" in raw or ":" in raw
+                    or ".." in path.parts or not path.parts
+                    or any(part.endswith((" ", ".")) for part in path.parts)):
                 raise BackupError("В архиве обнаружен небезопасный путь")
             if mode and __import__("stat").S_ISLNK(mode):
                 raise BackupError("Символические ссылки в архиве запрещены")
@@ -174,7 +179,7 @@ def restore_world_backup(game_dir: str | Path, source: str | Path) -> Path:
             if path.parts[0] != root_name or not WORLD_ID.fullmatch(root_name):
                 raise BackupError("Архив должен содержать один игровой мир")
         target = saves / root_name
-        if target.exists() or target.is_symlink():
+        if target.exists() or _is_reparse_point(target):
             raise BackupError("Мир с таким именем уже существует; перезапись запрещена")
         temp = Path(tempfile.mkdtemp(prefix=".sparky-restore-", dir=saves))
         try:
