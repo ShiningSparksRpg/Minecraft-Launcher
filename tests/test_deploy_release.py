@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import tempfile
 import unittest
 import zipfile
@@ -77,8 +78,10 @@ class ReleaseBundleTests(unittest.TestCase):
                 deploy_release.process(archive)
             published = releases / "1.0.0"
             self.assertTrue(published.is_dir())
-            self.assertEqual(published.stat().st_mode & 0o777, 0o755)
-            self.assertEqual((published / "SparkyLauncher-Setup-1.0.0.exe").stat().st_mode & 0o777, 0o644)
+            self.assertTrue((published / "SparkyLauncher-Setup-1.0.0.exe").is_file())
+            if os.name == "posix":
+                self.assertEqual(published.stat().st_mode & 0o777, 0o755)
+                self.assertEqual((published / "SparkyLauncher-Setup-1.0.0.exe").stat().st_mode & 0o777, 0o644)
             self.assertTrue((manifests / "release.json").is_file())
 
     def test_rejects_path_traversal(self):
