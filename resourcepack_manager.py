@@ -6,6 +6,8 @@ import os
 import tempfile
 from pathlib import Path
 
+import psutil
+
 import requests
 
 PACK_NAME = "shiningsparksrpg_pack.zip"
@@ -21,6 +23,8 @@ PACK_SHA256 = (
     "e1ed0016607ae9271eae767375e469e"
 )
 MAX_SIZE = 100 * 1024 * 1024
+LOW_SPEC_RAM_GB = 8
+LOW_SPEC_LOGICAL_CPUS = 4
 
 
 def file_hash(path):
@@ -28,7 +32,32 @@ def file_hash(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def activate_pack(game_dir, enabled=True):
+def detect_pack_tier(total_ram_gb=None, logical_cpus=None):
+    """Choose the lightweight pack for entry-level PCs using conservative limits."""
+    if total_ram_gb is None:
+        total_ram_gb = psutil.virtual_memory().total / (1024 ** 3)
+    if logical_cpus is None:
+        logical_cpus = psutil.cpu_count(logical=True) or 1
+    try:
+        ram = float(total_ram_gb)
+        cpus = int(logical_cpus)
+    except (TypeError, ValueError):
+        return "light"
+    return "light" if ram <= LOW_SPEC_RAM_GB or cpus <= LOW_SPEC_LOGICAL_CPUS else "full"
+
+
+def find_compatible_pack(game_dir):
+    folder = Path(game_dir).resolve() / "resourcepacks"
+    if not folder.is_dir():
+        return None
+    candidates = sorted(
+        p for p in folder.glob("shiningsparksrpg_compatible_*.zip")
+        if p.is_file() and not p.is_symlink()
+    )
+    return candidates[0] if candidates else None
+
+
+def activate_pack(game_dir, enabled=True, pack_name=PACK_NAME):
     options = Path(game_dir) / "options.txt"
     lines = (
         options.read_text(encoding="utf-8").splitlines()
@@ -38,7 +67,7 @@ def activate_pack(game_dir, enabled=True):
     if not enabled and not options.exists():
         return
     key = "resourcePacks:"
-    pack = "file/" + PACK_NAME
+    pack = "file/" + pack_name
     found = False
 
     for index, line in enumerate(lines):
@@ -49,10 +78,12 @@ def activate_pack(game_dir, enabled=True):
 
             packs = [
                 item for item in packs
-                if item != pack
-                and not (
+                if not (
                     isinstance(item, str)
-                    and item.lower().startswith(COMPATIBLE_PACK_PREFIX)
+                    and (
+                        item.lower() == ("file/" + PACK_NAME).lower()
+                        or item.lower().startswith(COMPATIBLE_PACK_PREFIX)
+                    )
                 )
             ]
 
@@ -88,10 +119,23 @@ def ensure_resourcepack(game_dir, callbacks):
     folder = root / "resourcepacks"
     folder.mkdir(parents=True, exist_ok=True)
 
-    target = folder / PACK_NAME
     status = callbacks["setStatus"]
+    tier = detect_pack_tier()
+    compatible = find_compatible_pack(root) if tier == "light" else None
 
-    status("Проверка ресурспака Shining Sparks RPG...")
+    if tier == "light" and compatible:
+        activate_pack(root, pack_name=compatible.name)
+        status("Выбран облегчённый ресурспак Shining Sparks RPG для слабого ПК.")
+        return compatible
+
+    if tier == "light":
+        status(
+            "Для этого ПК рекомендован облегчённый ресурспак, "
+            "но его файл пока не установлен. Используется основной."
+        )
+
+    target = folder / PACK_NAME
+    status("Проверка основного ресурспака Shining Sparks RPG...")
 
     if not target.is_file() or file_hash(target) != PACK_SHA256:
         status("Скачивание ресурспака Shining Sparks RPG...")
@@ -144,8 +188,8 @@ def ensure_resourcepack(game_dir, callbacks):
         finally:
             Path(temp).unlink(missing_ok=True)
 
-    activate_pack(root)
-    status("Ресурспак Shining Sparks RPG готов.")
+    activate_pack(root, pack_name=PACK_NAME)
+    status("Основной ресурспак Shining Sparks RPG готов.")
     return target
 
 
