@@ -96,7 +96,7 @@ def make_server(store, port=0):
                     d=self.body()
                     def target():
                         value=d["target"]
-                        if type(value) is not int or value<=0:
+                        if type(value) is not int or not 0<value<=9223372036854775807:
                             raise SocialError("Invalid target")
                         return value
                     routes={"/moderation/appeal":lambda:store.appeal(user,d["id"]),"/moderation/appeal/review":lambda:store.review_appeal(user,d["id"],d["decision"]),"/moderation/review":lambda:store.review_report(user,d["id"],d["decision"]),"/logout":lambda:store.logout(token),"/profile":lambda:store.profile(user,**d),"/friends/request":lambda:store.request_friend(user,target()),"/friends/remove":lambda:store.remove_friend(user,target()),"/block":lambda:store.block(user,target()),"/report":lambda:store.report(user,target(),d["reason"]),"/notifications/seen":lambda:store.mark_seen(user,d["id"]),"/messages/send":lambda:store.send_message(user,target(),d["phrase"]),"/parties/create":lambda:store.create_party(user,d["mode"]),"/parties/invite":lambda:store.invite_party(user,d["party"],target()),"/parties/join":lambda:store.join_party(user,d["party"]),"/parties/decline":lambda:store.decline_invitation(user,d["party"]),"/parties/leave":lambda:store.leave_party(user,d["party"])}
@@ -106,7 +106,7 @@ def make_server(store, port=0):
                 self.respond(404,{"error":"Not found"})
             except SocialError as exc:
                 self.respond(403 if str(exc)=="Forbidden" else 400,{"error":"Request rejected"})
-            except (ValueError,TypeError,KeyError,sqlite3.IntegrityError):
+            except (ValueError,TypeError,KeyError,OverflowError,sqlite3.IntegrityError):
                 self.respond(400,{"error":"Request rejected"})
             except sqlite3.Error:
                 self.respond(503,{"error":"Service unavailable"})
