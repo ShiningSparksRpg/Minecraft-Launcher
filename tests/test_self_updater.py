@@ -50,6 +50,14 @@ class SelfUpdaterTests(unittest.TestCase):
         self.assertIn('log_path = folder / "update.log"', code)
         self.assertIn("stdout=log_stream, stderr=subprocess.STDOUT", code)
         self.assertIn("HANDOFF ERROR:", code)
+    def test_handoff_writes_real_newlines_for_powershell_script_and_log(self):
+        source = Path(__file__).resolve().parents[1] / "self_updater.py"
+        code = source.read_text(encoding="utf-8")
+        self.assertIn(r'newline="\n"', code)
+        self.assertNotIn(r'newline="\\n"', code)
+        self.assertIn(r'log_stream.write("\nPython handoff starting', code)
+        self.assertNotIn(r'log_stream.write("\\nPython handoff starting', code)
+
     def test_download_uses_verified_package_primitive_and_versioned_path(self):
         from unittest.mock import patch
         from self_updater import download_launcher_installer
