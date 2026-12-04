@@ -769,14 +769,24 @@ class ProfileAndSettingsTabs:
 
     def show_sparky_boost(self):
         import psutil
-        from sparky_tools import boost_plan
-        available = psutil.virtual_memory().available // (1024**2)
-        plan = boost_plan(available)
+        from sparky_tools import extended_boost_plan
+        memory = psutil.virtual_memory()
+        available = memory.available // (1024**2)
+        total = memory.total // (1024**2)
+        cpus = psutil.cpu_count(logical=True) or 1
+        plan = extended_boost_plan(available, total, cpus)
         particles = {"minimal":"Минимум","decreased":"Меньше","all":"Все"}[plan["particles"]]
-        messagebox.showinfo("Sparky Boost", f"Доступно ОЗУ: {available} МиБ\n"
+        ram = plan["recommended_ram_mib"]
+        ram_text = f"{ram} МиБ" if ram is not None else "Недостаточно свободной памяти"
+        clouds = "Выключены" if plan["clouds"] == "off" else "Быстрые"
+        messagebox.showinfo("Sparky Boost", f"Доступно ОЗУ: {available} из {total} МиБ\n"
+            f"Логических процессоров: {cpus}\n"
+            f"Рекомендуемая память Minecraft: {ram_text}\n"
             f"Дальность прорисовки: {plan['render_distance']} чанков\n"
             f"Дальность симуляции: {plan['simulation_distance']} чанков\n"
-            f"Частицы: {particles}\n\nРекомендации не изменяют настройки и не гарантируют FPS.", parent=self.app)
+            f"Частицы: {particles}\nОблака: {clouds}\n"
+            f"Ограничение FPS: {plan['fps_limit']}\n\n"
+            "Рекомендации не изменяют настройки и не гарантируют FPS.", parent=self.app)
 
     def install_ice_pack(self):
         from ice_pack import install_pack
