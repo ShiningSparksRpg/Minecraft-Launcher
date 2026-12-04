@@ -55,7 +55,7 @@ class ResourcePackTests(unittest.TestCase):
             compatible.write_bytes(b"compatible pack")
             path = Path(folder) / "options.txt"
             path.write_text(
-                + '","file/shiningsparksrpg_compatible_1.0.0.zip","file/custom.zip"]\n',
+                'resourcePacks:["vanilla","file/shiningsparksrpg_compatible_1.0.0.zip","file/custom.zip"]\\n',
                 encoding="utf-8",
             )
 
@@ -71,6 +71,7 @@ class ResourcePackTests(unittest.TestCase):
             )
             self.assertIn("file/custom.zip", packs)
             self.assertTrue(compatible.is_file())
+
 
     def test_official_packs_are_disabled_on_other_servers(self):
         with tempfile.TemporaryDirectory() as folder:
