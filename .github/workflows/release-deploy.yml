@@ -91,6 +91,17 @@ jobs:
           Compress-Archive -Path (Join-Path $stage "*") -DestinationPath "release.zip" -CompressionLevel Optimal
           if (!(Test-Path "release.zip")) { throw "Release archive missing" }
           Get-FileHash "release.zip" -Algorithm SHA256
+          $setupStage = Join-Path $env:RUNNER_TEMP "sparky-vps-setup"
+          New-Item -ItemType Directory -Force $setupStage | Out-Null
+          Copy-Item "deployment/deploy_release.py","deployment/sparky-launcher-deploy.service","deployment/sparky-launcher-deploy.path","deployment/install-vps.sh" $setupStage
+          Compress-Archive -Path (Join-Path $setupStage "*") -DestinationPath "vps-setup.zip" -CompressionLevel Optimal
+          if (!(Test-Path "vps-setup.zip")) { throw "VPS setup archive missing" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SparkyLauncher-VPS-Setup
+          path: vps-setup.zip
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: SparkyLauncher-Release-Bundle
