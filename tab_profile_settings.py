@@ -337,17 +337,20 @@ class ProfileAndSettingsTabs:
             return
         if not messagebox.askyesno("Загрузка", "Проверить и загрузить подписанные файлы?"):
             return
-        try:
-            version, loader, directory, _, _ = _resolve_profile(self.app.config_data)
-        except Exception as exc:
-            messagebox.showerror("Профиль", str(exc))
-            return
+        profile = None
+        if mods:
+            try:
+                profile = _resolve_profile(self.app.config_data)
+            except Exception as exc:
+                messagebox.showerror("Профиль", str(exc))
+                return
         self.app.main_tabs._launching = True
         self.app.main_tabs.play_button.configure(state="disabled")
         def worker():
             try:
                 key, hosts = config.PUBLISHER_PUBLIC_KEY, config.TRUSTED_DOWNLOAD_HOSTS
                 if mods:
+                    version, loader, directory, _, _ = profile
                     count = sync_mods(fetch_signed(url, key, hosts), key, hosts, directory, version, loader)
                     result = f"Загружено модов: {count}"
                 else:
