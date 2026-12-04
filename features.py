@@ -181,6 +181,27 @@ def apply_graphics_preset(mode, game_dir=None):
             os.unlink(temp)
 
 
+def recommend_graphics_preset(total_ram_gb=None, logical_cpus=None, dedicated_gpu_bytes=None):
+    """Recommend conservative graphics settings from hardware; does not change files."""
+    import psutil
+
+    try:
+        ram = float(total_ram_gb if total_ram_gb is not None
+                    else psutil.virtual_memory().total / (1024 ** 3))
+        cpus = int(logical_cpus if logical_cpus is not None
+                   else psutil.cpu_count(logical=True) or 1)
+        gpu_gb = (float(dedicated_gpu_bytes) / (1024 ** 3)
+                  if dedicated_gpu_bytes is not None else None)
+    except (TypeError, ValueError, OverflowError):
+        return "fps"
+
+    if ram < 8 or cpus <= 4 or (gpu_gb is not None and gpu_gb < 2):
+        return "fps"
+    if ram >= 16 and cpus >= 8 and (gpu_gb is None or gpu_gb >= 4):
+        return "fancy"
+    return "fps"
+
+
 # --- 5. ПЕРЕНОС НАСТРОЕК ИЗ ДРУГИХ ЛАУНЧЕРОВ ---
 def import_from_default_minecraft():
     """Копирует options.txt и скриншоты из стандартной папки %APPDATA%/.minecraft."""
