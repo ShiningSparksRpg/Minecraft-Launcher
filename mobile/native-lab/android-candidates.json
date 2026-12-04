@@ -1,0 +1,50 @@
+{
+  "status": "experimental-not-approved-for-distribution",
+  "runtime": {
+    "repository": "AngelAuraMC/angelauramc-openjdk-build",
+    "release": "download_jre21",
+    "buildRun": 22620684091,
+    "buildCommit": "196da32d80fe96d6967ca1c154f102cff0dfc389",
+    "assets": [
+      {
+        "abi": "arm64-v8a",
+        "name": "jre21-android-arm64.tar.xz",
+        "bytes": 28675516,
+        "sha256": "8d41ec401ee59f7722df60ed991f81ad146e130452804bfdd8a05d3436f7bbfe"
+      },
+      {
+        "abi": "x86_64",
+        "name": "jre21-android-x86_64.tar.xz",
+        "bytes": 29662988,
+        "sha256": "cb88723961f5f9ad63afa1f212eb199816c27cabfd7dc66567bde1d8fb69713b"
+      }
+    ]
+  },
+  "lwjgl": {
+    "repository": "AngelAuraMC/Amethyst-Android",
+    "commit": "9423d6054115767b56de7ed0b83ed18fc1eba3c2",
+    "artifacts": [
+      {
+        "path": "app_pojavlauncher/libs/lwjgl-3.3.3-natives-release.aar",
+        "gitBlob": "4f58d4ddeeaf4e8a337d2bfd7955bd0ed7015de8",
+        "bytes": 16269516
+      },
+      {
+        "path": "app_pojavlauncher/libs/lwjgl-3.4.1-natives-release.aar",
+        "gitBlob": "523e976c9fa282a63407e39fbe8d7c846efe0778",
+        "bytes": 16567622
+      },
+      {
+        "path": "app_pojavlauncher/src/main/assets/components/lwjgl3/3.3.3/lwjgl.jar",
+        "gitBlob": "85322cf449e8cec02ce9b698adf9e9908109b519",
+        "bytes": 793777
+      },
+      {
+        "path": "app_pojavlauncher/src/main/assets/components/lwjgl3/3.4.1/lwjgl.jar",
+        "gitBlob": "f77c2f24ed0f8034d98195a3e2092dfc5e64d293",
+        "bytes": 1169477
+      }
+    ]
+  },
+  "approvedForDistribution": false
+}

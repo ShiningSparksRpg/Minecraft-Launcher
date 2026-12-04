@@ -1,0 +1,6 @@
+# Android OpenJDK / LWJGL candidate experiment
+The archived Pojav source candidate is superseded for this experiment by the Amethyst JRE release download_jre21, whose release links successful build 22620684091 (196da32d80fe96d6967ca1c154f102cff0dfc389). The exact ARM64 and x86_64 release SHA-256 values and lengths are locked. The LWJGL 3.3.3/3.4.1 AAR and core JAR are identified by pinned Amethyst source commit and git blob IDs.
+
+CI downloads these candidates without publishing them, inspects ELF architecture and segment alignment, checks JRE metadata, inventories native LWJGL libraries, and attempts java -version in an isolated x86_64 Android emulator shell. A missing launcher, loader dependencies, or nonzero exit is a failure, not a bypass. No Minecraft account or game files are used. Only audit reports are uploaded.
+
+This is NOT release approval. A hash from the upstream publisher does not establish safety, reproducibility or licensing compliance. Review OpenJDK source and dependent component licenses, LGPL obligations of the launcher fork, and BSD/LWJGL notices. Verify actual Android JRE and bindings together, the graphics translation layer and physical ARM64 devices before integrating into the app. No third-party binaries are committed or bundled. Windows and Microsoft authentication remain untouched.

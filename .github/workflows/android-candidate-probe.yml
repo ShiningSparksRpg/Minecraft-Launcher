@@ -1,0 +1,54 @@
+name: Sparky Launcher Android OpenJDK Candidate QA
+on:
+  push:
+    branches: [android-openjdk-probe]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download and inspect pinned Android JRE and LWJGL candidates
+        run: python mobile/native-lab/audit_candidates.py
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Execute candidate Java 21 in a disposable Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: |
+            set -eu
+            jre="$(cat candidate-audit/emulator-jre-path.txt)"
+            test -f "$jre/bin/java"
+            adb shell mkdir -p /data/local/tmp/sparky-jre-probe
+            adb push "$jre/." /data/local/tmp/sparky-jre-probe/
+            adb shell chmod 755 /data/local/tmp/sparky-jre-probe/bin/java
+            status=0
+            timeout 60 adb shell 'export JAVA_HOME=/data/local/tmp/sparky-jre-probe; export LD_LIBRARY_PATH=$JAVA_HOME/lib:$JAVA_HOME/lib/server; "$JAVA_HOME/bin/java" -version' > candidate-audit/android-java-version.log 2>&1 || status=$?
+            cat candidate-audit/android-java-version.log
+            adb shell rm -rf /data/local/tmp/sparky-jre-probe
+            test "$status" -eq 0
+            grep -E 'version "21([.+-]|")' candidate-audit/android-java-version.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Android-OpenJDK-LWJGL-Candidate-Report
+          path: candidate-audit/
+          if-no-files-found: warn
