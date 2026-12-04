@@ -26,9 +26,12 @@ class BackupError(ValueError):
 def _world_path(game_dir: str | Path, world_name: str) -> Path:
     if not isinstance(world_name, str) or not WORLD_ID.fullmatch(world_name) or world_name in {".", ".."}:
         raise BackupError("Некорректное имя мира")
-    saves = (Path(game_dir) / "saves").resolve()
+    saves_input = Path(game_dir) / "saves"
+    if saves_input.is_symlink():
+        raise BackupError("Небезопасная папка saves")
+    saves = saves_input.resolve()
     world = saves / world_name
-    if saves.is_symlink() or world.is_symlink() or world.resolve().parent != saves:
+    if world.is_symlink() or world.resolve().parent != saves:
         raise BackupError("Небезопасный путь игрового мира")
     if not world.is_dir():
         raise BackupError("Мир Minecraft не найден")
