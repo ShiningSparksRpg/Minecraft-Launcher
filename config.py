@@ -14,6 +14,9 @@ GAME_VERSION = "1.21.11"
 MODLOADER = "fabric"
 SERVER_HOST = "shiningsparksrpg.millida.host"
 GITHUB_RELEASE_API = ""
+# Public OAuth application ID owned by Sparky Launcher. Never embed a client secret.
+# Set this only after registering the application and requesting Minecraft API access.
+MICROSOFT_CLIENT_ID = ""
 RESOURCEPACK_NAME = "shiningsparksrpg_pack.zip"
 SOCIAL_LINKS = {
     "Telegram": "https://t.me/ShiningSparksRpg",

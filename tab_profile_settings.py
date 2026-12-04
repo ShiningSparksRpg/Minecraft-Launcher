@@ -11,7 +11,7 @@ from features import repair_client_files, apply_graphics_preset, import_from_def
 from diagnostics import build_diagnostic_report
 from java_runtime import inspect_java
 from profile_manager import list_profiles, create_profile, clone_profile, delete_profile, export_profile, import_profile, update_profile_settings
-from microsoft_auth import microsoft_login, list_microsoft_accounts, remove_microsoft_account
+from microsoft_auth import configured_client_id, microsoft_login, list_microsoft_accounts, remove_microsoft_account
 from preflight import run_preflight
 from mod_manager import audit_mods, install_mod
 from recovery_manager import create_recovery_snapshot, quarantine_mod, recovery_report, restore_quarantined_mod
@@ -53,7 +53,7 @@ class ProfileAndSettingsTabs:
         self.microsoft_accounts_combo.pack(pady=4)
         self.microsoft_account_cards = ctk.CTkFrame(parent, fg_color="transparent")
         self.microsoft_account_cards.pack(fill="x", padx=22, pady=(4, 8))
-        ctk.CTkLabel(parent, text="Для входа требуется зарегистрированный Microsoft Entra Client ID (публичное desktop/native-приложение с loopback redirect). Пароль Microsoft вводится только на официальной странице в браузере.", wraplength=720, justify="left", text_color="#58788F").pack(padx=24, pady=(0, 5))
+        ctk.CTkLabel(parent, text="Войдите в свой аккаунт Minecraft через официальный сайт Microsoft. Пароль вводится только в браузере.", wraplength=720, justify="left", text_color="#58788F").pack(padx=24, pady=(0, 5))
         self.refresh_microsoft_accounts()
         ctk.CTkButton(parent, text="Сделать выбранный Microsoft-аккаунт активным", width=300,
                       command=self.activate_microsoft_account).pack(pady=(0, 6))
@@ -469,12 +469,10 @@ class ProfileAndSettingsTabs:
         self._activate_account_by_name(self.microsoft_accounts_combo.get())
 
     def microsoft_sign_in(self):
-        client_id = simpledialog.askstring(
-            "Microsoft Client ID",
-            "Введите Client ID зарегистрированного Microsoft Entra приложения. Пароль Microsoft здесь вводить не нужно.",
-            parent=self.app,
-        )
-        if not client_id:
+        try:
+            client_id = configured_client_id()
+        except ValueError as exc:
+            self.microsoft_account_status.configure(text=str(exc), text_color="#B94A48")
             return
         self.microsoft_account_status.configure(text="Откроется официальный вход Microsoft в браузере…", text_color="#329FD8")
         def worker():

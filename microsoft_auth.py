@@ -86,6 +86,19 @@ def _minecraft_exchange(ms_access_token: str) -> tuple[str, str, str, str]:
     return name, uuid, mc_token, json.dumps(pdata, ensure_ascii=False)
 
 
+def configured_client_id() -> str:
+    """Return only the publisher-configured public application ID."""
+    from config import MICROSOFT_CLIENT_ID
+    from uuid import UUID
+    try:
+        value = UUID(MICROSOFT_CLIENT_ID.strip())
+        if value.int == 0:
+            raise ValueError("Empty application identity")
+        return str(value)
+    except (AttributeError, ValueError, TypeError) as exc:
+        raise ValueError("Вход через Microsoft пока недоступен. Попробуйте позже.") from exc
+
+
 def microsoft_login(client_id: str, timeout: int = 180) -> dict:
     client_id = (client_id or "").strip()
     if not client_id:
