@@ -98,6 +98,16 @@ jobs:
           if ((Get-FileHash $installed -Algorithm SHA256).Hash -ne $before) { throw 'Rollback hash mismatch' }
           if (Test-Path "$installed.rollback") { throw 'Rollback backup remains after successful recovery' }
 
+      - name: Actual Windows update handoff and reinstall
+        if: github.ref == 'refs/heads/integration/sparkyfriends-launcher-qa'
+        shell: pwsh
+        run: |
+          try {
+            .venv/Scripts/python.exe -m ci.sparkyfriends_update_handoff installer/SparkyLauncher-Setup-1.0.22.exe dist/SparkyLauncher.exe
+            if ($LASTEXITCODE -ne 0) { throw 'Real updater handoff failed' }
+          } finally {
+            Get-Process -Name SparkyLauncher -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
       - name: Silent uninstall and verify removal
         shell: pwsh
         run: |
