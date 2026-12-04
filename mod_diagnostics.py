@@ -10,6 +10,8 @@ def inspect_mods(game_dir, loader):
     folder = Path(game_dir) / "mods"
     issues = []
     ids = {}
+    provided = set()
+    dependencies = []
     if not folder.is_dir():
         return issues
     for path in sorted(folder.iterdir()):
@@ -31,7 +33,15 @@ def inspect_mods(game_dir, loader):
                     if info.file_size > MAX_METADATA:
                         raise ValueError("metadata too large")
                     data = json.loads(archive.read(info))
-                    mod_id = data.get("id") if isinstance(data, dict) else None
+                    if not isinstance(data, dict):
+                        raise ValueError("invalid metadata")
+                    mod_id = data.get("id")
+                    aliases = data.get("provides", [])
+                    if isinstance(aliases, list):
+                        provided.update(alias for alias in aliases if isinstance(alias, str))
+                    required = data.get("depends", {})
+                    if loader == "fabric" and isinstance(required, dict):
+                        dependencies.append((path.name, set(required)))
                     if isinstance(mod_id, str) and mod_id:
                         if mod_id in ids:
                             issues.append((path.name, "Повтор ID мода: " + mod_id))
@@ -39,4 +49,9 @@ def inspect_mods(game_dir, loader):
                             ids[mod_id] = path.name
         except (OSError, ValueError, RuntimeError, zipfile.BadZipFile, NotImplementedError):
             issues.append((path.name, "Не удалось прочитать архив или метаданные"))
+    if loader == "fabric":
+        known = set(ids) | provided | {"minecraft", "java", "fabricloader"}
+        for filename, required in dependencies:
+            for dependency in sorted(required - known):
+                issues.append((filename, "Возможно отсутствует зависимость: " + dependency))
     return issues
