@@ -128,6 +128,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           name: SparkyLauncher-Release-Bundle
@@ -171,3 +172,10 @@ jobs:
           echo "Uploaded $archive to the isolated incoming directory."
           echo "VPS setup bundle is also staged as sparky-vps-setup.zip."
           echo "Install the watcher once as root; it will then validate, sign and publish the queued release."
+      - name: Verify public launcher page, signed manifest and installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(python -c 'from config import APP_VERSION; print(APP_VERSION)')"
+          public_key="$(python -c 'from config import PUBLISHER_PUBLIC_KEY; print(PUBLISHER_PUBLIC_KEY)')"
+          python deployment/verify_public_release.py --version "$version" --public-key "$public_key" --attempts 18 --delay 5
