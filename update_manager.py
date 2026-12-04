@@ -121,3 +121,126 @@ def download_verified_package(release: dict, destination: str | Path, allowed_ho
         except FileNotFoundError:
             pass
         raise
+
+
+def apply_update_archive(archive_path: str | Path, install_root: str | Path,
+                         release: dict, *, confirmed: bool = False) -> dict:
+    """Apply a signed-and-hash-verified ZIP update transactionally.
+
+    The archive contains update-manifest.json with {version, files:{relative_path: sha256}}
+    and one files/<relative_path> entry per file. Call only after the launcher exits.
+    """
+    import shutil
+    import stat
+    import zipfile
+
+    if not confirmed:
+        raise UpdateSecurityError("Установка обновления требует явного подтверждения")
+    archive_path = Path(archive_path)
+    root = Path(install_root).resolve()
+    if not root.is_dir() or root.is_symlink():
+        raise UpdateSecurityError("Папка установки отсутствует или небезопасна")
+    raw_hash = hashlib.sha256()
+    size = 0
+    with archive_path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            size += len(chunk)
+            raw_hash.update(chunk)
+    if size != release.get("size") or raw_hash.hexdigest() != str(release.get("sha256", "")).lower():
+        raise UpdateSecurityError("Архив обновления не совпадает с проверенным релизом")
+
+    def safe_relative(value: str) -> Path:
+        if not isinstance(value, str) or not value or "\\\\" in value:
+            raise UpdateSecurityError("Некорректный путь в манифесте обновления")
+        candidate = Path(value)
+        if candidate.is_absolute() or any(part in ("", ".", "..") for part in candidate.parts):
+            raise UpdateSecurityError("Обновление содержит выход за пределы папки установки")
+        if candidate.parts and (":" in candidate.parts[0] or candidate.parts[0].endswith((" ", "."))):
+            raise UpdateSecurityError("Недопустимый путь обновления для Windows")
+        if any(part.endswith((" ", ".")) or any(ch in part for ch in '<>:"|?*') for part in candidate.parts):
+            raise UpdateSecurityError("Недопустимое имя файла в обновлении")
+        if any(part.split(".")[0].upper() in {"CON", "PRN", "AUX", "NUL", *(f"COM{i}" for i in range(1,10)), *(f"LPT{i}" for i in range(1,10))} for part in candidate.parts):
+            raise UpdateSecurityError("Зарезервированное имя файла Windows")
+        return candidate
+
+    staged = Path(tempfile.mkdtemp(prefix=".sparky-update-stage-", dir=root))
+    backup = root / ".sparky-update-backups" / str(release.get("version", "unknown"))
+    changed = []
+    installed = []
+    try:
+        with zipfile.ZipFile(archive_path, "r") as archive:
+            entries = archive.infolist()
+            if len(entries) > 20000 or archive.testzip():
+                raise UpdateSecurityError("Архив повреждён или содержит слишком много файлов")
+            if len({item.filename.casefold() for item in entries}) != len(entries):
+                raise UpdateSecurityError("В архиве обновления есть повторяющиеся пути")
+            if "update-manifest.json" not in {item.filename for item in entries}:
+                raise UpdateSecurityError("В архиве отсутствует манифест файлов")
+            manifest = json.loads(archive.read("update-manifest.json").decode("utf-8"))
+            if not isinstance(manifest, dict) or manifest.get("version") != release.get("version") or not isinstance(manifest.get("files"), dict):
+                raise UpdateSecurityError("Манифест файлов не соответствует версии релиза")
+            files = manifest["files"]
+            if not files or len(files) > 10000:
+                raise UpdateSecurityError("Недопустимое количество файлов обновления")
+            expected_entries = {"update-manifest.json"}
+            for relative, expected in files.items():
+                rel = safe_relative(relative)
+                if rel.parts[0].lower() in {".sparky-update-backups", ".sparky-update-stage"}:
+                    raise UpdateSecurityError("Запрещено изменять служебные папки обновления")
+                entry_name = "files/" + rel.as_posix()
+                expected_entries.add(entry_name)
+                info = archive.getinfo(entry_name)
+                mode = (info.external_attr >> 16) & 0xFFFF
+                if stat.S_ISLNK(mode) or info.is_dir() or info.file_size > 100 * 1024**2:
+                    raise UpdateSecurityError("Недопустимый тип или размер файла обновления")
+                data = archive.read(info)
+                if not isinstance(expected, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", expected) or hashlib.sha256(data).hexdigest() != expected.lower():
+                    raise UpdateSecurityError("Контрольная сумма файла обновления не совпадает")
+                target = staged / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+            if {item.filename for item in entries} != expected_entries:
+                raise UpdateSecurityError("Архив содержит неописанные файлы")
+        for relative in files:
+            rel = safe_relative(relative)
+            target = root / rel
+            cursor = root
+            for part in rel.parts[:-1]:
+                cursor = cursor / part
+                if cursor.exists() and (cursor.is_symlink() or bool(getattr(cursor.lstat(), "st_file_attributes", 0) & 0x400)):
+                    raise UpdateSecurityError("Целевой путь содержит ссылку или junction")
+            if target.exists() and (target.is_symlink() or not target.is_file()):
+                raise UpdateSecurityError("Нельзя заменять ссылку или каталог файлом обновления")
+        backup.mkdir(parents=True, exist_ok=True)
+        for relative in files:
+            rel = safe_relative(relative)
+            target = root / rel
+            staged_file = staged / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            saved = backup / rel
+            if target.exists():
+                saved.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(target, saved)
+                changed.append((target, saved, True))
+            else:
+                changed.append((target, saved, False))
+            try:
+                os.replace(staged_file, target)
+                installed.append(target)
+            except Exception:
+                raise
+        return {"version": release["version"], "updated_files": len(installed), "backup_dir": str(backup)}
+    except Exception:
+        for target, saved, had_original in reversed(changed):
+            try:
+                if target.exists():
+                    target.unlink()
+                if had_original and saved.exists():
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(saved, target)
+            except OSError:
+                # Preserve backup data for manual recovery if rollback itself is blocked.
+                pass
+        raise
+    finally:
+        shutil.rmtree(staged, ignore_errors=True)
