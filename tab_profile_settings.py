@@ -6,15 +6,16 @@ import webbrowser
 import threading
 from tkinter import filedialog, messagebox, simpledialog
 import customtkinter as ctk
-from config import GAME_DIR, MODLOADER, save_config, get_recommended_ram, validate_nickname
+from config import GAME_DIR, GAME_VERSION, MODLOADER, save_config, get_recommended_ram, validate_nickname
 from features import repair_client_files, apply_graphics_preset, import_from_default_minecraft
 from diagnostics import build_diagnostic_report
 from java_runtime import inspect_java
-from profile_manager import list_profiles, create_profile, delete_profile, export_profile, import_profile
+from profile_manager import list_profiles, create_profile, delete_profile, export_profile, import_profile, update_profile_settings
 from microsoft_auth import microsoft_login, list_microsoft_accounts, remove_microsoft_account
 from preflight import run_preflight
 from mod_manager import audit_mods, install_mod
 from recovery_manager import create_recovery_snapshot, quarantine_mod, recovery_report, restore_quarantined_mod
+from modrinth_catalog import search_mods, install_catalog_mod, install_modrinth_modpack
 
 
 class ProfileAndSettingsTabs:
@@ -70,16 +71,21 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(profile_actions, text="Удалить", width=90, fg_color="#9B3434", command=self.delete_game_profile).pack(side="left", padx=4)
         self.game_profile_status = ctk.CTkLabel(parent, text="Сборки хранятся отдельно от основной игры", text_color="gray")
         self.game_profile_status.pack(pady=3)
+        ctk.CTkButton(parent, text="⚙ Настройки выбранной сборки", width=260, command=self.edit_game_profile_settings).pack(pady=(4, 4))
         ctk.CTkButton(parent, text="Управление модами и совместимостью", width=300,
                       command=self.manage_mods).pack(pady=(4, 12))
         self.refresh_game_profiles()
 
-    def _active_mod_target(self):
+    def _active_mod_context(self):
         profile_id = self.app.config_data.get("active_game_profile")
         profile = next((p for p in list_profiles() if p["id"] == profile_id), None)
         if profile:
-            return profile["game_dir"], profile["loader"]
-        return GAME_DIR, MODLOADER
+            return profile["game_dir"], profile["loader"], profile["minecraft_version"]
+        return GAME_DIR, MODLOADER, GAME_VERSION
+
+    def _active_mod_target(self):
+        game_dir, loader, _version = self._active_mod_context()
+        return game_dir, loader
 
     def manage_mods(self):
         game_dir, loader = self._active_mod_target()
@@ -191,11 +197,15 @@ class ProfileAndSettingsTabs:
 
         actions = ctk.CTkFrame(window, fg_color="transparent")
         actions.pack(pady=(4, 8))
-        ctk.CTkButton(actions, text="Добавить JAR", command=add_mod).pack(side="left", padx=5)
-        ctk.CTkButton(actions, text="Проверить", command=refresh).pack(side="left", padx=5)
-        ctk.CTkButton(actions, text="Анализ вылета", command=analyze_crash).pack(side="left", padx=5)
-        ctk.CTkButton(actions, text="В карантин", fg_color="#B07824", command=delete_mod).pack(side="left", padx=5)
-        ctk.CTkButton(actions, text="Вернуть", command=restore_mod).pack(side="left", padx=5)
+        ctk.CTkButton(actions, text="Добавить JAR", command=add_mod).pack(side="left", padx=4)
+        ctk.CTkButton(actions, text="Каталог Modrinth", command=self.open_modrinth_catalog).pack(side="left", padx=4)
+        ctk.CTkButton(actions, text="Установить .mrpack", command=self.install_modpack_dialog).pack(side="left", padx=4)
+        ctk.CTkButton(actions, text="Проверить", command=refresh).pack(side="left", padx=4)
+        ctk.CTkButton(actions, text="Анализ вылета", command=analyze_crash).pack(side="left", padx=4)
+        recovery_actions = ctk.CTkFrame(window, fg_color="transparent")
+        recovery_actions.pack(pady=(0, 5))
+        ctk.CTkButton(recovery_actions, text="В карантин", fg_color="#B07824", command=delete_mod).pack(side="left", padx=4)
+        ctk.CTkButton(recovery_actions, text="Вернуть", command=restore_mod).pack(side="left", padx=4)
         ctk.CTkButton(window, text="Создать резервную копию config + mods", command=snapshot).pack(pady=(0, 14))
         refresh()
 
@@ -328,6 +338,30 @@ class ProfileAndSettingsTabs:
         if active_label is None and active_id:
             self.app.config_data.pop("active_game_profile", None)
             save_config(self.app.config_data)
+
+    def edit_game_profile_settings(self):
+        profile_id = self._game_profile_labels.get(self.game_profile_combo.get())
+        profile = next((p for p in self._game_profiles if p["id"] == profile_id), None)
+        if not profile:
+            messagebox.showwarning("Сборка", "Сначала выберите игровую сборку.", parent=self.app)
+            return
+        ram_text = simpledialog.askstring("Настройки сборки", f"ОЗУ для «{profile['name']}» в ГБ (2–16):",
+                                          initialvalue=str(profile.get("ram_gb", 4)), parent=self.app)
+        if ram_text is None:
+            return
+        java_path = simpledialog.askstring("Java для сборки",
+            "Полный путь к java.exe. Оставьте поле пустым для автоматического выбора:",
+            initialvalue=profile.get("java_path", ""), parent=self.app)
+        if java_path is None:
+            return
+        try:
+            updated = update_profile_settings(profile_id, ram_gb=int(ram_text), java_path=java_path)
+            self.refresh_game_profiles()
+            self.game_profile_status.configure(
+                text=f"Сохранено: {updated['ram_gb']} ГБ ОЗУ · {'своя Java' if updated['java_path'] else 'авто-Java'}",
+                text_color="#25834A")
+        except Exception as exc:
+            messagebox.showerror("Настройки сборки", str(exc), parent=self.app)
 
     def activate_game_profile(self):
         profile_id = self._game_profile_labels.get(self.game_profile_combo.get())
