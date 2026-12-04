@@ -192,6 +192,34 @@ def hud_sprites():
     return {HUD_ROOT+"hotbar.png":png(bar),HUD_ROOT+"hotbar_selection.png":png(selected)}
 
 
+CONTAINER_ROOT = "assets/minecraft/textures/gui/container/"
+
+def container_sprites():
+    """Preserve vanilla coordinates and transparent unused atlas area."""
+    def panel(height, slots, extra=None):
+        im=Image.new("RGBA",(256,256))
+        d=ImageDraw.Draw(im)
+        d.rounded_rectangle((0,0,175,height-1),radius=4,fill="#D9EDF8",outline="#315E80",width=2)
+        d.line((5,2,170,2),fill="#F5FCFF")
+        for x,y in slots:
+            d.rectangle((x-1,y-1,x+16,y+16),fill="#96BCD3",outline="#416D8E")
+            d.line((x,y+16,x+16,y+16),fill="#F1FAFF")
+        if extra: extra(im,d)
+        return png(im)
+    def grid(x,y,cols,rows):
+        return [(x+18*i,y+18*j) for j in range(rows) for i in range(cols)]
+    def player(y):
+        return grid(8,y,9,3)+grid(8,y+58,9,1)
+    def inventory_extra(im,d):
+        d.rectangle((25,7,74,76),fill="#294C66",outline="#789FB8")
+        d.polygon([(135,33),(141,33),(141,29),(150,37),(141,45),(141,41),(135,41)],fill="#527D9A")
+    def crafting_extra(im,d):
+        d.polygon([(90,32),(99,32),(99,27),(111,35),(99,43),(99,38),(90,38)],fill="#527D9A")
+    return {
+        CONTAINER_ROOT+"inventory.png":panel(166,player(84)+grid(8,8,1,4)+grid(98,18,2,2)+[(154,28),(77,62)],inventory_extra),
+        CONTAINER_ROOT+"crafting_table.png":panel(166,player(84)+grid(30,17,3,3)+[(124,35)],crafting_extra),
+    }
+
 def pack_entries():
     metadata={"pack":{"description":"Sparky resurspack",
                       "min_format":list(PACK_FORMAT),"max_format":list(PACK_FORMAT)}}
@@ -206,6 +234,7 @@ def pack_entries():
         entries[WIDGET_ROOT+name]=button_texture(*palette)
     entries.update(settings_sprites())
     entries.update(hud_sprites())
+    entries.update(container_sprites())
     entries.update(panorama_faces())
     return entries
 
