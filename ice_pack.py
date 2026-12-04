@@ -63,12 +63,18 @@ def panorama_direction(face, u, v):
 
 
 def landscape_color(x, y, z):
-    """Original pixel-art icy mountain horizon, continuous across cube faces."""
+    """Original icy mountain panorama with calm, seam-safe polar caps."""
+    length = math.sqrt(x*x+y*y+z*z)
+    el = y / length
     az = math.atan2(x, z)
-    el = y / math.sqrt(x*x+y*y+z*z)
     def mix(a,b,t):
         t=max(0.0,min(1.0,t))
         return tuple(round(i+(j-i)*t) for i,j in zip(a,b))
+    # Avoid azimuth-driven radial streaks at the cube-map poles.
+    if el > 0.88:
+        return mix((213,238,251),(155,204,232),(el-0.88)/0.12)
+    if el < -0.88:
+        return mix((52,108,151),(154,205,232),(-el-0.88)/0.12)
     # Sky gradient, pale snowy atmosphere, three angular mountain ridges.
     far = 0.13 + 0.055*math.sin(az*5+0.6) + 0.065*abs(math.sin(az*7-0.8))
     mid = 0.025 + 0.085*abs(math.sin(az*4+1.5)) + 0.065*abs(math.sin(az*9))
