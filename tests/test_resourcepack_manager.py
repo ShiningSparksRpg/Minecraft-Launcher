@@ -47,5 +47,53 @@ class ResourcePackTests(unittest.TestCase):
                 get.assert_not_called()
 
 
+    def test_compatible_pack_is_not_activated_with_main_pack(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder) / "resourcepacks"
+            directory.mkdir()
+            compatible = directory / "shiningsparksrpg_compatible_1.0.0.zip"
+            compatible.write_bytes(b"compatible pack")
+            path = Path(folder) / "options.txt"
+            path.write_text(
+                'resourcePacks:["vanilla","file/shiningsparksrpg_compatible_1.0.0.zip","file/custom.zip"]\\n',
+                encoding="utf-8",
+            )
+
+            manager.activate_pack(folder, enabled=True)
+
+            packs = json.loads(
+                next(line for line in path.read_text(encoding="utf-8").splitlines()
+                     if line.startswith("resourcePacks:"))[len("resourcePacks:"):]
+            )
+            self.assertIn("file/" + manager.PACK_NAME, packs)
+            self.assertNotIn(
+                "file/shiningsparksrpg_compatible_1.0.0.zip", packs
+            )
+            self.assertIn("file/custom.zip", packs)
+            self.assertTrue(compatible.is_file())
+
+    def test_official_packs_are_disabled_on_other_servers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "options.txt"
+            path.write_text(
+                'resourcePacks:["vanilla","file/' + manager.PACK_NAME
+                + '","file/shiningsparksrpg_compatible_1.0.0.zip","file/custom.zip"]\\n',
+                encoding="utf-8",
+            )
+
+            manager.activate_pack(folder, enabled=False)
+
+            packs = json.loads(
+                next(line for line in path.read_text(encoding="utf-8").splitlines()
+                     if line.startswith("resourcePacks:"))[len("resourcePacks:"):]
+            )
+            self.assertNotIn("file/" + manager.PACK_NAME, packs)
+            self.assertFalse(any(
+                item.startswith(manager.COMPATIBLE_PACK_PREFIX)
+                for item in packs
+            ))
+            self.assertIn("file/custom.zip", packs)
+
+
 if __name__ == "__main__":
     unittest.main()
