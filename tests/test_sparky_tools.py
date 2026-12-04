@@ -31,7 +31,7 @@ class SparkyToolsTests(unittest.TestCase):
     def test_extended_boost_reserves_system_memory(self):
         from sparky_tools import extended_boost_plan
         plan=extended_boost_plan(8192,16384,8)
-        self.assertEqual(plan["recommended_ram_mib"],8192)
+        self.assertEqual(plan["recommended_ram_mib"],6656)
         self.assertEqual(plan["fps_limit"],60)
         self.assertEqual(plan["clouds"],"fast")
         self.assertIsNone(extended_boost_plan(1800,4096,4)["recommended_ram_mib"])
