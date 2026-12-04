@@ -255,7 +255,7 @@ def container_sprites():
 COMPLEX_GUI_NAMES = ("beacon.png", "anvil.png", "brewing_stand.png",
                      "smithing.png", "cartography_table.png", "grindstone.png",
                      "loom.png", "stonecutter.png", "hopper.png", "dispenser.png",
-                     "enchanting_table.png", "horse.png", "villager2.png")
+                     "enchanting_table.png", "horse.png", "villager.png")
 
 def recolor_container(data):
     """Tint neutral pixels while retaining exact alpha, geometry and colored icons."""
