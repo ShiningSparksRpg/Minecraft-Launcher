@@ -1,10 +1,54 @@
 """Smoke test of the actual Tk window, with a controlled API response."""
 import unittest
+import time
+import threading
 from unittest.mock import patch
 import customtkinter as ctk
 from sparkyfriends_ui import FriendsWindow
 
 class FriendsGuiSmoke(unittest.TestCase):
+    def drain(self,root,window):
+        deadline=time.monotonic()+5
+        while window.busy and time.monotonic()<deadline:
+            root.update()
+            time.sleep(.01)
+        self.assertFalse(window.busy)
+
+    def test_slow_request_keeps_event_loop_responsive(self):
+        root=ctk.CTk()
+        root.withdraw()
+        window=FriendsWindow(root)
+        release=threading.Event()
+        started=threading.Event()
+        received=[]
+        ticks=[]
+        main_thread=threading.get_ident()
+        def slow(path,data=None):
+            started.set()
+            if not release.wait(5):
+                raise RuntimeError("test timeout")
+            return {"data":"ok"}
+        try:
+            with patch.object(window,"api",side_effect=slow) as api:
+                window.request_async("/health",None,lambda result:received.append((result,threading.get_ident())))
+                self.assertTrue(started.wait(1))
+                window.request_async("/health",None,lambda result:None)
+                root.after(20,lambda:ticks.append(True))
+                deadline=time.monotonic()+1
+                while not ticks and time.monotonic()<deadline:
+                    root.update()
+                    time.sleep(.01)
+                self.assertTrue(ticks)
+                self.assertTrue(window.busy)
+                release.set()
+                self.drain(root,window)
+                self.assertEqual(api.call_count,1)
+                self.assertEqual(received,[({"data":"ok"},main_thread)])
+        finally:
+            release.set()
+            window.destroy()
+            root.destroy()
+
     def test_window_and_cards(self):
         root=ctk.CTk()
         root.withdraw()
@@ -16,14 +60,14 @@ class FriendsGuiSmoke(unittest.TestCase):
             responses={"/me":{"data":{"nick":"TestFox"}},"/friends":{"data":[{"id":2,"nick":"IceWolf"}]},"/messages?target=2":{"data":[{"sender":2,"phrase":"hello"}]},"/moderation/reports":{"data":[{"id":1,"reason":"spam","target":2}]}}
             with patch.object(window,"api",side_effect=lambda path,data=None: responses[path]):
                 window.dashboard()
-                root.update()
+                self.drain(root,window)
                 window.friends()
-                root.update()
+                self.drain(root,window)
                 self.assertGreater(len(window.cards.winfo_children()),0)
                 window.chat(2)
-                root.update()
+                self.drain(root,window)
                 window.moderation()
-                root.update()
+                self.drain(root,window)
                 self.assertGreater(len(window.cards.winfo_children()),0)
         finally:
             if window is not None:
