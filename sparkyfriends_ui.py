@@ -80,7 +80,7 @@ class FriendsWindow(ctk.CTkToplevel):
         for index,(label,fn) in enumerate((
             ("Анкета",self.profile),("Поиск",self.search),("Друзья",self.friends),
             ("Группы",self.parties),("Приглашения",self.invitations),
-            ("Уведомления",self.notifications),("Модерация",self.moderation),("Выйти",self.logout))):
+            ("Уведомления",self.notifications),("Модерация",self.moderation),("Мои нарушения",self.history),("Выйти",self.logout))):
             self.button(nav,label,fn).grid(row=index//4,column=index%4,padx=3,pady=3)
         self.action(self.profile)
 
@@ -189,12 +189,42 @@ class FriendsWindow(ctk.CTkToplevel):
     def moderation(self):
         rows=self.api("/moderation/reports")["data"]
         self.reset_cards()
+        self.buttons(self.card("Обжалования"),[("Открыть",self.appeal_queue)])
         if not rows:
             self.card("Нет новых жалоб")
         for report in rows:
             self.buttons(self.card("Жалоба "+str(report["id"]),report["reason"]+" • ID игрока "+str(report["target"])),[
                 ("Отклонить",lambda i=report["id"]:self.mutate("/moderation/review",{"id":i,"decision":"dismissed"},self.moderation)),
                 ("На проверку",lambda i=report["id"]:self.mutate("/moderation/review",{"id":i,"decision":"escalated"},self.moderation))])
+
+    def history(self):
+        from datetime import datetime
+        rows=self.api("/moderation/history")["data"]
+        self.reset_cards()
+        if not rows:
+            self.card("Нарушений нет","Автоматическая защита SparkyFriends")
+        reasons={"spam":"Превышение лимита сообщений","external_contact":"Внешняя ссылка","personal_contact":"Контактные данные","unsafe_contact":"Запрос личных данных","free_text_disabled":"Свободный текст пока отключён","invalid_profile":"Недопустимое поле анкеты"}
+        statuses={"pending":"На рассмотрении","accepted":"Обжалование принято","rejected":"Обжалование отклонено"}
+        for item in rows:
+            status=item.get("appeal_status")
+            detail=reasons.get(item["reason"],"Отклонённый контент")
+            if item["muted_until"] and status!="accepted":
+                detail+=" • Ограничение до "+datetime.fromtimestamp(item["muted_until"]).strftime("%d.%m.%Y %H:%M")
+            if status:
+                detail+=" • "+statuses.get(status,"Рассмотрено")
+            frame=self.card("Запись №"+str(item["id"]),detail)
+            if not status:
+                self.buttons(frame,[("Обжаловать",lambda i=item["id"]:self.mutate("/moderation/appeal",{"id":i},self.history))])
+
+    def appeal_queue(self):
+        rows=self.api("/moderation/appeals")["data"]
+        self.reset_cards()
+        if not rows:
+            self.card("Нет ожидающих обжалований")
+        for item in rows:
+            self.buttons(self.card("Обжалование №"+str(item["event_id"]),item["reason"]),[
+                ("Принять",lambda i=item["event_id"]:self.mutate("/moderation/appeal/review",{"id":i,"decision":"accepted"},self.appeal_queue)),
+                ("Отклонить",lambda i=item["event_id"]:self.mutate("/moderation/appeal/review",{"id":i,"decision":"rejected"},self.appeal_queue))])
 
     def logout(self):
         try:
