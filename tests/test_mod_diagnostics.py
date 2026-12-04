@@ -49,6 +49,29 @@ class ModDiagnosticsTests(unittest.TestCase):
             issues = inspect_mods(self.root, "fabric")
         self.assertTrue(any(name == "large.jar" for name, _ in issues))
 
+    def test_duplicate_archive_entries_are_reported(self):
+        path = self.mods / "duplicate.jar"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"first"}')
+            archive.writestr("fabric.mod.json", '{"id":"second"}')
+        issues = inspect_mods(self.root, "fabric")
+        self.assertTrue(any(name == "duplicate.jar" and "повторяются" in reason
+                            for name, reason in issues))
+
+    def test_symlinked_mods_directory_is_not_scanned(self):
+        outside = self.root / "outside"
+        outside.mkdir()
+        with zipfile.ZipFile(outside / "bad.jar", "w") as archive:
+            archive.writestr("fabric.mod.json", '{"id":"bad"}')
+        original = self.root / "mods-original"
+        self.mods.rename(original)
+        try:
+            self.mods.symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            original.rename(self.mods)
+            self.skipTest("Symlinks unavailable")
+        self.assertEqual(inspect_mods(self.root, "fabric"), [])
+
     def test_loader_warning(self):
         self.mod("a.jar", {"id": "a"})
         self.assertTrue(inspect_mods(self.root, "forge"))
