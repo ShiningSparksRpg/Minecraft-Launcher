@@ -38,6 +38,15 @@ class ProfileManagerTests(unittest.TestCase):
         self.assertFalse((pm.PROFILE_ROOT / "rollback-pack").exists())
         self.assertNotIn("rollback-pack", [p["id"] for p in pm.list_profiles()])
 
+    def test_delete_rolls_back_folder_when_index_write_fails(self):
+        item = pm.create_profile("Delete Rollback", "1.21.1", "vanilla", 4)
+        folder = pm.PROFILE_ROOT / item["id"]
+        with patch.object(pm, "_write_index", side_effect=OSError("disk full")):
+            with self.assertRaises(OSError):
+                pm.delete_profile(item["id"])
+        self.assertTrue(folder.is_dir())
+        self.assertIn(item["id"], [p["id"] for p in pm.list_profiles()])
+
     def test_import_rejects_crc_failure_before_creating_profile(self):
         archive = Path(self.tmp.name) / "bad-crc.zip"
         with zipfile.ZipFile(archive, "w") as zf:
