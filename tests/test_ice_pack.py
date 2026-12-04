@@ -1,4 +1,5 @@
 import io
+import hashlib
 import json
 from pathlib import Path
 import tempfile
@@ -83,6 +84,20 @@ class IcePackTests(unittest.TestCase):
             target.write_bytes(b"user customized")
             with self.assertRaises(FileExistsError):p.install_pack(root,"1.21.11")
             self.assertEqual(target.read_bytes(),b"user customized")
+    def test_explicit_upgrade_preserves_backup(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            target=p.install_pack(root,"1.21.11")
+            previous=b"previous official pack fixture"
+            target.write_bytes(previous)
+            digest=hashlib.sha256(previous).hexdigest()
+            with self.assertRaises(FileExistsError):
+                p.install_pack(root,"1.21.11",expected_previous_sha256="0"*64)
+            self.assertEqual(target.read_bytes(),previous)
+            self.assertEqual(p.install_pack(root,"1.21.11",expected_previous_sha256=digest),target)
+            self.assertEqual(target.read_bytes(),p.build_pack())
+            self.assertEqual((target.parent/(p.PACK_NAME+"."+digest+".bak")).read_bytes(),previous)
+
     def test_wrong_version(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):p.install_pack(d,"1.20.1")
