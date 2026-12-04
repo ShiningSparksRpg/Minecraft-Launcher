@@ -53,10 +53,10 @@ class SelfUpdaterTests(unittest.TestCase):
     def test_handoff_uses_valid_python_newline_literals(self):
         source = Path(__file__).resolve().parents[1] / "self_updater.py"
         code = source.read_text(encoding="utf-8")
-        self.assertIn(r'newline="\\n"', code)
-        self.assertNotIn(r'newline="\\\\n"', code)
+        self.assertIn(r'newline="\n"', code)
+        self.assertNotIn(r'newline="\\n"', code)
         self.assertIn(r'line = f"[{time.strftime', code)
-        self.assertNotIn(r'message}\\\\n"', code)
+        self.assertNotIn(r'message}\\n"', code)
 
     def test_handoff_has_persistent_diagnostics_and_hidden_process_start(self):
         source = Path(__file__).resolve().parents[1] / "self_updater.py"
