@@ -3,7 +3,9 @@ import threading
 import webbrowser
 import customtkinter as ctk
 from mcstatus import JavaServer
-from config import SERVER_HOST, SOCIAL_LINKS
+from config import SERVER_HOST, SOCIAL_LINKS, GAME_VERSION, MODLOADER
+from launch_picker import (Choice, profile_rows, server_rows, release_rows, loader_rows,
+                           short_label, open_picker, ensure_quick_profile)
 from game_engine import run_minecraft
 from features import search_modrinth_shaders, install_modrinth_shader
 from addon_manager import (search_modrinth_mods, install_modrinth_mod, list_installed_mods,
@@ -120,22 +122,40 @@ class MainAndAddonsTabs:
         bar = ctk.CTkFrame(parent, fg_color="#FFFFFF", corner_radius=14)
         bar.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 8))
         row = ctk.CTkFrame(bar, fg_color="transparent")
-        row.pack(fill="x", padx=8, pady=5)
+        row.pack(fill="x", padx=10, pady=(7, 3))
+        row.grid_columnconfigure(0, weight=1, minsize=112)
+        row.grid_columnconfigure(1, weight=2, minsize=170)
+        row.grid_columnconfigure(2, weight=2, minsize=170)
         self.current_nick_label = ctk.CTkLabel(row, text="")
-        self.account_choice = ctk.CTkOptionMenu(row, values=["Player"], width=120, command=self.choose_account)
-        self.account_choice.pack(side="left", padx=4)
-        self.profile_choice = ctk.CTkOptionMenu(row, values=["1.21.11 · Fabric"], width=175, command=self.choose_build)
-        self.profile_choice.pack(side="left", padx=4)
-        ctk.CTkButton(row, text="Сборки", width=65, command=lambda: self.app.show_tab("settings")).pack(side="left", padx=4)
-        self.play_button = ctk.CTkButton(row, text="ИГРАТЬ", width=130, height=42, fg_color="#398BC1", hover_color="#2678AF", font=("Arial", 18, "bold"), command=self.start_launch)
-        self.play_button.pack(side="right", padx=4)
+        for column, title in enumerate(("Аккаунт", "Версия Minecraft", "Сервер")):
+            ctk.CTkLabel(row, text=title, text_color="#58788F",
+                         font=("Arial", 11), anchor="w").grid(row=0, column=column, sticky="ew", padx=4)
+        self.account_choice = ctk.CTkOptionMenu(row, values=["Player"], width=112,
+                                                command=self.choose_account)
+        self.account_choice.grid(row=1, column=0, sticky="ew", padx=4)
+        style = dict(height=36, fg_color="#EAF7FF", hover_color="#D0ECFC",
+                     text_color="#17364D", anchor="w", corner_radius=8)
+        self.profile_choice = ctk.CTkButton(row, text="Версия 1.21.11  ▾", width=170,
+                                            command=self.open_version_picker, **style)
+        self.profile_choice.grid(row=1, column=1, sticky="ew", padx=4)
+        self.server_choice = ctk.CTkButton(row, text="Без сервера  ▾", width=170,
+                                           command=self.open_server_picker, **style)
+        self.server_choice.grid(row=1, column=2, sticky="ew", padx=4)
+        self.play_button = ctk.CTkButton(row, text="ИГРАТЬ", width=124, height=42,
+            fg_color="#398BC1", hover_color="#2678AF", font=("Arial", 18, "bold"),
+            command=self.start_launch)
+        self.play_button.grid(row=0, column=3, rowspan=2, padx=(8, 4), sticky="ns")
         target = ctk.CTkFrame(bar, fg_color="transparent")
         target.pack(fill="x", padx=12)
-        self.target_label = ctk.CTkLabel(target, text="", text_color="#58788F")
-        self.target_label.pack(side="left")
-        ctk.CTkButton(target, text="Без сервера", width=100, fg_color="#D9F0FF", text_color="#24577D", hover_color="#C5E5FA", command=lambda: self.connect_server("")).pack(side="right", padx=4)
-        ctk.CTkButton(target, text="Серверы", width=80, command=lambda: self.app.show_tab("servers")).pack(side="right", padx=4)
-        ctk.CTkButton(target, text="История", width=75, command=self.show_connection_history).pack(side="right", padx=4)
+        self.target_label = ctk.CTkLabel(target, text="", text_color="#58788F",
+                                         anchor="w", wraplength=420)
+        self.target_label.pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(target, text="Сборки", width=65, height=26,
+            command=lambda: self.app.show_tab("settings")).pack(side="right", padx=3)
+        ctk.CTkButton(target, text="Каталог", width=65, height=26,
+            command=lambda: self.app.show_tab("servers")).pack(side="right", padx=3)
+        ctk.CTkButton(target, text="История", width=65, height=26,
+            command=self.show_connection_history).pack(side="right", padx=3)
         self.status_label = ctk.CTkLabel(bar, text="Готов к запуску", text_color="#58788F", wraplength=650)
         self.status_label.pack(fill="x", padx=12)
         self.percent_label = ctk.CTkLabel(bar, text="0%")
@@ -145,28 +165,103 @@ class MainAndAddonsTabs:
         self.progress_bar.pack(fill="x", padx=12, pady=5)
         self.sync_launch_bar()
 
+    def _server_picker_rows(self):
+        return server_rows(list_servers(), [
+            {"name": "Shining Sparks RPG", "address": SERVER_HOST},
+            *getattr(self, "_public_servers", []),
+        ], self.app.config_data.get("selected_server_host") or "")
+
     def sync_launch_bar(self):
         if not hasattr(self, "account_choice"):
             return
         cfg = self.app.config_data
         self.account_choice.configure(values=cfg["profiles"])
         self.account_choice.set(cfg["active_nick"])
-        self.build_choices = {"1.21.11 · Fabric (стандарт)": ""}
-        for p in list_profiles():
-            self.build_choices[f"{p['name']} · {p['minecraft_version']} · {p['loader']} [{p['id'][:6]}]"] = p['id']
-        self.profile_choice.configure(values=list(self.build_choices))
-        self.profile_choice.set(next((k for k,v in self.build_choices.items() if v == cfg.get("active_game_profile")), next(iter(self.build_choices))))
-        self.target_label.configure(text="Сервер: " + (cfg.get("selected_server_host") or "не выбран"))
+        versions = profile_rows(list_profiles(), GAME_VERSION, MODLOADER)
+        active = cfg.get("active_game_profile") or ""
+        version = next((p for p in versions if p.key == active), None)
+        self.profile_choice.configure(text=short_label(version.title if version else "Сборка не найдена", 23) + "  ▾")
+        selected = next((s for s in self._server_picker_rows() if s.selected), None)
+        self.server_choice.configure(text=short_label(selected.title if selected else "Без сервера", 23) + "  ▾")
+        self.target_label.configure(text=selected.subtitle if selected and selected.key else "Запуск без быстрого подключения")
 
     def choose_account(self, value):
+        if self._launching or self._addon_busy:
+            self.sync_launch_bar()
+            return
         from config import save_config
         self.app.config_data["active_nick"] = value
         save_config(self.app.config_data)
 
     def choose_build(self, value):
+        if self._launching or self._addon_busy:
+            return
         from config import save_config
-        self.app.config_data["active_game_profile"] = self.build_choices[value]
+        if value and not any(p["id"] == value for p in list_profiles()):
+            messagebox.showerror("Версия Minecraft", "Сборка больше не существует.", parent=self.app)
+            return
+        self.app.config_data["active_game_profile"] = value
         save_config(self.app.config_data)
+        self.sync_launch_bar()
+
+    def open_version_picker(self):
+        if self._launching or self._addon_busy:
+            return
+        active = self.app.config_data.get("active_game_profile") or ""
+        choices = profile_rows(list_profiles(), GAME_VERSION, MODLOADER, active)
+        open_picker(self.app, "Версии и сборки", choices,
+                    lambda item: self.choose_build(item.key),
+                    action_text="＋ Создать версию", action=self.open_new_version_picker)
+
+    def open_new_version_picker(self):
+        if self._launching or self._addon_busy:
+            return
+        from game_engine import get_available_versions
+        initial = release_rows([], GAME_VERSION)
+        window, set_rows = open_picker(
+            self.app, "Создать версию Minecraft", initial,
+            lambda item: self.open_loader_picker(item.key),
+            notice="Загружаем официальный список релизов Minecraft…")
+        def worker():
+            try:
+                rows = release_rows(get_available_versions(), GAME_VERSION)
+                notice = "Выберите релиз. Совместимость загрузчика проверяется при установке."
+            except Exception:
+                rows = initial
+                notice = "Каталог недоступен. Доступна стандартная версия."
+            self.app.dispatch_ui(lambda: set_rows(rows, notice))
+        threading.Thread(target=worker, daemon=True).start()
+
+    def open_loader_picker(self, version, server=None):
+        if self._launching or self._addon_busy:
+            return
+        def choose(item):
+            from config import save_config
+            try:
+                if server is None:
+                    profile_id = ensure_quick_profile(version, item.key, GAME_VERSION, MODLOADER,
+                        self.app.config_data.get("ram_gb", 4))
+                    self.choose_build(profile_id)
+                else:
+                    from profile_manager import ensure_server_profile
+                    profile = ensure_server_profile(server["address"], version, item.key,
+                        self.app.config_data.get("ram_gb", 4))
+                    self.app.config_data["active_game_profile"] = profile["id"]
+                    self.connect_server(server["address"])
+                    self.status_label.configure(text=f"Сборка сервера: {version} · {item.title}. Нажмите ИГРАТЬ.")
+            except (ValueError, OSError) as exc:
+                messagebox.showerror("Игровая сборка", str(exc), parent=self.app)
+        open_picker(self.app, f"Загрузчик · Minecraft {version}", loader_rows(), choose,
+                    notice="Установка выбранного загрузчика проверяется перед запуском.")
+
+    def open_server_picker(self):
+        if self._launching or self._addon_busy:
+            return
+        open_picker(self.app, "Выбрать сервер", self._server_picker_rows(),
+                    lambda item: self.connect_server(item.key),
+                    action_text="Открыть каталог серверов",
+                    action=lambda: self.app.show_tab("servers"),
+                    notice="Выбор сервера сохраняет текущую игровую сборку. Для отдельной сборки используйте «Играть» в каталоге.")
 
     def refresh_ranking(self):
         if self.app._closing or getattr(self, "_ranking_loading", False):
@@ -187,6 +282,7 @@ class MainAndAddonsTabs:
                 if self.app._closing:
                     return
                 self._public_servers = rows
+                self.sync_launch_bar()
                 if hasattr(self, 'servers_status'):
                     self.servers_status.configure(text=message)
                     self.refresh_servers()
@@ -224,11 +320,9 @@ class MainAndAddonsTabs:
         self.select_smart_server(item)
 
     def select_smart_server(self, item):
-        if self._launching:
+        if self._launching or self._addon_busy:
             return
         from server_version import exact_version
-        from profile_manager import ensure_server_profile
-        from config import save_config
         hint = item.get("version") or ""
         version = exact_version(hint)
         if version is None:
@@ -239,17 +333,7 @@ class MainAndAddonsTabs:
             if version is None:
                 messagebox.showerror("Версия Minecraft", "Укажите одну точную версию Minecraft.")
                 return
-        loader = simpledialog.askstring("Игровая сборка", f"Версия: {version}. Выберите загрузчик: vanilla, fabric, forge, neoforge, quilt.", initialvalue=self.active_profile_meta().get("loader", "vanilla"), parent=self.app)
-        if loader is None:
-            return
-        try:
-            profile = ensure_server_profile(item["address"], version, loader.strip().lower(), self.app.config_data.get("ram_gb", 4))
-        except (ValueError, OSError) as exc:
-            messagebox.showerror("Игровая сборка", str(exc))
-            return
-        self.app.config_data["active_game_profile"] = profile["id"]
-        self.connect_server(item["address"])
-        self.status_label.configure(text=f"Сборка сервера: {version} · {profile['loader']}. Нажмите ИГРАТЬ.")
+        self.open_loader_picker(version, server=item)
 
     def update_status(self, text):
         self.app.dispatch_ui(lambda: self.status_label.configure(text=text))
@@ -289,6 +373,9 @@ class MainAndAddonsTabs:
             return
         self._launching = True
         self.play_button.configure(state="disabled")
+        self.account_choice.configure(state="disabled")
+        self.profile_choice.configure(state="disabled")
+        self.server_choice.configure(state="disabled")
         self.update_progress(0)
         callbacks = {"setStatus": self.update_status, "setProgress": self.update_progress, "setMax": self.set_max_progress}
         threading.Thread(
@@ -303,6 +390,10 @@ class MainAndAddonsTabs:
     def _restore_launch_button(self):
         self._launching = False
         self.play_button.configure(state="normal")
+        self.account_choice.configure(state="normal")
+        self.profile_choice.configure(state="normal")
+        self.server_choice.configure(state="normal")
+        self.sync_launch_bar()
 
     # --- ВКЛАДКА 2: МОДЫ, ШЕЙДЕРЫ И РЕСУРСПАКИ ---
     def build_addons_tab(self, parent):
@@ -410,6 +501,7 @@ class MainAndAddonsTabs:
         if not hasattr(self, "servers_list"):
             return
         self._favorites_only = getattr(self, "_favorites_only", False)
+        self.sync_launch_bar()
         self._clear_list(self.servers_list)
         rows = merge_servers(list_servers(), [{"name": "Shining Sparks RPG", "address": SERVER_HOST}, *getattr(self, "_public_servers", [])])
         query = self.server_search.get().strip().casefold() if hasattr(self, "server_search") else ""
@@ -444,6 +536,8 @@ class MainAndAddonsTabs:
         threading.Thread(target=worker, daemon=True).start()
 
     def connect_server(self, address):
+        if self._launching or self._addon_busy:
+            return
         if address:
             from server_version import parse_server_address
             try:
@@ -457,6 +551,18 @@ class MainAndAddonsTabs:
         self.app.show_tab("play")
         self.sync_launch_bar()
         self.status_label.configure(text=f"Выбран сервер {address}" if address else "Запуск без быстрого подключения")
+        if address:
+            from server_version import exact_version, parse_server_address
+            for item in getattr(self, "_public_servers", []):
+                try:
+                    same = parse_server_address(item.get("address")) == parse_server_address(address)
+                except ValueError:
+                    continue
+                hint = exact_version(item.get("version"))
+                current = self.active_profile_meta().get("minecraft_version")
+                if same and hint and hint != current:
+                    self.status_label.configure(text=f"Сервер сообщает версию {hint}; выбрана {current}. Проверьте совместимость.")
+                    break
 
     def show_connection_history(self):
         """Show confirmed joins for the currently selected game profile."""
