@@ -14,7 +14,7 @@ from profile_manager import list_profiles, create_profile, delete_profile, expor
 from microsoft_auth import microsoft_login, list_microsoft_accounts, remove_microsoft_account
 from preflight import run_preflight
 from mod_manager import audit_mods, install_mod
-from recovery_manager import create_recovery_snapshot, quarantine_mod, recovery_report
+from recovery_manager import create_recovery_snapshot, quarantine_mod, recovery_report, restore_quarantined_mod
 
 
 class ProfileAndSettingsTabs:
@@ -94,8 +94,10 @@ class ProfileAndSettingsTabs:
         status.pack(pady=4)
         listing = ctk.CTkTextbox(window, width=660, height=300, wrap="word")
         listing.pack(padx=18, pady=8, fill="both", expand=True)
-        selected = ctk.CTkComboBox(window, values=[], width=360, state="readonly")
+        selected = ctk.CTkComboBox(window, values=[], width=320, state="readonly")
         selected.pack(pady=6)
+        quarantined = ctk.CTkComboBox(window, values=[], width=320, state="readonly")
+        quarantined.pack(pady=4)
 
         def refresh():
             try:
@@ -103,7 +105,12 @@ class ProfileAndSettingsTabs:
                 names = [item["file"] for item in report["mods"]]
                 selected.configure(values=names or ["Нет установленных модов"])
                 selected.set(names[0] if names else "Нет установленных модов")
-                lines = [f"Найдено модов: {len(names)}", ""]
+                disabled_dir = os.path.join(game_dir, "disabled-mods")
+                disabled_names = sorted(name for name in os.listdir(disabled_dir)
+                                         if name.lower().endswith(".jar") and os.path.isfile(os.path.join(disabled_dir, name))) if os.path.isdir(disabled_dir) else []
+                quarantined.configure(values=disabled_names or ["Карантин пуст"])
+                quarantined.set(disabled_names[0] if disabled_names else "Карантин пуст")
+                lines = [f"Найдено модов: {len(names)}", f"В карантине: {len(disabled_names)}", ""]
                 lines.extend(f"• {item['file']} · {item.get('mod_id') or 'ID не определён'}" for item in report["mods"])
                 if report["issues"]:
                     lines.extend(["", "ПРЕДУПРЕЖДЕНИЯ:"])
@@ -144,6 +151,18 @@ class ProfileAndSettingsTabs:
             except Exception as exc:
                 messagebox.showerror("Не удалось удалить мод", str(exc), parent=window)
 
+        def restore_mod():
+            filename = quarantined.get()
+            if filename == "Карантин пуст":
+                return
+            if not messagebox.askyesno("Вернуть мод", f"Восстановить {filename} в папку mods?", parent=window):
+                return
+            try:
+                restore_quarantined_mod(game_dir, filename, confirmed=True)
+                refresh()
+            except Exception as exc:
+                messagebox.showerror("Не удалось восстановить мод", str(exc), parent=window)
+
         def analyze_crash():
             try:
                 report = recovery_report(game_dir)
@@ -176,6 +195,7 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(actions, text="Проверить", command=refresh).pack(side="left", padx=5)
         ctk.CTkButton(actions, text="Анализ вылета", command=analyze_crash).pack(side="left", padx=5)
         ctk.CTkButton(actions, text="В карантин", fg_color="#B07824", command=delete_mod).pack(side="left", padx=5)
+        ctk.CTkButton(actions, text="Вернуть", command=restore_mod).pack(side="left", padx=5)
         ctk.CTkButton(window, text="Создать резервную копию config + mods", command=snapshot).pack(pady=(0, 14))
         refresh()
 
