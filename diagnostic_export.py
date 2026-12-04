@@ -8,6 +8,7 @@ from datetime import datetime
 _SECRET_PATTERNS = [
     (re.compile(r'(?i)(access[_ -]?token|refresh[_ -]?token|client_secret|password)(\s*[=:]\s*)[^\s,;]+'), r'\1\2[REDACTED]'),
     (re.compile(r'(?i)Bearer\s+[A-Za-z0-9._~+/=-]+'), 'Bearer [REDACTED]'),
+    (re.compile(r'(?i)(client[_ -]?id|xuid|user[_ -]?id)(\\s*[=:]\\s*)[^\\s,;]+'), r'\\1\\2[REDACTED]'),
 ]
 
 
