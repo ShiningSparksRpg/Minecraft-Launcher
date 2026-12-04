@@ -200,4 +200,21 @@ class IcePackTests(unittest.TestCase):
             with self.assertRaises(ValueError):p.install_pack(d,"1.20.1")
             self.assertFalse((Path(d)/"resourcepacks").exists())
 
+    def test_bad_texture_does_not_prevent_other_local_textures(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            jar=root/"versions"/p.GAME_VERSION/(p.GAME_VERSION+".jar")
+            jar.parent.mkdir(parents=True)
+            valid=p.png(Image.new("RGBA",(16,16)))
+            with zipfile.ZipFile(jar,"w") as archive:
+                archive.writestr(p.CONTAINER_ROOT+p.COMPLEX_GUI_NAMES[0],b"bad")
+                archive.writestr(p.CONTAINER_ROOT+p.COMPLEX_GUI_NAMES[1],valid)
+            before=jar.read_bytes()
+            with patch.object(p,"recolor_container",side_effect=[Image.DecompressionBombError("test"),valid]):
+                entries=p.local_container_sprites(root)
+            self.assertNotIn(p.CONTAINER_ROOT+p.COMPLEX_GUI_NAMES[0],entries)
+            self.assertIn(p.CONTAINER_ROOT+p.COMPLEX_GUI_NAMES[1],entries)
+            self.assertEqual(jar.read_bytes(),before)
+
 if __name__=="__main__":unittest.main()
