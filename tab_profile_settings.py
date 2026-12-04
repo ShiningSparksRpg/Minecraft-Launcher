@@ -195,12 +195,58 @@ class ProfileAndSettingsTabs:
             except Exception as exc:
                 messagebox.showerror("Ошибка резервной копии", str(exc), parent=window)
 
+        def update_catalog_mods():
+            if not messagebox.askyesno(
+                "Обновление Modrinth",
+                "Проверить обновления установленных через каталог модов? Перед заменой будет создана резервная копия config + mods. Изменённые вручную файлы автоматически обновляться не будут.",
+                parent=window,
+            ):
+                return
+
+            def worker():
+                from datetime import datetime
+                from pathlib import Path
+                from modrinth_updates import check_modrinth_updates, update_modrinth_project
+                report = check_modrinth_updates(game_dir)
+                available = [item for item in report if item["status"] == "update_available"]
+                protected = [item for item in report if item["status"] in {"modified", "missing"}]
+                if not available:
+                    return ("Обновлений нет.\n" if report else "Через каталог Sparky пока не установлено отслеживаемых модов.\n") + (
+                        f"Файлов, требующих ручной проверки: {len(protected)}." if protected else "Все отслеживаемые файлы в порядке."
+                    )
+                backup_dir = Path(game_dir) / "backups"
+                backup_dir.mkdir(parents=True, exist_ok=True)
+                stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+                backup_path = backup_dir / f"mods-before-update-{stamp}.zip"
+                create_recovery_snapshot(game_dir, backup_path)
+                updated, failed = [], []
+                for item in available:
+                    try:
+                        result = update_modrinth_project(game_dir, item["project_id"])
+                        if result["updated"]:
+                            updated.append(item["title"])
+                    except Exception as exc:
+                        failed.append(f"{item['title']}: {exc}")
+                lines = [f"Обновлено модов: {len(updated)}", f"Резервная копия: {backup_path}"]
+                if updated:
+                    lines.extend(["", *[f"• {name}" for name in updated]])
+                if failed:
+                    lines.extend(["", "Не удалось обновить:", *[f"• {name}" for name in failed]])
+                if protected:
+                    lines.extend(["", f"Пропущено для защиты ручных изменений/отсутствующих файлов: {len(protected)}"])
+                return "\n".join(lines)
+
+            self._run_profile_download("Обновление Modrinth", worker)
+
         actions = ctk.CTkFrame(window, fg_color="transparent")
         actions.pack(pady=(4, 4))
         ctk.CTkButton(actions, text="Добавить JAR", command=add_mod).pack(side="left", padx=4)
         ctk.CTkButton(actions, text="Каталог Modrinth", command=self.open_modrinth_catalog).pack(side="left", padx=4)
         ctk.CTkButton(actions, text="Установить .mrpack", command=self.install_modpack_dialog).pack(side="left", padx=4)
         ctk.CTkButton(actions, text="Проверить", command=refresh).pack(side="left", padx=4)
+        update_actions = ctk.CTkFrame(window, fg_color="transparent")
+        update_actions.pack(pady=(0, 5))
+        ctk.CTkButton(update_actions, text="↻ Обновить моды Modrinth", command=update_catalog_mods).pack(side="left", padx=4)
         recovery_actions = ctk.CTkFrame(window, fg_color="transparent")
         recovery_actions.pack(pady=(0, 5))
         ctk.CTkButton(recovery_actions, text="Анализ вылета", command=analyze_crash).pack(side="left", padx=4)
@@ -238,19 +284,51 @@ class ProfileAndSettingsTabs:
             return
         window = ctk.CTkToplevel(self.app)
         window.title("Каталог модов Modrinth · Sparky Launcher")
-        window.geometry("700x540")
+        window.geometry("760x620")
+        window.minsize(680, 520)
         window.transient(self.app)
-        ctk.CTkLabel(window, text=f"Совместимый каталог · Minecraft {minecraft_version} · {loader}",
-                     font=("Arial", 16, "bold")).pack(pady=(14, 8))
-        query = ctk.CTkEntry(window, width=520, placeholder_text="Название мода, например Sodium или JEI")
-        query.pack(pady=5)
-        status = ctk.CTkLabel(window, text="Поиск выполняется только по совместимым модам.", text_color="#58788F")
-        status.pack(pady=4)
-        results_box = ctk.CTkTextbox(window, width=640, height=270, wrap="word")
-        results_box.pack(padx=18, pady=8, fill="both", expand=True)
-        chosen = ctk.CTkComboBox(window, values=[], width=520, state="readonly")
-        chosen.pack(pady=6)
-        project_map = {}
+        ctk.CTkLabel(
+            window, text=f"Совместимый каталог · Minecraft {minecraft_version} · {loader}",
+            font=("Arial", 17, "bold"), text_color="#24577D",
+        ).pack(pady=(16, 5))
+        ctk.CTkLabel(
+            window, text="Только проекты с совместимыми версиями. Загрузки проверяются по SHA-512/SHA-1.",
+            text_color="#58788F",
+        ).pack(pady=(0, 8))
+        search_row = ctk.CTkFrame(window, fg_color="transparent")
+        search_row.pack(fill="x", padx=20, pady=5)
+        query = ctk.CTkEntry(search_row, placeholder_text="Например, Sodium, JEI или minimap")
+        query.pack(side="left", fill="x", expand=True, padx=(0, 8))
+        status = ctk.CTkLabel(window, text="Введите название мода для поиска.", text_color="#58788F")
+        status.pack(pady=5)
+        results_frame = ctk.CTkScrollableFrame(window, fg_color="#EAF7FF", corner_radius=12)
+        results_frame.pack(fill="both", expand=True, padx=18, pady=8)
+        empty = ctk.CTkLabel(results_frame, text="Совместимые моды появятся здесь.", text_color="#58788F")
+        empty.pack(pady=28)
+
+        def install_item(item):
+            prompt = (
+                f"Установить «{item['title']}» и его обязательные зависимости?\n\n"
+                "Все JAR будут проверены по контрольным суммам. Существующие файлы не перезаписываются."
+            )
+            if not messagebox.askyesno("Установка мода", prompt, parent=window):
+                return
+
+            def worker():
+                result = install_catalog_mod(item["project_id"], game_dir, minecraft_version, loader)
+                tracking_note = ""
+                try:
+                    from modrinth_updates import record_modrinth_install
+                    record_modrinth_install(
+                        game_dir, item["project_id"], item["title"],
+                        minecraft_version, loader, result["files"],
+                    )
+                    tracking_note = " Автообновления для основного мода включены."
+                except Exception as exc:
+                    tracking_note = f" Установка успешна, но отслеживание обновлений не включено: {exc}"
+                return f"Установлено файлов: {result['installed_files']} (включая обязательные зависимости).{tracking_note}"
+
+            self._run_profile_download("Modrinth", worker)
 
         def search():
             text = query.get().strip()
@@ -258,47 +336,56 @@ class ProfileAndSettingsTabs:
                 status.configure(text="Введите название мода.", text_color="#B07824")
                 return
             status.configure(text="Ищем совместимые версии в Modrinth…", text_color="#329FD8")
+            for child in results_frame.winfo_children():
+                child.destroy()
+
             def worker():
                 try:
                     items = search_mods(text, minecraft_version, loader)
+
                     def show():
-                        project_map.clear()
-                        labels = []
-                        lines = []
+                        for child in results_frame.winfo_children():
+                            child.destroy()
+                        if not items:
+                            ctk.CTkLabel(
+                                results_frame, text="Подходящих модов не найдено.",
+                                text_color="#58788F",
+                            ).pack(pady=28)
                         for item in items:
-                            label = "{} · {:,} загрузок".format(item["title"], item["downloads"])
-                            labels.append(label)
-                            project_map[label] = item
-                            lines.append("{}\n{}\nID: {}\n".format(item["title"], item["description"], item["project_id"]))
-                        chosen.configure(values=labels or ["Ничего не найдено"])
-                        chosen.set(labels[0] if labels else "Ничего не найдено")
-                        results_box.configure(state="normal")
-                        results_box.delete("1.0", "end")
-                        results_box.insert("1.0", "\n".join(lines) if lines else "Подходящих модов не найдено.")
-                        results_box.configure(state="disabled")
-                        status.configure(text="Найдено совместимых модов: {}".format(len(items)), text_color="#25834A")
+                            card = ctk.CTkFrame(results_frame, fg_color="#FFFFFF", corner_radius=10)
+                            card.pack(fill="x", padx=8, pady=6)
+                            header = ctk.CTkFrame(card, fg_color="transparent")
+                            header.pack(fill="x", padx=12, pady=(10, 2))
+                            ctk.CTkLabel(
+                                header, text=item["title"], font=("Arial", 15, "bold"),
+                                text_color="#17364D", anchor="w",
+                            ).pack(side="left", fill="x", expand=True)
+                            ctk.CTkLabel(
+                                header, text=f"{item['downloads']:,} загрузок",
+                                text_color="#329FD8",
+                            ).pack(side="right", padx=(8, 0))
+                            ctk.CTkLabel(
+                                card, text=item["description"], text_color="#58788F",
+                                justify="left", anchor="w", wraplength=590,
+                            ).pack(fill="x", padx=12, pady=(2, 6))
+                            ctk.CTkButton(
+                                card, text="Установить", width=120, height=32,
+                                command=lambda selected=item: install_item(selected),
+                            ).pack(anchor="e", padx=12, pady=(0, 10))
+                        status.configure(
+                            text=f"Найдено совместимых модов: {len(items)}",
+                            text_color="#25834A",
+                        )
+
                     self.app.dispatch_ui(show)
                 except Exception as exc:
-                    self.app.dispatch_ui(lambda msg=str(exc): status.configure(text=msg[:200], text_color="#B94A48"))
+                    self.app.dispatch_ui(
+                        lambda msg=str(exc): status.configure(text=msg[:200], text_color="#B94A48")
+                    )
+
             threading.Thread(target=worker, daemon=True, name="SparkyModrinthSearch").start()
 
-        def install_selected():
-            item = project_map.get(chosen.get())
-            if not item:
-                return
-            prompt = ("Установить «{}» и его обязательные зависимости?\n"
-                      "Файлы будут проверены по SHA-512/SHA-1. Существующие моды не перезаписываются.").format(item["title"])
-            if not messagebox.askyesno("Установка мода", prompt, parent=window):
-                return
-            def worker():
-                result = install_catalog_mod(item["project_id"], game_dir, minecraft_version, loader)
-                return "Установлено файлов: {} (включая обязательные зависимости).".format(result["installed_files"])
-            self._run_profile_download("Modrinth", worker)
-
-        actions = ctk.CTkFrame(window, fg_color="transparent")
-        actions.pack(pady=(4, 14))
-        ctk.CTkButton(actions, text="Найти", command=search).pack(side="left", padx=5)
-        ctk.CTkButton(actions, text="Установить выбранный", command=install_selected).pack(side="left", padx=5)
+        ctk.CTkButton(search_row, text="Найти", width=100, command=search).pack(side="right")
         query.bind("<Return>", lambda _event: search())
 
     def install_modpack_dialog(self):
