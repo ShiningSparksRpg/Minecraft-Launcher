@@ -209,6 +209,117 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(window, text="Создать резервную копию config + mods", command=snapshot).pack(pady=(0, 14))
         refresh()
 
+
+    def _run_profile_download(self, title, worker):
+        main_tabs = getattr(self.app, "main_tabs", None)
+        if main_tabs and getattr(main_tabs, "_launching", False):
+            messagebox.showwarning(title, "Сначала закройте Minecraft и дождитесь завершения текущей операции.", parent=self.app)
+            return
+        if main_tabs:
+            main_tabs._launching = True
+            main_tabs.play_button.configure(state="disabled")
+
+        def run():
+            try:
+                result = worker()
+                self.app.dispatch_ui(lambda: messagebox.showinfo(title, result, parent=self.app))
+            except Exception as exc:
+                message = str(exc)
+                self.app.dispatch_ui(lambda: messagebox.showerror(title, message, parent=self.app))
+            finally:
+                if main_tabs:
+                    self.app.dispatch_ui(main_tabs._restore_launch_button)
+        threading.Thread(target=run, daemon=True, name="SparkyModrinthInstall").start()
+
+    def open_modrinth_catalog(self):
+        game_dir, loader, minecraft_version = self._active_mod_context()
+        if loader not in {"fabric", "forge", "neoforge", "quilt"}:
+            messagebox.showwarning("Каталог модов", "Выберите сборку с Fabric, Forge, NeoForge или Quilt.", parent=self.app)
+            return
+        window = ctk.CTkToplevel(self.app)
+        window.title("Каталог модов Modrinth · Sparky Launcher")
+        window.geometry("700x540")
+        window.transient(self.app)
+        ctk.CTkLabel(window, text=f"Совместимый каталог · Minecraft {minecraft_version} · {loader}",
+                     font=("Arial", 16, "bold")).pack(pady=(14, 8))
+        query = ctk.CTkEntry(window, width=520, placeholder_text="Название мода, например Sodium или JEI")
+        query.pack(pady=5)
+        status = ctk.CTkLabel(window, text="Поиск выполняется только по совместимым модам.", text_color="#58788F")
+        status.pack(pady=4)
+        results_box = ctk.CTkTextbox(window, width=640, height=270, wrap="word")
+        results_box.pack(padx=18, pady=8, fill="both", expand=True)
+        chosen = ctk.CTkComboBox(window, values=[], width=520, state="readonly")
+        chosen.pack(pady=6)
+        project_map = {}
+
+        def search():
+            text = query.get().strip()
+            if not text:
+                status.configure(text="Введите название мода.", text_color="#B07824")
+                return
+            status.configure(text="Ищем совместимые версии в Modrinth…", text_color="#329FD8")
+            def worker():
+                try:
+                    items = search_mods(text, minecraft_version, loader)
+                    def show():
+                        project_map.clear()
+                        labels = []
+                        lines = []
+                        for item in items:
+                            label = "{} · {:,} загрузок".format(item["title"], item["downloads"])
+                            labels.append(label)
+                            project_map[label] = item
+                            lines.append("{}\n{}\nID: {}\n".format(item["title"], item["description"], item["project_id"]))
+                        chosen.configure(values=labels or ["Ничего не найдено"])
+                        chosen.set(labels[0] if labels else "Ничего не найдено")
+                        results_box.configure(state="normal")
+                        results_box.delete("1.0", "end")
+                        results_box.insert("1.0", "\n".join(lines) if lines else "Подходящих модов не найдено.")
+                        results_box.configure(state="disabled")
+                        status.configure(text="Найдено совместимых модов: {}".format(len(items)), text_color="#25834A")
+                    self.app.dispatch_ui(show)
+                except Exception as exc:
+                    self.app.dispatch_ui(lambda msg=str(exc): status.configure(text=msg[:200], text_color="#B94A48"))
+            threading.Thread(target=worker, daemon=True, name="SparkyModrinthSearch").start()
+
+        def install_selected():
+            item = project_map.get(chosen.get())
+            if not item:
+                return
+            prompt = ("Установить «{}» и его обязательные зависимости?\n"
+                      "Файлы будут проверены по SHA-512/SHA-1. Существующие моды не перезаписываются.").format(item["title"])
+            if not messagebox.askyesno("Установка мода", prompt, parent=window):
+                return
+            def worker():
+                result = install_catalog_mod(item["project_id"], game_dir, minecraft_version, loader)
+                return "Установлено файлов: {} (включая обязательные зависимости).".format(result["installed_files"])
+            self._run_profile_download("Modrinth", worker)
+
+        actions = ctk.CTkFrame(window, fg_color="transparent")
+        actions.pack(pady=(4, 14))
+        ctk.CTkButton(actions, text="Найти", command=search).pack(side="left", padx=5)
+        ctk.CTkButton(actions, text="Установить выбранный", command=install_selected).pack(side="left", padx=5)
+        query.bind("<Return>", lambda _event: search())
+
+    def install_modpack_dialog(self):
+        game_dir, loader, minecraft_version = self._active_mod_context()
+        if loader not in {"fabric", "forge", "neoforge", "quilt"}:
+            messagebox.showwarning("Модпак", "Выберите сборку с поддерживаемым модлоадером.", parent=self.app)
+            return
+        source = filedialog.askopenfilename(parent=self.app, title="Выберите Modrinth-модпак",
+                                            filetypes=[("Modrinth modpack", "*.mrpack")])
+        if not source:
+            return
+        prompt = ("Установить модпак в выбранную сборку?\nMinecraft: {}\nЗагрузчик: {}\n\n"
+                  "Все файлы будут проверены по контрольным суммам. Существующие файлы не перезаписываются.").format(
+                      minecraft_version, loader)
+        if not messagebox.askyesno("Установка модпака", prompt, parent=self.app):
+            return
+        def worker():
+            result = install_modrinth_modpack(source, game_dir, minecraft_version, loader)
+            return "Модпак установлен. Файлов: {}.".format(result["installed_files"])
+        self._run_profile_download("Установка Modrinth-модпака", worker)
+
     def refresh_microsoft_accounts(self):
         accounts = list_microsoft_accounts()
         names = [a.get("username", "") for a in accounts if a.get("username")]
