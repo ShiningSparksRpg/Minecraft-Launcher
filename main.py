@@ -3,15 +3,17 @@ from __future__ import annotations
 
 import os
 import queue
+import sys
 import threading
 import time
 import tkinter as tk
-from tkinter import filedialog
+from tkinter import filedialog, messagebox
 
 import customtkinter as ctk
 from PIL import Image
 
-from config import load_config, save_config, resource_path, APP_VERSION
+from config import (load_config, save_config, resource_path, APP_VERSION,
+                    RELEASE_MANIFEST_URL, PUBLISHER_PUBLIC_KEY, TRUSTED_DOWNLOAD_HOSTS)
 from tab_main import MainAndAddonsTabs
 from tab_profile_settings import ProfileAndSettingsTabs
 
@@ -35,6 +37,8 @@ class SparkyLauncher(ctk.CTk):
         self._ui_queue: queue.Queue = queue.Queue()
         self._closing = False
         self._auto_backup_running = False
+        self._update_check_running = False
+        self._update_install_running = False
         self._page_frames: dict[str, ctk.CTkFrame] = {}
         self._nav_buttons: dict[str, ctk.CTkButton] = {}
 
@@ -58,6 +62,7 @@ class SparkyLauncher(ctk.CTk):
         self.show_tab("play")
         self.after(40, self._drain_ui_queue)
         self.after(15000, self._check_scheduled_backups)
+        self.after(3500, lambda: self._check_launcher_updates(manual=False))
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
     def _build_shell(self):
@@ -102,6 +107,11 @@ class SparkyLauncher(ctk.CTk):
                      font=ctk.CTkFont(size=10, weight="bold")).pack(anchor="w")
         ctk.CTkLabel(self.sidebar_footer, text=f"v. {APP_VERSION}", text_color="#7895A8",
                      font=ctk.CTkFont(size=10)).pack(anchor="w", pady=(3, 0))
+        ctk.CTkButton(
+            self.sidebar_footer, text="Проверить обновления", height=30,
+            fg_color="#69BFEA", hover_color="#329FD8", text_color="#17364D",
+            command=lambda: self._check_launcher_updates(manual=True),
+        ).pack(fill="x", pady=(8, 0))
 
         self.workspace = ctk.CTkFrame(self, fg_color=COLORS["window"], corner_radius=0)
         self.workspace.grid(row=0, column=1, sticky="nsew", padx=0, pady=0)
@@ -177,6 +187,104 @@ class SparkyLauncher(ctk.CTk):
             except Exception as exc:
                 print(f"UI callback error: {exc}")
         self.after(40, self._drain_ui_queue)
+
+    def _check_launcher_updates(self, manual=False):
+        """Check the publisher-signed release manifest without blocking the UI."""
+        if self._closing or self._update_check_running:
+            return
+        if not getattr(sys, "frozen", False):
+            if manual:
+                messagebox.showinfo(
+                    "Обновление Sparky Launcher",
+                    "Встроенное обновление доступно в установленной версии лаунчера.",
+                    parent=self,
+                )
+            return
+        self._update_check_running = True
+
+        def worker():
+            release = None
+            error = None
+            try:
+                from update_manager import check_for_updates
+                release = check_for_updates(
+                    RELEASE_MANIFEST_URL, APP_VERSION,
+                    PUBLISHER_PUBLIC_KEY, TRUSTED_DOWNLOAD_HOSTS,
+                )
+            except Exception as exc:
+                error = str(exc)
+
+            def finish():
+                self._update_check_running = False
+                if release:
+                    version = release.get("version", "новая версия")
+                    if messagebox.askyesno(
+                        "Доступно обновление",
+                        f"Доступна новая версия Sparky Launcher v. {version}.\n\n"
+                        "Установщик будет проверен по цифровой подписи издателя и SHA-256, "
+                        "затем лаунчер обновится в этой же папке. Повторно скачивать установщик вручную не потребуется.\n\n"
+                        "Обновить сейчас?",
+                        parent=self,
+                    ):
+                        self._install_launcher_update(release)
+                elif manual and error:
+                    messagebox.showerror("Проверка обновлений", error[:500], parent=self)
+                elif manual:
+                    messagebox.showinfo(
+                        "Sparky Launcher",
+                        f"У вас последняя версия — v. {APP_VERSION}.",
+                        parent=self,
+                    )
+                elif error:
+                    print(f"Launcher update check failed: {error}")
+
+            self.dispatch_ui(finish)
+
+        threading.Thread(
+            target=worker, daemon=True, name="SparkyLauncherUpdateCheck",
+        ).start()
+
+    def _install_launcher_update(self, release):
+        """Download a verified installer, hand it off, and exit for in-place replacement."""
+        if self._update_install_running or self._closing:
+            return
+        self._update_install_running = True
+
+        def worker():
+            try:
+                from self_updater import download_launcher_installer, hand_off_to_installer
+                installer = download_launcher_installer(release, TRUSTED_DOWNLOAD_HOSTS)
+
+                def finish():
+                    try:
+                        hand_off_to_installer(
+                            installer, sys.executable, os.path.dirname(sys.executable),
+                            process_id=os.getpid(),
+                        )
+                        self._closing = True
+                        self.destroy()
+                    except Exception as exc:
+                        self._update_install_running = False
+                        messagebox.showerror(
+                            "Не удалось запустить обновление",
+                            f"Установщик скачан и проверен, но не удалось передать ему управление:\n{exc}",
+                            parent=self,
+                        )
+                self.dispatch_ui(finish)
+            except Exception as exc:
+                message = str(exc)
+                def show_error():
+                    self._update_install_running = False
+                    messagebox.showerror(
+                        "Ошибка обновления",
+                        f"Обновление не установлено. Текущая версия сохранена.\n\n{message[:500]}",
+                        parent=self,
+                    )
+                self.dispatch_ui(show_error)
+
+        threading.Thread(
+            target=worker, daemon=True, name="SparkyLauncherUpdateInstall",
+        ).start()
 
     def _check_scheduled_backups(self):
         """Check opt-in backup schedule without blocking Tk's UI thread."""
