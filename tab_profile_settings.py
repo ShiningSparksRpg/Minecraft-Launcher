@@ -320,6 +320,7 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(utility_frame, text="📄 Папка логов", width=120, command=lambda: self.open_folder(os.path.join(GAME_DIR, "logs"))).pack(side="left", padx=4)
 
         ctk.CTkButton(parent, text="🧪 Проверить готовность ПК", width=240, command=self.run_system_check).pack(pady=(5, 5))
+        ctk.CTkButton(parent, text="Проверить моды", width=240, command=self.check_mods).pack(pady=5)
         ctk.CTkButton(parent, text="📋 Сохранить отчёт диагностики", width=240, command=self.export_diagnostics).pack(pady=(5, 10))
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
@@ -429,6 +430,19 @@ class ProfileAndSettingsTabs:
             messagebox.showwarning("SPARKY · Есть рекомендации", "Критических ошибок нет, но перед игрой проверьте предупреждения.\n\n" + body)
         else:
             messagebox.showerror("SPARKY · Требуется настройка", body)
+
+    def check_mods(self):
+        from game_engine import _resolve_profile
+        from mod_diagnostics import inspect_mods
+        try:
+            _, loader, directory, _, _ = _resolve_profile(self.app.config_data)
+            issues = inspect_mods(directory, loader)
+            if issues:
+                messagebox.showwarning("Проверка модов", "\n".join(f"{name}: {reason}" for name, reason in issues[:30]))
+            else:
+                messagebox.showinfo("Проверка модов", "При базовой проверке проблем не обнаружено.")
+        except Exception as exc:
+            messagebox.showerror("Проверка модов", str(exc))
 
     def export_diagnostics(self):
         path = filedialog.asksaveasfilename(
