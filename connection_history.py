@@ -14,9 +14,9 @@ from pathlib import Path
 
 MAX_ENTRIES = 100
 _SUCCESS_MARKERS = (
-    re.compile(r"\\bjoined the game\\b", re.IGNORECASE),
-    re.compile(r"\\bconnected to server\\b", re.IGNORECASE),
-    re.compile(r"\\bjoined server\\b", re.IGNORECASE),
+    re.compile(r"\bjoined the game\b", re.IGNORECASE),
+    re.compile(r"\bconnected to server\b", re.IGNORECASE),
+    re.compile(r"\bjoined server\b", re.IGNORECASE),
 )
 
 
