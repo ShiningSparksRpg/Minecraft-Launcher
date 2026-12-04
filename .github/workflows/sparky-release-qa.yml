@@ -14,6 +14,7 @@ on:
   push:
     branches:
       - release/1.0.22-client-qa
+      - integration/sparkyfriends-launcher-qa
 
 permissions:
   contents: read
@@ -68,6 +69,18 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Installer failed with exit code $($p.ExitCode)" }
           $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
           if (!(Test-Path $installed)) { throw 'Installed launcher executable missing' }
+
+      - name: Verify installed launcher embedded SparkyFriends
+        if: github.ref == 'refs/heads/integration/sparkyfriends-launcher-qa'
+        shell: pwsh
+        run: |
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          $p = Start-Process -FilePath $installed -ArgumentList '--qa-friends' -PassThru
+          if (!$p.WaitForExit(90000)) {
+            Stop-Process -Id $p.Id -Force
+            throw 'Embedded SparkyFriends QA timed out'
+          }
+          if ($p.ExitCode -ne 0) { throw "Embedded QA failed: $($p.ExitCode)" }
 
       - name: Test installer failure and rollback
         shell: pwsh
