@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-test "$(id -u)" -eq 0 || { echo "Run as root"; exit 1; }
+test "$(id -u)" -eq 0 || { echo "Run this installer as root"; exit 1; }
+command -v curl >/dev/null
+command -v openssl >/dev/null
+command -v systemctl >/dev/null
+
+ROOT="$(mktemp -d /tmp/sparky-launcher-setup.XXXXXX)"
+trap 'rm -rf "$ROOT"' EXIT
+BASE="https://raw.githubusercontent.com/ShiningSparksRpg/Minecraft-Launcher/smart-server-connect/deployment"
+for file in deploy_release.py sparky-launcher-deploy.service sparky-launcher-deploy.path; do
+    curl --fail --silent --show-error --location --retry 3 "$BASE/$file" -o "$ROOT/$file"
+done
+
 test -f /root/shining-sparks-keys/private.pem
 test -f /root/shining-sparks-keys/public.pem
 id sparky-deploy >/dev/null
@@ -34,4 +44,4 @@ PY
 systemctl daemon-reload
 systemctl enable --now sparky-launcher-deploy.path
 systemctl --no-pager --full status sparky-launcher-deploy.path
-echo "Sparky Launcher release watcher installed. No release has been published."
+echo "Sparky Launcher release watcher installed. No release has been published by this script."
