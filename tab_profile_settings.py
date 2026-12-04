@@ -728,6 +728,7 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(parent, text="📦 Создать пакет для поддержки", width=240, command=self.export_support_bundle).pack(pady=(0, 10))
 
         ctk.CTkButton(parent, text="Sparky resurspack · Установить / обновить", width=290, command=self.install_ice_pack).pack(pady=5)
+        ctk.CTkButton(parent, text="Sparky resurspack · Предпросмотр GUI", width=290, command=self.preview_ice_pack).pack(pady=5)
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
         ctk.CTkButton(parent, text="Синхронизировать серверные моды", command=lambda: self.release_task(True)).pack(pady=5)
@@ -787,6 +788,35 @@ class ProfileAndSettingsTabs:
             f"Частицы: {particles}\nОблака: {clouds}\n"
             f"Ограничение FPS: {plan['fps_limit']}\n\n"
             "Рекомендации не изменяют настройки и не гарантируют FPS.", parent=self.app)
+
+    def preview_ice_pack(self):
+        from io import BytesIO
+        from PIL import Image
+        from ice_pack import container_sprites, local_container_sprites, GAME_VERSION
+        try:
+            directory, _, version = self._active_mod_context()
+            entries = container_sprites()
+            if version == GAME_VERSION:
+                entries.update(local_container_sprites(directory))
+            window = ctk.CTkToplevel(self.app)
+            window.title("Sparky resurspack — предпросмотр")
+            window.geometry("760x650")
+            ctk.CTkLabel(window, text="Текстуры GUI • без изменения файлов игры").pack(pady=8)
+            grid = ctk.CTkScrollableFrame(window)
+            grid.pack(fill="both", expand=True, padx=10, pady=10)
+            window._preview_images = []
+            for index, (path, data) in enumerate(sorted(entries.items())):
+                with Image.open(BytesIO(data)) as source:
+                    image = source.convert("RGBA")
+                image.thumbnail((220, 220), Image.Resampling.NEAREST)
+                tile = ctk.CTkFrame(grid)
+                tile.grid(row=index//3, column=index%3, padx=5, pady=5, sticky="n")
+                preview = ctk.CTkImage(light_image=image, dark_image=image, size=image.size)
+                window._preview_images.append(preview)
+                ctk.CTkLabel(tile, text="", image=preview).pack(padx=4, pady=4)
+                ctk.CTkLabel(tile, text=path.rsplit("/",1)[-1]).pack(pady=4)
+        except Exception as exc:
+            messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
 
     def install_ice_pack(self):
         from ice_pack import install_pack
