@@ -98,7 +98,7 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
     handle, script_name = tempfile.mkstemp(prefix="sparky-update-", suffix=".ps1", dir=folder)
 
     def write_log(message: str) -> None:
-        line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\\n"
+        line = f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] {message}\n"
         destinations = [log_path]
         local_app_data = os.environ.get("LOCALAPPDATA")
         if local_app_data:
@@ -120,7 +120,7 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
     try:
         write_log("Python handoff entered")
         write_log(f"Installer exists={Path(installer).is_file()}; executable={executable}; install_dir={install_dir}; pid={pid}")
-        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\\n") as stream:
+        with os.fdopen(handle, "w", encoding="utf-8-sig", newline="\n") as stream:
             stream.write(script)
             stream.flush()
             os.fsync(stream.fileno())
@@ -129,7 +129,7 @@ def hand_off_to_installer(installer: str | Path, executable: str | Path,
             raise FileNotFoundError("Windows PowerShell was not found")
         write_log(f"PowerShell resolved: {powershell}; script: {script_name}")
         with log_path.open("a", encoding="utf-8") as log_stream:
-            log_stream.write("PowerShell output follows\\n")
+            log_stream.write("PowerShell output follows\n")
             log_stream.flush()
             startupinfo = None
             if hasattr(subprocess, "STARTUPINFO"):
