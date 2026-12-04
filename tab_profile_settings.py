@@ -305,6 +305,7 @@ class ProfileAndSettingsTabs:
         ctk.CTkLabel(preset_frame, text="Пресеты графики:").pack(side="left", padx=8)
         ctk.CTkButton(preset_frame, text="🚀 Максимум FPS", width=135, fg_color="#2E8B57", command=lambda: self.set_preset("fps")).pack(side="left", padx=5)
         ctk.CTkButton(preset_frame, text="✨ Красивая графика", width=145, command=lambda: self.set_preset("fancy")).pack(side="left", padx=5)
+        ctk.CTkButton(preset_frame, text="🤖 Подобрать для моего ПК", width=175, command=self.apply_recommended_graphics).pack(side="left", padx=5)
 
         tools_frame = ctk.CTkFrame(parent, fg_color="transparent")
         tools_frame.pack(pady=10)
@@ -392,6 +393,27 @@ class ProfileAndSettingsTabs:
             messagebox.showerror("Настройки", str(exc))
             return
         messagebox.showinfo("Пресет применён", "Настройки графики в options.txt успешно обновлены!")
+
+
+    def apply_recommended_graphics(self):
+        """Apply a conservative hardware-based graphics recommendation on request."""
+        from features import recommend_graphics_preset
+        import psutil
+        try:
+            memory = psutil.virtual_memory()
+            mode = recommend_graphics_preset(
+                memory.total / (1024 ** 3),
+                psutil.cpu_count(logical=True) or 1,
+            )
+            if not messagebox.askyesno(
+                "Рекомендация графики",
+                f"Для вашего ПК рекомендован режим {'Максимум FPS' if mode == 'fps' else 'Красивая графика'}.\\n"
+                "Применить настройки? Игра должна быть закрыта."
+            ):
+                return
+            self.set_preset(mode)
+        except Exception as exc:
+            messagebox.showerror("Оптимизация графики", str(exc))
 
     def run_system_check(self):
         result = run_preflight(21)
