@@ -108,6 +108,36 @@ class IcePackTests(unittest.TestCase):
             self.assertEqual(target.read_bytes(),p.build_pack())
             self.assertEqual((target.parent/(p.PACK_NAME+"."+digest+".bak")).read_bytes(),previous)
 
+    def test_failed_upgrade_preserves_previous_pack(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            folder=root/"resourcepacks"
+            folder.mkdir()
+            target=folder/p.PACK_NAME
+            previous=b"previous trusted pack"
+            target.write_bytes(previous)
+            digest=hashlib.sha256(previous).hexdigest()
+            options=root/"options.txt"
+            options.write_bytes(b"unchanged")
+            with patch.object(p,"build_pack",return_value=b"replacement"), patch.object(p.os,"replace",side_effect=OSError("simulated failure")):
+                with self.assertRaises(OSError):
+                    p.install_pack(root,p.GAME_VERSION,expected_previous_sha256=digest)
+            self.assertEqual(target.read_bytes(),previous)
+            self.assertEqual(options.read_bytes(),b"unchanged")
+            self.assertEqual((folder/(p.PACK_NAME+"."+digest+".bak")).read_bytes(),previous)
+            self.assertFalse(list(folder.glob(".ice-pack-*.tmp")))
+
+    def test_failed_first_install_cleans_temporary_file(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            with patch.object(p,"build_pack",return_value=b"replacement"), patch.object(p.os,"link",side_effect=OSError("simulated failure")):
+                with self.assertRaises(OSError):
+                    p.install_pack(root,p.GAME_VERSION)
+            self.assertFalse((root/"resourcepacks"/p.PACK_NAME).exists())
+            self.assertFalse(list((root/"resourcepacks").glob(".ice-pack-*.tmp")))
+
     def test_wrong_version(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(ValueError):p.install_pack(d,"1.20.1")
