@@ -18,6 +18,7 @@ class FriendsWindow(ctk.CTkToplevel):
         self.geometry("760x640")
         self.token=None
         self.busy=False
+        self.poll_id=None
         self.base_url=f"http://127.0.0.1:{port}"
         self.opener=build_opener(ProxyHandler({}),NoRedirect())
         ctk.CTkLabel(self,text="SparkyFriends",font=("Arial",30,"bold"),text_color="#24577D").pack(pady=(18,2))
@@ -53,8 +54,9 @@ class FriendsWindow(ctk.CTkToplevel):
             try:
                 ok,value=result.get_nowait()
             except queue.Empty:
-                self.after(30,poll)
+                self.poll_id=self.after(30,poll)
                 return
+            self.poll_id=None
             self.busy=False
             if ok:
                 self.status.configure(text="Готово")
@@ -62,7 +64,13 @@ class FriendsWindow(ctk.CTkToplevel):
             else:
                 self.status.configure(text="Запрос отклонён" if isinstance(value,HTTPError) else "Локальный API недоступен")
         threading.Thread(target=worker,daemon=True).start()
-        self.after(30,poll)
+        self.poll_id=self.after(30,poll)
+
+    def destroy(self):
+        if self.poll_id is not None:
+            self.after_cancel(self.poll_id)
+            self.poll_id=None
+        super().destroy()
 
     def action(self,fn):
         try:
@@ -145,7 +153,8 @@ class FriendsWindow(ctk.CTkToplevel):
         entry=ctk.CTkEntry(self.cards,placeholder_text="Никнейм игрока")
         entry.pack(fill="x",padx=8,pady=8)
         def run():
-            players=self.api("/players?"+urlencode({"q":entry.get()}))["data"]
+            self.request_async("/players?"+urlencode({"q":entry.get()}),None,lambda response:render(response["data"]))
+        def render(players):
             for widget in results.winfo_children():
                 widget.destroy()
             if not players:
@@ -175,7 +184,9 @@ class FriendsWindow(ctk.CTkToplevel):
                 ("Жалоба",lambda t=target:self.mutate("/report",{"target":t,"reason":"other"},self.friends))])
 
     def chat(self,target):
-        rows=self.api("/messages?"+urlencode({"target":target}))["data"]
+        self.request_async("/messages?"+urlencode({"target":target}),None,lambda response:self.render_chat(target,response["data"]))
+
+    def render_chat(self,target,rows):
         self.reset_cards()
         phrases={"hello":"Привет!","play_together":"Поиграем вместе?","ready":"Готов!","thanks":"Спасибо!","good_game":"Хорошая игра!","later":"Позже"}
         self.buttons(self.card("Игровой чат","Только готовые фразы"),[("Обновить",lambda:self.chat(target))])
@@ -185,14 +196,16 @@ class FriendsWindow(ctk.CTkToplevel):
             self.button(self.cards,label,lambda p=code:self.mutate("/messages/send",{"target":target,"phrase":p},lambda:self.chat(target))).pack(fill="x",padx=8,pady=3)
 
     def parties(self):
-        rows=self.api("/parties")["data"]
+        self.request_async("/parties",None,lambda response:self.request_async("/friends",None,lambda friends:self.render_parties(response["data"],friends["data"])))
+
+    def render_parties(self,rows,friends):
         self.reset_cards()
         self.button(self.cards,"Создать RPG-группу",lambda:self.mutate("/parties/create",{"mode":"rpg"},self.parties)).pack(pady=6)
         for party in rows:
             pid=party["id"]
             frame=self.card("Группа "+str(pid),party["mode"])
             self.buttons(frame,[("Выйти",lambda p=pid:self.mutate("/parties/leave",{"party":p},self.parties))])
-            for friend in self.api("/friends")["data"]:
+            for friend in friends:
                 self.button(frame,"Пригласить "+friend["nick"],lambda p=pid,t=friend["id"]:self.mutate("/parties/invite",{"party":p,"target":t},self.parties)).pack(pady=3)
 
     def invitations(self):
@@ -267,8 +280,7 @@ class FriendsWindow(ctk.CTkToplevel):
                 ("Отклонить",lambda i=item["event_id"]:self.mutate("/moderation/appeal/review",{"id":i,"decision":"rejected"},self.appeal_queue))])
 
     def logout(self):
-        try:
-            self.api("/logout",{})
-        finally:
+        def complete(response):
             self.token=None
             self.login_view()
+        self.request_async("/logout",{},complete)
