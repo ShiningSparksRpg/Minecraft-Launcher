@@ -20,4 +20,4 @@
 - Loading/splash artwork
 
 ## Current state
-This document defines the first implementation slice. No incomplete or placeholder pack is enabled automatically. Asset production and version-specific pack validation must precede public distribution.
+First experimental slice: original ice-blue button sprites and branded splash text for Java 1.21.11 (resource pack format 75.0). The pack is generated locally by the launcher, opt-in and installed into the selected instance. The game itself controls activation. No vanilla JAR or options.txt is modified. Panorama, mascot art, title logo, settings-specific assets and loading screen artwork remain pending. A client launch and visual QA are required before advertising full compatibility.

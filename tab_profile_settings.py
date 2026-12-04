@@ -727,6 +727,8 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(parent, text="📋 Сохранить отчёт диагностики", width=240, command=self.export_diagnostics).pack(pady=(5, 10))
         ctk.CTkButton(parent, text="📦 Создать пакет для поддержки", width=240, command=self.export_support_bundle).pack(pady=(0, 10))
 
+        ctk.CTkButton(parent, text="Sparky Ice Edition · Установить ресурспак", width=290, command=self.install_ice_pack).pack(pady=5)
+
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
         ctk.CTkButton(parent, text="Синхронизировать серверные моды", command=lambda: self.release_task(True)).pack(pady=5)
 
@@ -764,6 +766,26 @@ class ProfileAndSettingsTabs:
             command=self.configure_auto_backup_dialog,
         ).pack(pady=(0, 10))
 
+
+    def install_ice_pack(self):
+        from ice_pack import install_pack
+        game_dir, _loader, version = self._active_mod_context()
+        if not messagebox.askyesno(
+            "Sparky Ice Edition",
+            "Установить пробное ледяное оформление в выбранную сборку?\n"
+            "Оформление включается вручную в настройках ресурсов Minecraft. "
+            "Оригинальные файлы игры не изменяются.",
+            parent=self.app,
+        ):
+            return
+        try:
+            install_pack(game_dir, version)
+            messagebox.showinfo("Sparky Ice Edition",
+                "Ресурспак установлен. В Minecraft откройте Настройки → Наборы ресурсов "
+                "и выберите Sparky Ice Edition. Для отключения уберите его из активных наборов.",
+                parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Sparky Ice Edition", str(exc), parent=self.app)
 
     def configure_auto_backup_dialog(self):
         if getattr(self.app, "_auto_backup_running", False):
