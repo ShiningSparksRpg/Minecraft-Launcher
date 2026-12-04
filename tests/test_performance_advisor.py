@@ -36,5 +36,31 @@ class PerformanceAdvisorTests(unittest.TestCase):
         self.assertTrue(any("не изменяют" in note for note in result["notes"]))
 
 
+    def test_fps_diagnostics_reports_log_symptoms_without_fake_fps(self):
+        import tempfile
+        from pathlib import Path
+        from performance_advisor import diagnose_fps
+        with tempfile.TemporaryDirectory() as temp:
+            log_dir = Path(temp) / "logs"
+            log_dir.mkdir()
+            (log_dir / "latest.log").write_text(
+                "java.lang.OutOfMemoryError\\nCan't keep up!\\nOpenGL warning",
+                encoding="utf-8",
+            )
+            report = diagnose_fps(
+                temp, total_ram_bytes=8 * GIB, available_ram_bytes=GIB,
+                cpu_cores=4, cpu_percent=91,
+            )
+        self.assertIsNone(report["measured_fps"])
+        self.assertTrue(report["log_signals"])
+        codes = {item["code"] for item in report["findings"]}
+        self.assertIn("low_available_ram", codes)
+        self.assertIn("cpu_pressure", codes)
+        self.assertIn("out_of_memory", codes)
+        self.assertIn("server_tick_lag", codes)
+        self.assertIn("opengl_error", codes)
+
+
+
 if __name__ == "__main__":
     unittest.main()
