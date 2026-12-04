@@ -1,7 +1,7 @@
 name: Sparky resurspack validation
 "on":
   push:
-    branches: [game-readiness-1.0.20-branding]
+    branches: [game-readiness-1.0.20-branding, game-readiness-1.0.21-hud]
 permissions:
   contents: read
 jobs:
@@ -42,7 +42,7 @@ jobs:
                   assert path in z.namelist(),path
                   print("Official panorama face verified:",path)
               entries=ice_pack.pack_entries()
-              for path in list(ice_pack.settings_sprites())+[ice_pack.TITLE_ROOT+"minecraft.png",ice_pack.TITLE_ROOT+"mojangstudios.png"]:
+              for path in list(ice_pack.settings_sprites())+list(ice_pack.hud_sprites())+[ice_pack.TITLE_ROOT+"minecraft.png",ice_pack.TITLE_ROOT+"mojangstudios.png"]:
                   assert path in z.namelist(),path
                   with Image.open(io.BytesIO(z.read(path))) as vanilla, Image.open(io.BytesIO(entries[path])) as custom:
                       assert vanilla.size==custom.size,(path,vanilla.size,custom.size)
