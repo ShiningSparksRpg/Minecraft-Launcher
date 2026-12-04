@@ -45,6 +45,8 @@ def parse_sums(text,expected):
     return result
 
 def safe_extract(archive_path,staging):
+    if archive_path.is_symlink() or not archive_path.is_file():
+        raise ValueError("Release upload must be a regular, non-symlink file")
     if archive_path.stat().st_size>MAX_ARCHIVE:
         raise ValueError("Release archive is too large")
     with zipfile.ZipFile(archive_path) as archive:
@@ -119,6 +121,8 @@ def process(archive_path):
                 shutil.copyfile(source,release_tmp/name)
             for path in release_tmp.iterdir():
                 os.chmod(path,0o644)
+            # Nginx must be able to traverse the published version directory.
+            os.chmod(release_tmp,0o755)
             os.replace(release_tmp,final_dir)
         finally:
             if release_tmp.exists():
