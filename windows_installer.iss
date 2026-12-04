@@ -50,7 +50,7 @@ begin
     begin
       if FileExists(RollbackPath) then
         DeleteFile(RollbackPath);
-      if not CopyFile(ExistingExe, RollbackPath, False) then
+      if not FileCopy(ExistingExe, RollbackPath, False) then
         RaiseException('Не удалось создать резервную копию текущего лаунчера. Установка отменена.');
       RollbackCreated := True;
     end;
