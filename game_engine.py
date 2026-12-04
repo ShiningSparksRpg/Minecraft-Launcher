@@ -43,7 +43,13 @@ def _installed_version_id(game_dir: str, minecraft_version: str, loader: str) ->
         if versions_dir.is_symlink() or not versions_dir.is_dir():
             signature = None
         else:
-            signature = versions_dir.stat().st_mtime_ns
+            signature = (
+                versions_dir.stat().st_mtime_ns,
+                tuple(sorted(
+                    item.name.casefold() for item in versions_dir.iterdir()
+                    if item.is_dir() and not item.is_symlink()
+                )),
+            )
     except OSError:
         signature = None
     try:
