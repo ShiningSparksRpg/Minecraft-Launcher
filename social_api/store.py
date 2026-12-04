@@ -123,6 +123,15 @@ class SocialStore:
         with self.db() as db:
             db.execute("INSERT OR IGNORE INTO blocks VALUES(?,?)",(user,target))
             db.execute("DELETE FROM likes WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",(user,target,target,user))
+            db.execute("""DELETE FROM party_invites WHERE
+                (user_id=? AND party IN (SELECT id FROM parties WHERE owner=?))
+                OR (user_id=? AND party IN (SELECT id FROM parties WHERE owner=?))""",(user,target,target,user))
+            # The blocker leaves any shared party, unless they own it; in that case remove the blocked member.
+            db.execute("""DELETE FROM party_members WHERE user_id=? AND party IN (
+                SELECT p.id FROM parties p JOIN party_members m ON m.party=p.id
+                WHERE m.user_id=? AND p.owner<>?)""",(user,target,user))
+            db.execute("""DELETE FROM party_members WHERE user_id=? AND party IN (
+                SELECT id FROM parties WHERE owner=?)""",(target,user))
 
     def report(self,user,target,reason):
         if user==target or reason not in {"spam","harassment","unsafe_contact","impersonation","other"}:
@@ -176,6 +185,9 @@ class SocialStore:
     def remove_friend(self,user,target):
         with self.db() as db:
             db.execute("DELETE FROM likes WHERE (sender=? AND recipient=?) OR (sender=? AND recipient=?)",(user,target,target,user))
+            db.execute("""DELETE FROM party_invites WHERE
+                (user_id=? AND party IN (SELECT id FROM parties WHERE owner=?))
+                OR (user_id=? AND party IN (SELECT id FROM parties WHERE owner=?))""",(user,target,target,user))
 
     def _friends(self,db,user,target):
         return bool(db.execute("""SELECT 1 FROM likes a JOIN likes b ON a.sender=b.recipient AND a.recipient=b.sender
@@ -272,7 +284,7 @@ class SocialStore:
         with self.db() as db:
             self._require_moderator(db,user)
             return [dict(r) for r in db.execute("""SELECT r.id,r.reporter,r.target,r.reason,r.created FROM reports r
-                LEFT JOIN report_reviews v ON v.report_id=r.id WHERE v.report_id IS NULL ORDER BY r.id LIMIT 100""")]
+                LEFT JOIN report_reviews v ON v.report_id=r.id WHERE v.report_id IS NULL AND r.reporter<>? AND r.target<>? ORDER BY r.id LIMIT 100""",(user,user))]
 
     def review_report(self,user,report_id,decision):
         # Review is an audited disposition only, not an automatic account sanction.
@@ -281,7 +293,7 @@ class SocialStore:
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             self._require_moderator(db,user)
-            if not db.execute("SELECT 1 FROM reports WHERE id=?",(report_id,)).fetchone():
+            if not db.execute("SELECT 1 FROM reports WHERE id=? AND reporter<>? AND target<>?",(report_id,user,user)).fetchone():
                 raise SocialError("Report unavailable")
             if not db.execute("INSERT OR IGNORE INTO report_reviews VALUES(?,?,?,?)",(report_id,user,decision,int(time.time()))).rowcount:
                 raise SocialError("Report already reviewed")
