@@ -232,40 +232,75 @@ def container_sprites():
             d.rectangle((x-1,y-1,x+16,y+16),fill="#96BCD3",outline="#416D8E")
             d.line((x,y+16,x+16,y+16),fill="#F1FAFF")
         return png(im)
-    # Additional client-only workstation screens. Each atlas retains the
-    # vanilla 256x256 canvas and transparent unused area; game-side visual
-    # acceptance remains a separate manual QA gate.
-    def workstation(title_slots, lower_slots=()):
-        im=Image.new("RGBA",(256,256))
-        d=ImageDraw.Draw(im)
-        d.rounded_rectangle((0,0,175,166),radius=4,fill="#D9EDF8",outline="#315E80",width=2)
-        d.line((5,2,170,2),fill="#F5FCFF")
-        for x,y in list(title_slots)+list(lower_slots):
-            d.rectangle((x-1,y-1,x+16,y+16),fill="#96BCD3",outline="#416D8E")
-            d.line((x,y+16,x+16,y+16),fill="#F1FAFF")
-        return png(im)
-    extra = {
-        "anvil.png": workstation(grid(26,35,3,1)+[(116,35)]),
-        "beacon.png": workstation([(14,14),(50,14),(86,14),(122,14)]),
-        "brewing_stand.png": workstation(grid(56,17,3,1)+grid(56,75,3,1)),
-        "furnace.png": workstation([(56,17),(56,75)]),
-        "blast_furnace.png": workstation([(56,17),(56,75)]),
-        "smoker.png": workstation([(56,17),(56,75)]),
-        "smithing.png": workstation(grid(8,18,3,1)+[(116,36)]),
-        "cartography_table.png": workstation(grid(8,18,2,2)+[(116,36)]),
-        "grindstone.png": workstation([(26,17),(80,17),(116,36)]),
-        "loom.png": workstation([(8,18),(44,18),(80,18),(116,36)]),
-        "stonecutter.png": workstation([(8,18),(80,36)]),
-    }
-    result = {
+    # Keep complex layouts vanilla until their atlas geometry is verified.
+    # Furnace family uses the standard 176x166 screen and 36 player slots.
+    # Progress and flame overlays are separate vanilla sprites.
+    furnace = panel(166, player(84)+[(56,17),(56,53),(116,35)])
+    # The result slot has a larger frame; the item itself remains 16x16.
+    with Image.open(BytesIO(furnace)) as source:
+        im=source.convert("RGBA")
+    d=ImageDraw.Draw(im)
+    d.rectangle((111,30,136,55),fill="#96BCD3",outline="#416D8E")
+    d.line((112,55,135,55),fill="#F1FAFF")
+    furnace=png(im)
+    return {
         CONTAINER_ROOT+"inventory.png":panel(166,player(84)+grid(8,8,1,4)+grid(98,18,2,2)+[(154,28),(77,62)],inventory_extra),
         CONTAINER_ROOT+"crafting_table.png":panel(166,player(84)+grid(30,17,3,3)+[(124,35)],crafting_extra),
         CONTAINER_ROOT+"generic_54.png":chest_atlas(),
+        CONTAINER_ROOT+"furnace.png":furnace,
+        CONTAINER_ROOT+"blast_furnace.png":furnace,
+        CONTAINER_ROOT+"smoker.png":furnace,
     }
-    result.update({CONTAINER_ROOT+name:data for name,data in extra.items()})
-    return result
 
-def pack_entries():
+COMPLEX_GUI_NAMES = ("beacon.png", "anvil.png", "brewing_stand.png",
+                     "smithing.png", "cartography_table.png", "grindstone.png",
+                     "loom.png", "stonecutter.png", "hopper.png", "dispenser.png",
+                     "enchanting_table.png", "horse.png", "villager.png")
+
+def recolor_container(data):
+    """Tint neutral pixels while retaining exact alpha, geometry and colored icons."""
+    with Image.open(BytesIO(data)) as source:
+        if not (1 <= source.width <= 1024 and 1 <= source.height <= 1024):
+            raise ValueError("Unexpected container atlas dimensions")
+        image = source.convert("RGBA")
+    pixels = []
+    for r,g,b,a in image.getdata():
+        if a and max(r,g,b)-min(r,g,b) <= 8:
+            v = (r+g+b)//3
+            # Preserve dark outlines and light highlights, with a cool blue tint.
+            pixels.append((round(v*.88), min(255,round(v*.96+4)), min(255,round(v*1.04+12)), a))
+        else:
+            pixels.append((r,g,b,a))
+    image.putdata(pixels)
+    return png(image)
+
+def local_container_sprites(game_dir):
+    """Use only the selected instance's local vanilla client; no network or JAR writes."""
+    root=Path(game_dir).resolve()
+    jar=root/"versions"/GAME_VERSION/(GAME_VERSION+".jar")
+    if not jar.is_file() or not jar.resolve().is_relative_to(root):
+        return {}
+    entries={}
+    try:
+        archive = zipfile.ZipFile(jar)
+    except (OSError, zipfile.BadZipFile):
+        return {}
+    with archive:
+        for name in COMPLEX_GUI_NAMES:
+            path=CONTAINER_ROOT+name
+            try:
+                info=archive.getinfo(path)
+            except KeyError:
+                continue
+            if info.file_size > 1024*1024:
+                continue
+            try:
+                entries[path]=recolor_container(archive.read(info))
+            except (ValueError, OSError, zipfile.BadZipFile, RuntimeError):
+                continue
+    return entries
+
+def pack_entries(game_dir=None):
     metadata={"pack":{"description":"Sparky resurspack",
                       "min_format":list(PACK_FORMAT),"max_format":list(PACK_FORMAT)}}
     entries={"pack.mcmeta":json.dumps(metadata,ensure_ascii=False).encode("utf-8"),
@@ -280,14 +315,24 @@ def pack_entries():
     entries.update(settings_sprites())
     entries.update(hud_sprites())
     entries.update(container_sprites())
+    if game_dir is not None:
+        entries.update(local_container_sprites(game_dir))
     entries.update(panorama_faces())
     return entries
 
 
-def build_pack():
+def preview_entries(game_dir=None):
+    """Return generated GUI textures for a read-only launcher preview."""
+    entries = container_sprites()
+    if game_dir is not None:
+        entries.update(local_container_sprites(game_dir))
+    return dict(sorted(entries.items()))
+
+
+def build_pack(game_dir=None):
     stream=BytesIO()
     with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_DEFLATED) as z:
-        for name,data in sorted(pack_entries().items()):
+        for name,data in sorted(pack_entries(game_dir).items()):
             info=zipfile.ZipInfo(name,date_time=(2026,1,1,0,0,0))
             info.compress_type=zipfile.ZIP_DEFLATED
             z.writestr(info,data)
@@ -305,7 +350,7 @@ def install_pack(game_dir, minecraft_version, *, expected_previous_sha256=None):
         raise ValueError("Небезопасный путь к папке ресурспаков.")
     folder.mkdir(exist_ok=True)
     target=folder/PACK_NAME
-    data=build_pack()
+    data=build_pack(root)
     if target.is_symlink():
         raise ValueError("Небезопасный путь к файлу ресурспака.")
     previous = None

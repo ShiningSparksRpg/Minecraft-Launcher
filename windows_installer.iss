@@ -1,6 +1,6 @@
 ; SparkyLauncher Windows installer (Inno Setup 6)
 #ifndef MyAppVersion
-  #define MyAppVersion "1.0.21"
+  #define MyAppVersion "1.0.22"
 #endif
 #define MyAppName "Sparky Launcher"
 #define MyAppExeName "SparkyLauncher.exe"
@@ -49,10 +49,16 @@ begin
     if FileExists(ExistingExe) then
     begin
       if FileExists(RollbackPath) then
-        DeleteFile(RollbackPath);
+        RaiseException('Обнаружена резервная копия предыдущего обновления. Сначала восстановите лаунчер.');
       if not FileCopy(ExistingExe, RollbackPath, False) then
         RaiseException('Не удалось создать резервную копию текущего лаунчера. Установка отменена.');
       RollbackCreated := True;
+#ifdef SparkyQAFailInstall
+      Log('QA: backup created; simulating interrupted replacement');
+      if not SaveStringToFile(ExistingExe, 'SPARKY QA damaged executable', False) then
+        RaiseException('QA: unable to simulate replacement');
+      Abort;
+#endif
     end;
   end;
 
@@ -74,9 +80,12 @@ begin
   if RollbackCreated and not InstallCompleted then
   begin
     ExistingExe := ExpandConstant('{app}\SparkyLauncher.exe');
-    if FileExists(ExistingExe) then
-      DeleteFile(ExistingExe);
     if FileExists(RollbackPath) then
-      RenameFile(RollbackPath, ExistingExe);
+    begin
+      if FileCopy(RollbackPath, ExistingExe, False) then
+        DeleteFile(RollbackPath)
+      else
+        Log('Sparky rollback failed; backup retained: ' + RollbackPath);
+    end;
   end;
 end;

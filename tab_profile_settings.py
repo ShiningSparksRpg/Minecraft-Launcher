@@ -728,6 +728,7 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(parent, text="📦 Создать пакет для поддержки", width=240, command=self.export_support_bundle).pack(pady=(0, 10))
 
         ctk.CTkButton(parent, text="Sparky resurspack · Установить / обновить", width=290, command=self.install_ice_pack).pack(pady=5)
+        ctk.CTkButton(parent, text="Sparky resurspack · Предпросмотр GUI", width=290, command=self.preview_ice_pack).pack(pady=5)
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
         ctk.CTkButton(parent, text="Синхронизировать серверные моды", command=lambda: self.release_task(True)).pack(pady=5)
@@ -769,14 +770,51 @@ class ProfileAndSettingsTabs:
 
     def show_sparky_boost(self):
         import psutil
-        from sparky_tools import boost_plan
-        available = psutil.virtual_memory().available // (1024**2)
-        plan = boost_plan(available)
+        from sparky_tools import extended_boost_plan
+        memory = psutil.virtual_memory()
+        available = memory.available // (1024**2)
+        total = memory.total // (1024**2)
+        cpus = psutil.cpu_count(logical=True) or 1
+        plan = extended_boost_plan(available, total, cpus)
         particles = {"minimal":"Минимум","decreased":"Меньше","all":"Все"}[plan["particles"]]
-        messagebox.showinfo("Sparky Boost", f"Доступно ОЗУ: {available} МиБ\n"
+        ram = plan["recommended_ram_mib"]
+        ram_text = f"{ram} МиБ" if ram is not None else "Недостаточно свободной памяти"
+        clouds = "Выключены" if plan["clouds"] == "off" else "Быстрые"
+        messagebox.showinfo("Sparky Boost", f"Доступно ОЗУ: {available} из {total} МиБ\n"
+            f"Логических процессоров: {cpus}\n"
+            f"Рекомендуемая память Minecraft: {ram_text}\n"
             f"Дальность прорисовки: {plan['render_distance']} чанков\n"
             f"Дальность симуляции: {plan['simulation_distance']} чанков\n"
-            f"Частицы: {particles}\n\nРекомендации не изменяют настройки и не гарантируют FPS.", parent=self.app)
+            f"Частицы: {particles}\nОблака: {clouds}\n"
+            f"Ограничение FPS: {plan['fps_limit']}\n\n"
+            "Рекомендации не изменяют настройки и не гарантируют FPS.", parent=self.app)
+
+    def preview_ice_pack(self):
+        from io import BytesIO
+        from PIL import Image
+        from ice_pack import preview_entries, GAME_VERSION
+        try:
+            directory, _, version = self._active_mod_context()
+            entries = preview_entries(directory if version == GAME_VERSION else None)
+            window = ctk.CTkToplevel(self.app)
+            window.title("Sparky resurspack — предпросмотр")
+            window.geometry("760x650")
+            ctk.CTkLabel(window, text="Текстуры GUI • без изменения файлов игры").pack(pady=8)
+            grid = ctk.CTkScrollableFrame(window)
+            grid.pack(fill="both", expand=True, padx=10, pady=10)
+            window._preview_images = []
+            for index, (path, data) in enumerate(sorted(entries.items())):
+                with Image.open(BytesIO(data)) as source:
+                    image = source.convert("RGBA")
+                image.thumbnail((220, 220), Image.Resampling.NEAREST)
+                tile = ctk.CTkFrame(grid)
+                tile.grid(row=index//3, column=index%3, padx=5, pady=5, sticky="n")
+                preview = ctk.CTkImage(light_image=image, dark_image=image, size=image.size)
+                window._preview_images.append(preview)
+                ctk.CTkLabel(tile, text="", image=preview).pack(padx=4, pady=4)
+                ctk.CTkLabel(tile, text=path.rsplit("/",1)[-1]).pack(pady=4)
+        except Exception as exc:
+            messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
 
     def install_ice_pack(self):
         from ice_pack import install_pack
@@ -1141,19 +1179,40 @@ class ProfileAndSettingsTabs:
     def audit_game_files(self):
         from game_engine import _resolve_profile, _installed_version_id
         from installation_audit import audit_installation
+        if getattr(self, "_sparky_audit_running", False):
+            return
         try:
             version, loader, directory, _, _ = _resolve_profile(self.app.config_data)
             version_id = _installed_version_id(directory, version, loader)
             if not version_id:
-                messagebox.showwarning("Проверка Minecraft", "Установленная версия сборки не найдена. Сначала запустите установку игры.")
+                messagebox.showwarning("Sparky Repair", "Установленная версия сборки не найдена.")
                 return
-            issues = audit_installation(directory, version_id)
-            if issues:
-                messagebox.showwarning("Проверка файлов Minecraft", "\n".join(issues[:30]) + "\n\nФайлы не изменялись.")
-            else:
-                messagebox.showinfo("Проверка файлов Minecraft", "Основной JAR, JSON и библиотеки на месте. Проверка не изменяла файлы.")
         except Exception as exc:
-            messagebox.showerror("Проверка файлов Minecraft", str(exc))
+            messagebox.showerror("Sparky Repair", str(exc))
+            return
+        import queue
+        results = queue.Queue()
+        self._sparky_audit_running = True
+        def worker():
+            try:
+                results.put((True, audit_installation(directory, version_id)))
+            except Exception as exc:
+                results.put((False, str(exc)))
+        def poll():
+            try:
+                ok, result = results.get_nowait()
+            except queue.Empty:
+                self.app.after(150, poll)
+                return
+            self._sparky_audit_running = False
+            if not ok:
+                messagebox.showerror("Sparky Repair", result, parent=self.app)
+            elif result:
+                messagebox.showwarning("Sparky Repair", "\n".join(result[:30]) + f"\n\nВсего замечаний: {len(result)}. Файлы не изменялись.", parent=self.app)
+            else:
+                messagebox.showinfo("Sparky Repair", "Проверка основных файлов завершена. Замечаний нет. Файлы не изменялись.", parent=self.app)
+        threading.Thread(target=worker, daemon=True).start()
+        self.app.after(150, poll)
 
     def check_mods(self):
         from game_engine import _resolve_profile

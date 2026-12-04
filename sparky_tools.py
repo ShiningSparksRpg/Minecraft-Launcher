@@ -1,9 +1,13 @@
 """Opt-in advisory tools; never modify game settings or delete files."""
 import hashlib
+import math
+import re
 from pathlib import Path
 
 def boost_plan(available_mib):
     """Conservative suggestions, not guaranteed FPS or launch readiness."""
+    if isinstance(available_mib, bool) or not isinstance(available_mib, (int, float)) or not math.isfinite(available_mib) or available_mib < 0:
+        raise ValueError("Invalid available memory")
     if available_mib < 2560:
         return {"render_distance": 6, "simulation_distance": 4, "particles": "minimal", "warning": "low_memory"}
     if available_mib < 5120:
@@ -12,6 +16,8 @@ def boost_plan(available_mib):
 
 def inspect_file(root, relative, expected_sha1):
     """Check one trusted manifest entry without modifying it."""
+    if not isinstance(expected_sha1, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", expected_sha1):
+        raise ValueError("Invalid expected SHA-1")
     root=Path(root).resolve()
     rel=Path(relative)
     if rel.is_absolute() or ".." in rel.parts:
@@ -29,3 +35,31 @@ def inspect_file(root, relative, expected_sha1):
     except OSError:
         return "unreadable"
     return "ok" if digest.hexdigest()==expected_sha1.lower() else "corrupt"
+
+
+def audit_manifest(root, entries):
+    """Read-only aggregate audit of trusted client manifest entries."""
+    report = {"ok": [], "missing": [], "corrupt": [], "unreadable": [], "invalid": []}
+    for relative, expected in entries.items():
+        try:
+            status = inspect_file(root, relative, expected)
+        except (ValueError, TypeError, OSError):
+            status = "invalid"
+        report[status].append(relative)
+    return report
+
+def extended_boost_plan(available_mib, total_mib, logical_cpus):
+    """Advisory settings only; reserve memory for the OS and other apps."""
+    plan=boost_plan(available_mib)
+    if isinstance(total_mib, bool) or not isinstance(total_mib,(int,float)) or not math.isfinite(total_mib) or total_mib <= 0 or available_mib > total_mib:
+        raise ValueError("Invalid total memory")
+    if isinstance(logical_cpus,bool) or not isinstance(logical_cpus,int) or logical_cpus < 1:
+        raise ValueError("Invalid CPU count")
+    budget=min(8192, int(total_mib*.5), max(0,int(available_mib)-1536))
+    plan["recommended_ram_mib"]=(budget//512)*512 if budget >= 2048 else None
+    if logical_cpus <= 4:
+        plan["render_distance"]=min(8,plan["render_distance"])
+        plan["simulation_distance"]=min(4,plan["simulation_distance"])
+    plan["fps_limit"]=60
+    plan["clouds"]="off" if available_mib < 5120 or logical_cpus <= 4 else "fast"
+    return plan

@@ -45,6 +45,43 @@ class IcePackTests(unittest.TestCase):
                 self.assertEqual(im.getpixel((255,255))[3],0)
                 self.assertEqual(im.getpixel((10,90))[3],255)
 
+    def test_furnace_family_slot_geometry(self):
+        entries=p.container_sprites()
+        for name in ("furnace.png","blast_furnace.png","smoker.png"):
+            with Image.open(io.BytesIO(entries[p.CONTAINER_ROOT+name])) as im:
+                for x,y in [(56,17),(56,53),(116,35)]+[(8+18*i,84+18*j) for j in range(3) for i in range(9)]+[(8+18*i,142) for i in range(9)]:
+                    self.assertEqual(im.getpixel((x+7,y+7)),(150,188,211,255),(name,x,y))
+                self.assertEqual(im.getpixel((176,90))[3],0)
+        for name in ("beacon.png","anvil.png","brewing_stand.png","smithing.png","loom.png","grindstone.png","cartography_table.png","stonecutter.png"):
+            self.assertNotIn(p.CONTAINER_ROOT+name,entries)
+
+    def test_preview_entries_contains_all_generated_gui(self):
+        entries=p.preview_entries()
+        self.assertEqual(list(entries),sorted(entries))
+        self.assertEqual(set(entries),set(p.container_sprites()))
+        self.assertGreaterEqual(len(entries),6)
+        for path,data in entries.items():
+            with Image.open(io.BytesIO(data)) as image:
+                self.assertGreater(image.width,0,path)
+                self.assertGreater(image.height,0,path)
+                self.assertEqual(image.mode,"RGBA",path)
+
+    def test_preview_entries_includes_all_thirteen_local_workstations(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            jar=root/"versions"/p.GAME_VERSION/(p.GAME_VERSION+".jar")
+            jar.parent.mkdir(parents=True)
+            raw=p.png(Image.new("RGBA",(176,166),(100,100,100,255)))
+            with zipfile.ZipFile(jar,"w") as archive:
+                for name in p.COMPLEX_GUI_NAMES:
+                    archive.writestr(p.CONTAINER_ROOT+name,raw)
+            before=jar.read_bytes()
+            entries=p.preview_entries(root)
+            for name in p.COMPLEX_GUI_NAMES:
+                self.assertIn(p.CONTAINER_ROOT+name,entries)
+            self.assertEqual(len([name for name in p.COMPLEX_GUI_NAMES if p.CONTAINER_ROOT+name in entries]),13)
+            self.assertEqual(jar.read_bytes(),before)
+
     def test_hud_sprites(self):
         entries=p.pack_entries()
         for name,size in (("hotbar.png",(182,22)),("hotbar_selection.png",(24,23))):
@@ -97,6 +134,66 @@ class IcePackTests(unittest.TestCase):
             self.assertEqual(p.install_pack(root,"1.21.11",expected_previous_sha256=digest),target)
             self.assertEqual(target.read_bytes(),p.build_pack())
             self.assertEqual((target.parent/(p.PACK_NAME+"."+digest+".bak")).read_bytes(),previous)
+
+    def test_failed_upgrade_preserves_previous_pack(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            folder=root/"resourcepacks"
+            folder.mkdir()
+            target=folder/p.PACK_NAME
+            previous=b"previous trusted pack"
+            target.write_bytes(previous)
+            digest=hashlib.sha256(previous).hexdigest()
+            options=root/"options.txt"
+            options.write_bytes(b"unchanged")
+            with patch.object(p,"build_pack",return_value=b"replacement"), patch.object(p.os,"replace",side_effect=OSError("simulated failure")):
+                with self.assertRaises(OSError):
+                    p.install_pack(root,p.GAME_VERSION,expected_previous_sha256=digest)
+            self.assertEqual(target.read_bytes(),previous)
+            self.assertEqual(options.read_bytes(),b"unchanged")
+            self.assertEqual((folder/(p.PACK_NAME+"."+digest+".bak")).read_bytes(),previous)
+            self.assertFalse(list(folder.glob(".ice-pack-*.tmp")))
+
+    def test_failed_first_install_cleans_temporary_file(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            with patch.object(p,"build_pack",return_value=b"replacement"), patch.object(p.os,"link",side_effect=OSError("simulated failure")):
+                with self.assertRaises(OSError):
+                    p.install_pack(root,p.GAME_VERSION)
+            self.assertFalse((root/"resourcepacks"/p.PACK_NAME).exists())
+            self.assertFalse(list((root/"resourcepacks").glob(".ice-pack-*.tmp")))
+
+    def test_local_complex_atlas_preserves_geometry(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            jar=root/"versions"/p.GAME_VERSION/(p.GAME_VERSION+".jar")
+            jar.parent.mkdir(parents=True)
+            im=Image.new("RGBA",(256,256))
+            im.putpixel((12,18),(190,190,190,255))
+            im.putpixel((13,18),(200,30,40,255))
+            im.putpixel((14,18),(100,100,100,128))
+            raw=p.png(im)
+            with zipfile.ZipFile(jar,"w") as archive:
+                for name in p.COMPLEX_GUI_NAMES:
+                    archive.writestr(p.CONTAINER_ROOT+name,raw)
+            before=jar.read_bytes()
+            entries=p.local_container_sprites(root)
+            self.assertEqual(len(entries),len(p.COMPLEX_GUI_NAMES))
+            for data in entries.values():
+                with Image.open(io.BytesIO(data)) as result:
+                    self.assertEqual(result.size,im.size)
+                    self.assertEqual(result.getchannel("A").tobytes(),im.getchannel("A").tobytes())
+                    self.assertEqual(result.getpixel((13,18)),im.getpixel((13,18)))
+                    self.assertNotEqual(result.getpixel((12,18)),im.getpixel((12,18)))
+            self.assertEqual(jar.read_bytes(),before)
+            with zipfile.ZipFile(io.BytesIO(p.build_pack(root))) as archive:
+                self.assertIn(p.CONTAINER_ROOT+"beacon.png",archive.namelist())
+
+    def test_missing_local_client_falls_back(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(p.local_container_sprites(d),{})
 
     def test_wrong_version(self):
         with tempfile.TemporaryDirectory() as d:

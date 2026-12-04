@@ -1,7 +1,7 @@
 name: Sparky resurspack validation
 "on":
   push:
-    branches: [game-readiness-1.0.20-branding, game-readiness-1.0.21-hud]
+    branches: [game-readiness-1.0.20-branding, game-readiness-1.0.21-hud, release/1.0.22-client-qa]
 permissions:
   contents: read
 jobs:
@@ -19,7 +19,7 @@ jobs:
       - name: Validate pack metadata and paths against official Minecraft Java client
         run: |
           python - <<'PY'
-          import hashlib, io, json, zipfile
+          import hashlib, io, json, zipfile, tempfile
           from PIL import Image
           from urllib.request import urlopen
           from pathlib import Path
@@ -48,6 +48,21 @@ jobs:
                   with Image.open(io.BytesIO(z.read(path))) as vanilla, Image.open(io.BytesIO(entries[path])) as custom:
                       assert vanilla.size==custom.size,(path,vanilla.size,custom.size)
                   print("Official GUI texture dimensions verified:",path)
+              with tempfile.TemporaryDirectory() as temp:
+                  root=Path(temp)
+                  jar=root/"versions"/ice_pack.GAME_VERSION/(ice_pack.GAME_VERSION+".jar")
+                  jar.parent.mkdir(parents=True)
+                  jar.write_bytes(raw)
+                  complex_entries=ice_pack.local_container_sprites(root)
+                  for name in ice_pack.COMPLEX_GUI_NAMES:
+                      path=ice_pack.CONTAINER_ROOT+name
+                      assert path in z.namelist(),("Missing official atlas",path)
+                      assert path in complex_entries,("Unsupported atlas",path)
+                      with Image.open(io.BytesIO(z.read(path))) as vanilla, Image.open(io.BytesIO(complex_entries[path])) as custom:
+                          assert vanilla.size==custom.size,path
+                          assert vanilla.convert("RGBA").getchannel("A").tobytes()==custom.getchannel("A").tobytes(),path
+                      print("Complex GUI verified:",path)
+                  assert hashlib.sha1(jar.read_bytes()).hexdigest()==client["sha1"]
               version=json.loads(z.read("version.json"))
               pack=version["pack_version"]
               assert (pack["resource_major"],pack["resource_minor"])==ice_pack.PACK_FORMAT
