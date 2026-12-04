@@ -15,7 +15,9 @@ where ISCC >nul 2>nul
 if errorlevel 1 (
   echo Inno Setup 6 compiler ISCC not on PATH. EXE built; installer skipped.
 ) else (
-  ISCC windows_installer.iss || exit /b 1
+  for /f "delims=" %%V in ('".venv\Scripts\python" -c "from config import APP_VERSION; print(APP_VERSION)"') do set "APP_VERSION=%%V"
+  if not defined APP_VERSION (echo ERROR: Cannot read APP_VERSION ^& exit /b 1)
+  ISCC /DMyAppVersion=%APP_VERSION% windows_installer.iss || exit /b 1
   echo Installer ready in installer\
 )
 echo IMPORTANT: Test on real Windows 10 and 11 before publishing.
