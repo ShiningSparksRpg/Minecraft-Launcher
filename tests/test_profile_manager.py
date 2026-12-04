@@ -155,6 +155,7 @@ class ProfileManagerTests(unittest.TestCase):
                 pm.clone_profile(source["id"], "Failed Clone")
         self.assertNotIn("failed-clone", [item["id"] for item in pm.list_profiles()])
         self.assertFalse((pm.PROFILE_ROOT / "failed-clone").exists())
+        self.assertEqual(list(pm.PROFILE_ROOT.glob(".clone-*")), [])
 
     def test_clone_profile_rejects_symlink_without_copying_outside(self):
         source = pm.create_profile("Link Source", "1.21.1", "vanilla", 4)
