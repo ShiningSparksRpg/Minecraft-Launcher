@@ -1,9 +1,17 @@
 """Read-only Minecraft installation audit. Never deletes or downloads files."""
 import json
+import hashlib
+import re
 from pathlib import Path
 
 
-def audit_installation(game_dir, version_id):
+def audit_installation(game_dir, version_id, _seen=None):
+    seen = set() if _seen is None else _seen
+    if not isinstance(version_id, str) or not re.fullmatch(r"[A-Za-z0-9_.+-]{1,200}", version_id) or version_id in {".", ".."}:
+        raise ValueError("Некорректный идентификатор версии Minecraft")
+    if version_id in seen or len(seen) >= 16:
+        return ["Циклическое или слишком глубокое наследование версии"]
+    seen.add(version_id)
     root = Path(game_dir).resolve()
     if not isinstance(version_id, str) or not version_id or Path(version_id).name != version_id:
         raise ValueError("Некорректный идентификатор версии Minecraft")
@@ -21,7 +29,15 @@ def audit_installation(game_dir, version_id):
         metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError):
         return ["JSON-файл версии повреждён или недоступен"]
-    if not jar_path.is_file():
+    if not isinstance(metadata, dict):
+        return ["Некорректный JSON версии"]
+    parent = metadata.get("inheritsFrom")
+    if parent:
+        try:
+            issues.extend(audit_installation(root, parent, seen))
+        except ValueError:
+            issues.append("Некорректная родительская версия")
+    if not parent and not jar_path.is_file():
         issues.append("Отсутствует основной JAR-файл версии")
     libraries = metadata.get("libraries", [])
     if not isinstance(libraries, list):
@@ -30,6 +46,9 @@ def audit_installation(game_dir, version_id):
     missing = 0
     for library in libraries:
         if not isinstance(library, dict):
+            continue
+        # Conditional libraries may belong to another OS or feature set.
+        if library.get("rules"):
             continue
         downloads = library.get("downloads", {})
         artifact = downloads.get("artifact", {}) if isinstance(downloads, dict) else {}
@@ -43,6 +62,16 @@ def audit_installation(game_dir, version_id):
             continue
         if not candidate.is_file():
             missing += 1
+            continue
+        expected = artifact.get("sha1")
+        if isinstance(expected, str) and re.fullmatch(r"[a-fA-F0-9]{40}", expected):
+            try:
+                with candidate.open("rb") as stream:
+                    actual = hashlib.file_digest(stream, "sha1").hexdigest()
+                if actual != expected.lower():
+                    issues.append("Контрольная сумма библиотеки не совпадает: " + candidate.name)
+            except OSError:
+                issues.append("Не удалось прочитать библиотеку: " + candidate.name)
     if missing:
         issues.append(f"Отсутствуют библиотеки: {missing}")
     return issues
