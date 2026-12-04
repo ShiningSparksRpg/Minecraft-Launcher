@@ -3,7 +3,7 @@ name: Sparky Launcher Windows QA
 on:
   workflow_dispatch:
   push:
-    branches: [smart-server-connect, game-readiness-1.0.12]
+    branches: [smart-server-connect, 'game-readiness-*']
 
 permissions:
   contents: read

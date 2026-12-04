@@ -4,7 +4,7 @@ import webbrowser
 import customtkinter as ctk
 from mcstatus import JavaServer
 from config import SERVER_HOST, SOCIAL_LINKS, GAME_VERSION, MODLOADER
-from launch_picker import (Choice, profile_rows, server_rows, release_rows, loader_rows,
+from launch_picker import (Choice, profile_rows, server_rows, direct_version_rows, supported_loader_versions, loader_rows,
                            short_label, open_picker, ensure_quick_profile)
 from game_engine import run_minecraft
 from features import search_modrinth_shaders, install_modrinth_shader
@@ -233,30 +233,60 @@ class MainAndAddonsTabs:
     def open_version_picker(self):
         if self._launching or self._addon_busy:
             return
-        active = self.app.config_data.get("active_game_profile") or ""
-        choices = profile_rows(list_profiles(), GAME_VERSION, MODLOADER, active)
-        open_picker(self.app, "Версии и сборки", choices,
-                    lambda item: self.choose_build(item.key),
-                    action_text="＋ Создать версию", action=self.open_new_version_picker)
-
-    def open_new_version_picker(self):
-        if self._launching or self._addon_busy:
-            return
         from game_engine import get_available_versions
-        initial = release_rows([], GAME_VERSION)
-        window, set_rows = open_picker(
-            self.app, "Создать версию Minecraft", initial,
-            lambda item: self.open_loader_picker(item.key),
-            notice="Загружаем официальный список релизов Minecraft…")
-        def worker():
+        active = self.app.config_data.get("active_game_profile") or ""
+        profiles = list_profiles()
+        entries = list(getattr(self, "_version_catalog", []))
+        supported = dict(getattr(self, "_loader_catalog", {}))
+        def choices():
+            return direct_version_rows(profiles, entries, supported, GAME_VERSION, MODLOADER, active)
+
+        def choose(item):
+            if self._launching or self._addon_busy:
+                return
             try:
-                rows = release_rows(get_available_versions(), GAME_VERSION)
-                notice = "Выберите релиз. Совместимость загрузчика проверяется при установке."
+                key = (ensure_quick_profile(item.version, item.loader, GAME_VERSION, MODLOADER,
+                                            self.app.config_data.get("ram_gb", 4))
+                       if item.version else item.key)
+                self.choose_build(key)
+                self.status_label.configure(text=f"Выбрано: {item.title}. Нажмите ИГРАТЬ.")
+            except (ValueError, OSError) as exc:
+                messagebox.showerror("Версия Minecraft", str(exc), parent=self.app)
+
+        window, set_rows = open_picker(
+            self.app, "Выбрать версию Minecraft", choices(), choose,
+            notice="Выберите версию одним нажатием. Загружаем каталог…")
+        def update(entries_result, loader, versions, error):
+            if self.app._closing or not window.winfo_exists():
+                return
+            if loader is None and not error:
+                entries[:] = entries_result
+                self._version_catalog = list(entries)
+            elif loader is not None and not error:
+                supported[loader] = versions
+                self._loader_catalog = dict(supported)
+            pending.discard(loader)
+            if error:
+                failed.append(loader)
+            notice = "Выберите версию и нажмите ИГРАТЬ. Файлы установятся автоматически."
+            if pending:
+                notice += " Обновляем каталог…"
+            elif failed:
+                notice += " Часть каталога недоступна; сохранённые варианты остались."
+            set_rows(choices(), notice)
+
+        pending = {None, "fabric", "forge", "neoforge", "quilt"}
+        failed = []
+        def worker(loader):
+            try:
+                result = get_available_versions() if loader is None else supported_loader_versions(loader)
+                error = False
             except Exception:
-                rows = initial
-                notice = "Каталог недоступен. Доступна стандартная версия."
-            self.app.dispatch_ui(lambda: set_rows(rows, notice))
-        threading.Thread(target=worker, daemon=True).start()
+                result, error = [], True
+            self.app.dispatch_ui(lambda: update(result if loader is None else [],
+                                                loader, result, error))
+        for loader in (None, "fabric", "forge", "neoforge", "quilt"):
+            threading.Thread(target=worker, args=(loader,), daemon=True).start()
 
     def open_loader_picker(self, version, server=None):
         if self._launching or self._addon_busy:

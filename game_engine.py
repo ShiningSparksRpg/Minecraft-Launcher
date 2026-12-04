@@ -123,6 +123,16 @@ def _install_game(minecraft_version: str, loader: str, game_dir: str, callbacks:
     try:
         if loader == "vanilla":
             mclib.install.install_minecraft_version(minecraft_version, str(game_root), callback=callbacks)
+        elif loader in ("neoforge", "quilt") and getattr(mclib, "mod_loader", None) is not None:
+            # The unified API returns the actual installed ID (NeoForge IDs need not contain the Minecraft release).
+            version_id = mclib.mod_loader.get_mod_loader(loader).install(
+                minecraft_version, str(game_root), callback=callbacks, java=java_path)
+            if not isinstance(version_id, str) or not re.fullmatch(r"[A-Za-z0-9_.+\\-]+", version_id) or version_id in (".", ".."):
+                raise RuntimeError("Установщик вернул некорректный идентификатор версии.")
+            if not any(isinstance(item, dict) and item.get("id") == version_id
+                       for item in mclib.utils.get_installed_versions(str(game_root))):
+                raise RuntimeError("Установщик не создал ожидаемый профиль Minecraft.")
+            return version_id
         elif loader == "fabric":
             _call_loader_installer(mclib.fabric.install_fabric, minecraft_version, str(game_root), callbacks, java_path)
         elif loader == "forge":

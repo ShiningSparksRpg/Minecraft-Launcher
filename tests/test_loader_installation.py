@@ -49,6 +49,18 @@ class LoaderInstallationTests(unittest.TestCase):
         self.assertEqual(called["java"], str(self.java.resolve()))
         self.assertIs(called["callback"], self.callbacks)
 
+    def test_unified_neoforge_uses_actual_installed_version_id(self):
+        installer = Mock(return_value="neoforge-21.1.1")
+        fake = SimpleNamespace(
+            mod_loader=SimpleNamespace(get_mod_loader=lambda _: SimpleNamespace(install=installer)),
+            utils=SimpleNamespace(get_installed_versions=lambda _: [{"id": "neoforge-21.1.1"}]),
+        )
+        with patch.object(game_engine, "mclib", fake):
+            result = game_engine._install_game("1.21.1", "neoforge", str(self.root / "game"),
+                                               self.callbacks, str(self.java))
+        self.assertEqual(result, "neoforge-21.1.1")
+        installer.assert_called_once()
+
     def test_rejects_symlink_java(self):
         link = self.root / "java-link.exe"
         try:

@@ -4,7 +4,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from launch_picker import (filter_rows, profile_rows, release_rows, server_rows,
-                           loader_rows, ensure_quick_profile)
+                           loader_rows, ensure_quick_profile, direct_version_rows, supported_loader_versions)
 
 
 class LaunchPickerTests(unittest.TestCase):
@@ -40,6 +40,33 @@ class LaunchPickerTests(unittest.TestCase):
 
     def test_only_implemented_loaders(self):
         self.assertEqual({r.key for r in loader_rows()}, {"vanilla", "fabric", "forge", "neoforge", "quilt"})
+
+    def test_direct_menu_only_offers_catalog_supported_loaders(self):
+        entries = [{"id": "1.21.10", "type": "release"}, {"id": "1.21.11", "type": "release"}]
+        profiles = [{"id": "quick-1-21-10-vanilla", "name": "quick-1-21-10-vanilla",
+                     "minecraft_version": "1.21.10", "loader": "vanilla"}]
+        rows = direct_version_rows(profiles, entries, {"fabric": {"1.21.10"}, "forge": {"1.21.11"}},
+                                   "1.21.11", "fabric", "quick-1-21-10-vanilla")
+        self.assertTrue(rows[0].selected)
+        self.assertEqual(len([r for r in rows if r.title == "Vanilla 1.21.10"]), 1)
+        self.assertIn("Forge 1.21.11", [r.title for r in rows])
+        self.assertNotIn("Forge 1.21.10", [r.title for r in rows])
+        self.assertNotIn("OptiFine 1.21.11", [r.title for r in rows])
+        self.assertEqual([(r.version, r.loader) for r in rows if r.title == "Fabric 1.21.10"],
+                         [("1.21.10", "fabric")])
+
+    def test_catalog_support_filters_invalid_and_snapshot_ids(self):
+        from types import SimpleNamespace
+        library = SimpleNamespace(mod_loader=SimpleNamespace(get_mod_loader=lambda _: SimpleNamespace(
+            get_minecraft_versions=lambda stable: ["1.21.11", "snapshot", "1.21.11", "../escape"])))
+        self.assertEqual(supported_loader_versions("fabric", library), {"1.21.11"})
+
+    def test_saved_profiles_available_without_catalog(self):
+        profiles = [{"id": "custom", "name": "Моя RPG", "minecraft_version": "1.20.1", "loader": "forge"}]
+        rows = direct_version_rows(profiles, [], {}, "1.21.11", "fabric", "custom")
+        self.assertEqual(rows[0].key, "custom")
+        self.assertTrue(rows[0].selected)
+        self.assertEqual([r.title for r in rows if r.version], ["Vanilla 1.21.11"])
 
     def test_quick_profile_is_reused_and_default_unchanged(self):
         import profile_manager

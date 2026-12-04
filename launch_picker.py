@@ -18,6 +18,8 @@ class Choice:
     title: str
     subtitle: str = ""
     selected: bool = False
+    version: str = ""
+    loader: str = ""
 
 
 def short_label(value, length):
@@ -75,6 +77,53 @@ def release_rows(entries, default_version):
                 versions.add(version)
     return [Choice(version, f"Версия {version}", "Minecraft Java Edition")
             for version in sorted(versions, key=lambda x: tuple(map(int, x.split("."))), reverse=True)]
+
+
+def direct_version_rows(profiles, entries, supported, default_version, default_loader, active=""):
+    """Merge saved profiles and verified downloadable combinations in one menu."""
+    rows = profile_rows(profiles, default_version, default_loader, active)
+    existing = {(default_version, default_loader)}
+    for profile in profiles:
+        if not isinstance(profile, dict):
+            continue
+        version, loader = profile.get("minecraft_version"), profile.get("loader")
+        if isinstance(version, str) and isinstance(loader, str):
+            if profile.get("id") == "quick-" + version.replace(".", "-") + "-" + loader:
+                existing.add((version, loader))
+    for release in release_rows(entries, default_version):
+        version = release.key
+        for loader, title in LOADERS.items():
+            if (version, loader) in existing:
+                continue
+            if loader != "vanilla" and version not in supported.get(loader, ()):
+                continue
+            rows.append(Choice(f"catalog:{loader}:{version}", f"{title} {version}",
+                               "Загрузится при запуске", False, version, loader))
+    order = {title: index for index, title in enumerate(LOADERS.values())}
+    return sorted(rows, key=lambda row: (
+        not row.selected,
+        tuple(-int(n) for n in row.title.split()[-1].split(".")),
+        order.get(row.title.split()[0], 99),
+        bool(row.version), row.subtitle.casefold(), row.key))
+
+
+def supported_loader_versions(loader, library=None):
+    """Read compatibility from the library catalog, never infer by release number."""
+    if loader not in LOADERS or loader == "vanilla":
+        return set()
+    if library is None:
+        import minecraft_launcher_lib as library
+    modern = getattr(library, "mod_loader", None)
+    if modern is not None:
+        versions = modern.get_mod_loader(loader).get_minecraft_versions(True)
+    elif loader in ("fabric", "quilt"):
+        versions = getattr(library, loader).get_stable_minecraft_versions()
+    elif loader == "forge":
+        versions = [v.split("-", 1)[0] for v in library.forge.list_forge_versions()
+                    if isinstance(v, str) and "-" in v]
+    else:
+        return set()
+    return {v for v in versions if isinstance(v, str) and VERSION.fullmatch(v)}
 
 
 def server_rows(local, public, active=""):
@@ -148,7 +197,8 @@ def open_picker(parent, title, rows, on_select, *, action_text=None, action=None
     window.minsize(420, 400)
     window.configure(fg_color="#F4FAFE")
     window.transient(parent)
-    state = {"rows": list(rows)}
+    state = {"rows": list(rows), "page": 0}
+    page_size = 40
     ctk.CTkLabel(window, text=title, font=("Arial", 19, "bold"),
                  text_color="#24577D").pack(anchor="w", padx=18, pady=(14, 6))
     search = ctk.CTkEntry(window, placeholder_text="Поиск…", height=38, corner_radius=9, border_color="#D4E7F2", fg_color="#FFFFFF", text_color="#17364D")
@@ -174,11 +224,16 @@ def open_picker(parent, title, rows, on_select, *, action_text=None, action=None
         for child in listing.winfo_children():
             child.destroy()
         matches = filter_rows(state["rows"], search.get())
-        count.configure(text=f"Показано {min(len(matches), 80)} из {len(matches)}" +
-                        (" · уточните поиск" if len(matches) > 80 else ""))
+        last_page = max(0, (len(matches) - 1) // page_size)
+        state["page"] = min(state["page"], last_page)
+        start = state["page"] * page_size
+        end = min(start + page_size, len(matches))
+        count.configure(text=f"{start + 1 if matches else 0}–{end} из {len(matches)}")
+        previous.configure(state="normal" if state["page"] else "disabled")
+        following.configure(state="normal" if state["page"] < last_page else "disabled")
         if not matches:
             ctk.CTkLabel(listing, text="Ничего не найдено", text_color="#58788F").pack(pady=18)
-        for item in matches[:80]:
+        for item in matches[start:end]:
             card = ctk.CTkFrame(listing, fg_color="#C8E8FA" if item.selected else "#F4FAFE", corner_radius=9)
             card.pack(fill="x", padx=4, pady=3)
             button = ctk.CTkButton(card,
@@ -199,6 +254,19 @@ def open_picker(parent, title, rows, on_select, *, action_text=None, action=None
         info.configure(text=new_notice)
         render()
 
+    def change_page(delta):
+        state["page"] = max(0, state["page"] + delta)
+        render()
+
+    pager = ctk.CTkFrame(window, fg_color="transparent")
+    pager.pack(fill="x", padx=16, pady=(0, 3))
+    previous = ctk.CTkButton(pager, text="‹ Назад", width=90, height=28,
+                             command=lambda: change_page(-1))
+    previous.pack(side="left")
+    following = ctk.CTkButton(pager, text="Далее ›", width=90, height=28,
+                              command=lambda: change_page(1))
+    following.pack(side="right")
+
     footer = ctk.CTkFrame(window, fg_color="transparent")
     footer.pack(fill="x", padx=14, pady=(4, 12))
     ctk.CTkButton(footer, text="Закрыть", width=95, fg_color="#D9F0FF",
@@ -208,7 +276,10 @@ def open_picker(parent, title, rows, on_select, *, action_text=None, action=None
             close()
             action()
         ctk.CTkButton(footer, text=action_text, command=run_action).pack(side="left")
-    search.bind("<KeyRelease>", render)
+    def search_changed(*_):
+        state["page"] = 0
+        render()
+    search.bind("<KeyRelease>", search_changed)
     window.bind("<Escape>", lambda _event: close())
     window.protocol("WM_DELETE_WINDOW", close)
     render()
