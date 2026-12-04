@@ -4,6 +4,7 @@ import unittest
 import zipfile
 import hashlib
 from pathlib import Path
+from unittest.mock import patch
 from mod_manager import ModManagerError, audit_mods, inspect_mod_package, install_mod, remove_mod
 
 
@@ -70,6 +71,26 @@ class ModManagerTests(unittest.TestCase):
 
     def test_remove_rejects_non_jar(self):
         with self.assertRaises(ModManagerError): remove_mod(self.game, "options.txt")
+
+    def test_audit_cache_reuses_unchanged_mod_inventory(self):
+        self.make_mod(path=self.game / "mods" / "sample.jar")
+        import mod_manager
+        mod_manager._AUDIT_CACHE.clear()
+        with patch("mod_manager.inspect_mod_package", wraps=mod_manager.inspect_mod_package) as inspect:
+            first = audit_mods(self.game, "fabric")
+            second = audit_mods(self.game, "fabric")
+        self.assertEqual(inspect.call_count, 1)
+        self.assertEqual(first, second)
+
+    def test_audit_cache_invalidates_when_mod_changes(self):
+        self.make_mod(path=self.game / "mods" / "sample.jar")
+        import mod_manager
+        mod_manager._AUDIT_CACHE.clear()
+        audit_mods(self.game, "fabric")
+        path = self.game / "mods" / "sample.jar"
+        self.make_mod(path=path, metadata={"id": "changed", "depends": {"minecraft": "*"}})
+        report = audit_mods(self.game, "fabric")
+        self.assertEqual(report["mods"][0]["mod_id"], "changed")
 
 
 if __name__ == "__main__":
