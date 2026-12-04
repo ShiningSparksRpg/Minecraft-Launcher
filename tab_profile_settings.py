@@ -6,13 +6,14 @@ import webbrowser
 import threading
 from tkinter import filedialog, messagebox, simpledialog
 import customtkinter as ctk
-from config import GAME_DIR, save_config, get_recommended_ram, validate_nickname
+from config import GAME_DIR, MODLOADER, save_config, get_recommended_ram, validate_nickname
 from features import repair_client_files, apply_graphics_preset, import_from_default_minecraft
 from diagnostics import build_diagnostic_report
 from java_runtime import inspect_java
 from profile_manager import list_profiles, create_profile, delete_profile, export_profile, import_profile
 from microsoft_auth import microsoft_login, list_microsoft_accounts, remove_microsoft_account
 from preflight import run_preflight
+from mod_manager import audit_mods, install_mod, remove_mod
 
 
 class ProfileAndSettingsTabs:
@@ -68,7 +69,86 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(profile_actions, text="Удалить", width=90, fg_color="#9B3434", command=self.delete_game_profile).pack(side="left", padx=4)
         self.game_profile_status = ctk.CTkLabel(parent, text="Сборки хранятся отдельно от основной игры", text_color="gray")
         self.game_profile_status.pack(pady=3)
+        ctk.CTkButton(parent, text="Управление модами и совместимостью", width=300,
+                      command=self.manage_mods).pack(pady=(4, 12))
         self.refresh_game_profiles()
+
+    def _active_mod_target(self):
+        profile_id = self.app.config_data.get("active_game_profile")
+        profile = next((p for p in list_profiles() if p["id"] == profile_id), None)
+        if profile:
+            return profile["game_dir"], profile["loader"]
+        return GAME_DIR, MODLOADER
+
+    def manage_mods(self):
+        game_dir, loader = self._active_mod_target()
+        window = ctk.CTkToplevel(self.app)
+        window.title("Моды и совместимость · Sparky Launcher")
+        window.geometry("720x560")
+        window.transient(self.app)
+        ctk.CTkLabel(window, text=f"Игровая сборка · {loader}", font=("Arial", 18, "bold")).pack(pady=(16, 5))
+        ctk.CTkLabel(window, text="Установка выполняется из локального JAR. Перед изменениями сделайте резервную копию.",
+                     text_color="#58788F", wraplength=650).pack(pady=(0, 10))
+        status = ctk.CTkLabel(window, text="Загрузка списка модов…", text_color="#58788F")
+        status.pack(pady=4)
+        listing = ctk.CTkTextbox(window, width=660, height=300, wrap="word")
+        listing.pack(padx=18, pady=8, fill="both", expand=True)
+        selected = ctk.CTkComboBox(window, values=[], width=360, state="readonly")
+        selected.pack(pady=6)
+
+        def refresh():
+            try:
+                report = audit_mods(game_dir, loader)
+                names = [item["file"] for item in report["mods"]]
+                selected.configure(values=names or ["Нет установленных модов"])
+                selected.set(names[0] if names else "Нет установленных модов")
+                lines = [f"Найдено модов: {len(names)}", ""]
+                lines.extend(f"• {item['file']} · {item.get('mod_id') or 'ID не определён'}" for item in report["mods"])
+                if report["issues"]:
+                    lines.extend(["", "ПРЕДУПРЕЖДЕНИЯ:"])
+                    lines.extend(f"• {name}: {reason}" for name, reason in report["issues"])
+                else:
+                    lines.extend(["", "Проверка загрузчика и объявленных зависимостей не выявила проблем."])
+                lines.extend(["", "Проверка версии Minecraft: для части JAR её нельзя достоверно определить по общим метаданным."])
+                listing.configure(state="normal")
+                listing.delete("1.0", "end")
+                listing.insert("1.0", "\\n".join(lines))
+                listing.configure(state="disabled")
+                status.configure(text="Проверка завершена" if report["status"] == "ok" else "Есть предупреждения — проверьте список",
+                                 text_color="#25834A" if report["status"] == "ok" else "#B07824")
+            except Exception as exc:
+                status.configure(text=f"Ошибка проверки: {str(exc)[:180]}", text_color="#B94A48")
+
+        def add_mod():
+            source = filedialog.askopenfilename(parent=window, title="Выберите JAR-мод",
+                                                filetypes=[("Minecraft mods", "*.jar")])
+            if not source:
+                return
+            try:
+                result = install_mod(source, game_dir, loader)
+                messagebox.showinfo("Мод установлен", f"{result['file']} добавлен в выбранную сборку.", parent=window)
+                refresh()
+            except Exception as exc:
+                messagebox.showerror("Не удалось установить мод", str(exc), parent=window)
+
+        def delete_mod():
+            filename = selected.get()
+            if filename == "Нет установленных модов":
+                return
+            if not messagebox.askyesno("Удалить мод", f"Удалить {filename} из папки mods?", parent=window):
+                return
+            try:
+                remove_mod(game_dir, filename)
+                refresh()
+            except Exception as exc:
+                messagebox.showerror("Не удалось удалить мод", str(exc), parent=window)
+
+        actions = ctk.CTkFrame(window, fg_color="transparent")
+        actions.pack(pady=(4, 16))
+        ctk.CTkButton(actions, text="Добавить JAR", command=add_mod).pack(side="left", padx=5)
+        ctk.CTkButton(actions, text="Проверить", command=refresh).pack(side="left", padx=5)
+        ctk.CTkButton(actions, text="Удалить выбранный", fg_color="#B94A48", command=delete_mod).pack(side="left", padx=5)
+        refresh()
 
     def refresh_microsoft_accounts(self):
         accounts = list_microsoft_accounts()
