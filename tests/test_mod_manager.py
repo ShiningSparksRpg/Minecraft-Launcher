@@ -14,6 +14,7 @@ class ModManagerTests(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.game = self.root / "game"
         self.game.mkdir()
+        (self.game / "mods").mkdir()
         self.source = self.root / "sample.jar"
 
     def make_mod(self, path=None, loader="fabric", metadata=None):
@@ -58,7 +59,8 @@ class ModManagerTests(unittest.TestCase):
         with self.assertRaises(ModManagerError): inspect_mod_package(self.source, "fabric")
 
     def test_audit_reports_missing_dependency(self):
-        self.make_mod(metadata={"id": "sample", "depends": {"minecraft": "*", "missing-lib": "*"}})
+        self.make_mod(path=self.game / "mods" / "sample.jar",
+                       metadata={"id": "sample", "depends": {"minecraft": "*", "missing-lib": "*"}})
         report = audit_mods(self.game, "fabric")
         self.assertEqual(report["status"], "attention")
         self.assertTrue(any("missing-lib" in reason for _, reason in report["issues"]))
