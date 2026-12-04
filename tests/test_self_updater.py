@@ -24,6 +24,27 @@ class SelfUpdaterTests(unittest.TestCase):
         self.assertIn("/DIR=\"\' + $installDir + \'\"", script)
         self.assertIn("Start-Process -FilePath $executable", script)
 
+    def test_handoff_script_records_start_failure_and_success(self):
+        script = build_installer_handoff_script(
+            Path("C:/Temp/SparkyLauncherUpdates/Setup.exe"),
+            Path("C:/Program Files/Sparky Launcher/SparkyLauncher.exe"),
+            Path("C:/Program Files/Sparky Launcher"),
+            1234,
+        )
+        self.assertIn("$success = $false", script)
+        self.assertIn("Helper started:", script)
+        self.assertIn("Installer completed successfully:", script)
+        self.assertIn("Update failed:", script)
+        self.assertIn("Helper finished. Success=", script)
+        self.assertIn("Launcher restart failed", script)
+
+    def test_handoff_uses_explicit_powershell_path_and_persistent_log(self):
+        source = Path(__file__).resolve().parents[1] / "self_updater.py"
+        code = source.read_text(encoding="utf-8")
+        self.assertIn('shutil.which("powershell.exe")', code)
+        self.assertIn('log_path = folder / "update.log"', code)
+        self.assertIn("stdout=log_stream, stderr=subprocess.STDOUT", code)
+        self.assertIn("HANDOFF ERROR:", code)
     def test_download_uses_verified_package_primitive_and_versioned_path(self):
         from unittest.mock import patch
         from self_updater import download_launcher_installer
