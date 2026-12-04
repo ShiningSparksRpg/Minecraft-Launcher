@@ -122,7 +122,8 @@ class ModrinthCatalogTests(unittest.TestCase):
         }
         with zipfile.ZipFile(path, "w") as archive:
             archive.writestr("modrinth.index.json", json.dumps(index))
-            archive.writestr("overrides/config/test.json", "{}")
+            archive.writestr("overrides/config/test.json", '{"theme":"base"}')
+            archive.writestr("client-overrides/config/test.json", '{"theme":"client"}')
 
     def test_modpack_installs_verified_files_and_overrides(self):
         pack = self.root / "pack.mrpack"
@@ -131,7 +132,7 @@ class ModrinthCatalogTests(unittest.TestCase):
             result = mc.install_modrinth_modpack(pack, self.game, "1.21.1", "fabric")
         self.assertEqual(result["installed_files"], 2)
         self.assertEqual((self.game / "mods" / "test.jar").read_bytes(), b"mod")
-        self.assertEqual((self.game / "config" / "test.json").read_text(), "{}")
+        self.assertEqual(json.loads((self.game / "config" / "test.json").read_text()), {"theme": "client"})
 
     def test_modpack_rejects_minecraft_version_mismatch_before_download(self):
         pack = self.root / "pack.mrpack"
@@ -171,6 +172,47 @@ class ModrinthCatalogTests(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 mc.install_catalog_mod("project", self.game, "1.21.1", "fabric")
         self.assertEqual((folder / "main.jar").read_bytes(), b"personal")
+
+
+    def test_pinned_required_dependency_is_recursively_resolved(self):
+        jar = b"dep"
+        root_version = {"id": "root-version", "game_versions": ["1.21.1"], "loaders": ["fabric"],
+            "files": [{"filename": "root.jar", "url": "https://cdn.modrinth.com/root.jar",
+                       "hashes": {"sha1": hashlib.sha1(jar).hexdigest()}, "primary": True}],
+            "dependencies": [{"version_id": "pinned-dep", "dependency_type": "required"}]}
+        pinned = {"id": "pinned-dep", "game_versions": ["1.21.1"], "loaders": ["fabric"],
+            "files": [{"filename": "pinned.jar", "url": "https://cdn.modrinth.com/pinned.jar",
+                       "hashes": {"sha1": hashlib.sha1(jar).hexdigest()}, "primary": True}],
+            "dependencies": []}
+        with patch.object(mc, "compatible_versions", return_value=[root_version]), \\
+             patch.object(mc, "_get_json", return_value=pinned), \\
+             patch.object(mc, "_download_verified", return_value=jar):
+            result = mc.install_catalog_mod("root-project", self.game, "1.21.1", "fabric")
+        self.assertEqual(result["installed_files"], 2)
+        self.assertTrue((self.game / "mods" / "pinned.jar").is_file())
+
+    def test_modpack_skips_optional_client_files(self):
+        pack = self.root / "optional.mrpack"
+        self._pack(pack)
+        # Add an optional entry to the manifest and verify it is not downloaded.
+        with zipfile.ZipFile(pack, "r") as source:
+            entries = {name: source.read(name) for name in source.namelist()}
+        index = json.loads(entries["modrinth.index.json"])
+        index["files"].append({
+            "path": "mods/optional.jar",
+            "hashes": {"sha1": hashlib.sha1(b"optional").hexdigest()},
+            "downloads": ["https://cdn.modrinth.com/optional.jar"],
+            "env": {"client": "optional", "server": "optional"},
+        })
+        with zipfile.ZipFile(pack, "w") as archive:
+            archive.writestr("modrinth.index.json", json.dumps(index))
+            for name, data in entries.items():
+                if name != "modrinth.index.json":
+                    archive.writestr(name, data)
+        with patch.object(mc, "_download_verified", return_value=b"mod") as download:
+            mc.install_modrinth_modpack(pack, self.game, "1.21.1", "fabric")
+        self.assertEqual(download.call_count, 1)
+        self.assertFalse((self.game / "mods" / "optional.jar").exists())
 
 
 if __name__ == "__main__":
