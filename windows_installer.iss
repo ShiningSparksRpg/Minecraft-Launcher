@@ -30,3 +30,53 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 Name: "desktopicon"; Description: "Создать ярлык на рабочем столе"; GroupDescription: "Дополнительные задачи:"
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Запустить Sparky Launcher"; Flags: nowait postinstall skipifsilent
+
+[Code]
+var
+  RollbackPath: string;
+  RollbackCreated: Boolean;
+  InstallCompleted: Boolean;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ExistingExe: string;
+begin
+  ExistingExe := ExpandConstant('{app}\\SparkyLauncher.exe');
+  RollbackPath := ExpandConstant('{app}\\SparkyLauncher.exe.rollback');
+
+  if CurStep = ssInstall then
+  begin
+    if FileExists(ExistingExe) then
+    begin
+      if FileExists(RollbackPath) then
+        DeleteFile(RollbackPath);
+      if not FileCopy(ExistingExe, RollbackPath, False) then
+        RaiseException('Не удалось создать резервную копию текущего лаунчера. Установка отменена.');
+      RollbackCreated := True;
+    end;
+  end;
+
+  if CurStep = ssPostInstall then
+  begin
+    if FileExists(ExistingExe) then
+    begin
+      InstallCompleted := True;
+      if RollbackCreated then
+        DeleteFile(RollbackPath);
+    end;
+  end;
+end;
+
+procedure DeinitializeSetup();
+var
+  ExistingExe: string;
+begin
+  if RollbackCreated and not InstallCompleted then
+  begin
+    ExistingExe := ExpandConstant('{app}\\SparkyLauncher.exe');
+    if FileExists(ExistingExe) then
+      DeleteFile(ExistingExe);
+    if FileExists(RollbackPath) then
+      RenameFile(RollbackPath, ExistingExe);
+  end;
+end;
