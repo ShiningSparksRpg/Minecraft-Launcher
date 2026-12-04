@@ -184,8 +184,8 @@ class ModrinthCatalogTests(unittest.TestCase):
             "files": [{"filename": "pinned.jar", "url": "https://cdn.modrinth.com/pinned.jar",
                        "hashes": {"sha1": hashlib.sha1(jar).hexdigest()}, "primary": True}],
             "dependencies": []}
-        with patch.object(mc, "compatible_versions", return_value=[root_version]), \\
-             patch.object(mc, "_get_json", return_value=pinned), \\
+        with patch.object(mc, "compatible_versions", return_value=[root_version]), \
+             patch.object(mc, "_get_json", return_value=pinned), \
              patch.object(mc, "_download_verified", return_value=jar):
             result = mc.install_catalog_mod("root-project", self.game, "1.21.1", "fabric")
         self.assertEqual(result["installed_files"], 2)
