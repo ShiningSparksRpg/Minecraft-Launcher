@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: sparky-launcher-release-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+  cancel-in-progress: false
 
 jobs:
   build:
