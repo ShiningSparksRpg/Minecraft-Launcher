@@ -115,7 +115,7 @@ jobs:
 
       - name: Upload QA reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SparkyLauncher-QA-Reports
           path: |
@@ -123,7 +123,7 @@ jobs:
             install-test.log
 
       - name: Upload tested release
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: SparkyLauncher-Final-Windows
           if-no-files-found: error
