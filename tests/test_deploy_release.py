@@ -55,8 +55,10 @@ class ReleaseBundleTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             archive = self.make_archive(root, bad_hash=True)
+            staging = root / "stage"
+            staging.mkdir()
             with self.assertRaises(ValueError):
-                safe_extract(archive, root / "stage")
+                safe_extract(archive, staging)
 
     def test_rejects_non_semver_version(self):
         with tempfile.TemporaryDirectory() as temp:
