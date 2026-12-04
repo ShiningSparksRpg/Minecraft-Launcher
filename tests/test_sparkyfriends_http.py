@@ -76,18 +76,43 @@ class SocialHTTPTests(unittest.TestCase):
     def test_moderation_permissions(self):
         a,ta=self.account("SnowFox")
         b,tb=self.account("IceWolf")
+        m,tm=self.account("ModOwl")
         self.assertEqual(self.call("/moderation/reports")[0],401)
         self.assertEqual(self.call("/moderation/reports",token=ta)[0],403)
         self.assertEqual(self.call("/report",{"target":b,"reason":"spam"},ta)[0],200)
         self.assertEqual(self.call("/moderation/review",{"id":1,"decision":"dismissed"},ta)[0],403)
         with self.store.db() as db:
-            db.execute("INSERT INTO moderators(user_id) VALUES(?)",(b,))
-        status,result=self.call("/moderation/reports",token=tb)
+            db.executemany("INSERT INTO moderators(user_id) VALUES(?)",[(a,),(b,),(m,)])
+        for token in (ta,tb):
+            self.assertEqual(self.call("/moderation/reports",token=token)[1]["data"],[])
+            self.assertEqual(self.call("/moderation/review",{"id":1,"decision":"dismissed"},token)[0],400)
+        status,result=self.call("/moderation/reports",token=tm)
         self.assertEqual(status,200)
         report=result["data"][0]["id"]
-        self.assertEqual(self.call("/moderation/review",{"id":report,"decision":"escalated"},tb)[0],200)
-        self.assertEqual(self.call("/moderation/reports",token=tb)[1]["data"],[])
-        self.assertEqual(self.call("/moderation/review",{"id":report,"decision":"dismissed"},tb)[0],400)
+        self.assertEqual(self.call("/moderation/review",{"id":report,"decision":"escalated"},tm)[0],200)
+        self.assertEqual(self.call("/moderation/reports",token=tm)[1]["data"],[])
+        self.assertEqual(self.call("/moderation/review",{"id":report,"decision":"dismissed"},tm)[0],400)
+
+    def test_block_and_unfriend_revoke_party_access(self):
+        a,ta=self.account("PartyFox")
+        b,tb=self.account("PartyWolf")
+        c,tc=self.account("PartyOwl")
+        with self.store.db() as db:
+            db.execute("UPDATE accounts SET discoverable=1 WHERE id IN (?,?,?)",(a,b,c))
+        for target,token in ((b,tb),(c,tc)):
+            self.call("/friends/request",{"target":target},ta)
+            self.call("/friends/request",{"target":a},token)
+        party=self.call("/parties/create",{"mode":"rpg"},ta)[1]["data"]
+        self.assertEqual(self.call("/parties/invite",{"party":party,"target":b},ta)[0],200)
+        self.assertEqual(self.call("/parties/join",{"party":party},tb)[0],200)
+        self.assertEqual(self.call("/parties/invite",{"party":party,"target":c},ta)[0],200)
+        self.assertEqual(self.call("/friends/remove",{"target":c},ta)[0],200)
+        self.assertEqual(self.call("/parties/invitations",token=tc)[1]["data"],[])
+        self.assertEqual(self.call("/parties/join",{"party":party},tc)[0],400)
+        self.assertEqual(self.call("/block",{"target":b},ta)[0],200)
+        self.assertEqual(self.call("/parties",token=tb)[1]["data"],[])
+        self.assertEqual(self.call("/parties/join",{"party":party},tb)[0],400)
+        self.assertEqual(self.call("/parties",token=ta)[1]["data"][0]["id"],party)
 
     def test_automod_spam_and_appeal(self):
         from unittest.mock import patch
