@@ -111,5 +111,66 @@ class SelfUpdaterTests(unittest.TestCase):
                 build_installer_handoff_script("setup.exe", "SparkyLauncher.exe", ".", pid)
 
 
+    def test_handoff_script_signals_ready_and_resets_pyinstaller_environment(self):
+        script = build_installer_handoff_script(
+            Path("C:/Temp/Setup.exe"), Path("C:/Program Files/Sparky Launcher/SparkyLauncher.exe"),
+            Path("C:/Program Files/Sparky Launcher"), 1234,
+            ready_marker=Path("C:/Temp/helper.ready"),
+        )
+        self.assertIn("Set-Content -LiteralPath $readyMarker", script)
+        self.assertIn("$env:PYINSTALLER_RESET_ENVIRONMENT = '1'", script)
+        self.assertIn("Get-ChildItem Env:_PYI_*", script)
+        self.assertIn("update-powershell.log", script)
+
+    def test_handoff_test_mode_skips_installer_and_relaunch(self):
+        script = build_installer_handoff_script(
+            Path("C:/Temp/Setup.exe"), Path("C:/Temp/SparkyLauncher.exe"),
+            Path("C:/Temp"), 1234, ready_marker=Path("C:/Temp/ready.flag"), test_mode=True,
+        )
+        self.assertIn("$testMode = $true", script)
+        self.assertIn("TEST MODE completed:", script)
+
+
+
+    def test_handoff_script_signals_ready_and_resets_pyinstaller_environment(self):
+        script = build_installer_handoff_script(
+            Path("C:/Temp/Setup.exe"), Path("C:/Program Files/Sparky Launcher/SparkyLauncher.exe"),
+            Path("C:/Program Files/Sparky Launcher"), 1234,
+            ready_marker=Path("C:/Temp/helper.ready"),
+        )
+        self.assertIn("Set-Content -LiteralPath $readyMarker", script)
+        self.assertIn("$env:PYINSTALLER_RESET_ENVIRONMENT = '1'", script)
+        self.assertIn("Get-ChildItem Env:_PYI_*", script)
+        self.assertIn("update-powershell.log", script)
+
+    def test_handoff_test_mode_skips_installer_and_relaunch(self):
+        script = build_installer_handoff_script(
+            Path("C:/Temp/Setup.exe"), Path("C:/Temp/SparkyLauncher.exe"),
+            Path("C:/Temp"), 1234, ready_marker=Path("C:/Temp/ready.flag"), test_mode=True,
+        )
+        self.assertIn("$testMode = $true", script)
+        self.assertIn("TEST MODE completed:", script)
+
+
+
+    def test_handoff_script_signals_ready_and_resets_pyinstaller_environment(self):
+        script = build_installer_handoff_script(
+            Path("C:/Temp/Setup.exe"), Path("C:/Program Files/Sparky Launcher/SparkyLauncher.exe"),
+            Path("C:/Program Files/Sparky Launcher"), 1234,
+            ready_marker=Path("C:/Temp/helper.ready"),
+        )
+        self.assertIn("Set-Content -LiteralPath $readyMarker", script)
+        self.assertIn("$env:PYINSTALLER_RESET_ENVIRONMENT = '1'", script)
+        self.assertIn("Get-ChildItem Env:_PYI_*", script)
+        self.assertIn("update-powershell.log", script)
+
+    def test_handoff_test_mode_skips_installer_and_relaunch(self):
+        script = build_installer_handoff_script(
+            Path("C:/Temp/Setup.exe"), Path("C:/Temp/SparkyLauncher.exe"),
+            Path("C:/Temp"), 1234, ready_marker=Path("C:/Temp/ready.flag"), test_mode=True,
+        )
+        self.assertIn("$testMode = $true", script)
+        self.assertIn("TEST MODE completed:", script)
+
 if __name__ == "__main__":
     unittest.main()

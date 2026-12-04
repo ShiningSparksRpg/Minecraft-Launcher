@@ -48,6 +48,32 @@ jobs:
             throw "Generated updater PowerShell script has syntax errors"
           }
           Remove-Item handoff-test.ps1
+      - name: Execute updater handoff script on Windows
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:RUNNER_TEMP "SparkyUpdaterIntegration"
+          New-Item -ItemType Directory -Force -Path $temp | Out-Null
+          $installer = Join-Path $temp "placeholder.exe"
+          Set-Content -LiteralPath $installer -Value "test"
+          $executable = Join-Path $temp "SparkyLauncher.exe"
+          $ready = Join-Path $temp "helper.ready"
+          $script = Join-Path $temp "handoff.ps1"
+          $env:TEMP_SCRIPT = $script
+          $env:TEMP_INSTALLER = $installer
+          $env:TEMP_EXE = $executable
+          $env:TEMP_READY = $ready
+          python -c "import os; from pathlib import Path; from self_updater import build_installer_handoff_script; Path(os.environ['TEMP_SCRIPT']).write_text(build_installer_handoff_script(os.environ['TEMP_INSTALLER'], os.environ['TEMP_EXE'], os.environ['RUNNER_TEMP'], 999999, ready_marker=os.environ['TEMP_READY'], test_mode=True), encoding='utf-8-sig')"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile($script, [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) { throw "Generated updater script syntax invalid: $errors" }
+          & (Get-Command pwsh).Source -NoProfile -ExecutionPolicy Bypass -File $script
+          if (!(Test-Path $ready)) { throw "Updater ready marker missing" }
+          $helperLog = Join-Path $temp "update-powershell.log"
+          if (!(Select-String -Path $helperLog -Pattern "TEST MODE completed" -Quiet)) { throw "Updater script did not execute test path" }
+          if (!(Select-String -Path $helperLog -Pattern "Helper finished. Success=True" -Quiet)) { throw "Updater script did not finish successfully" }
+          Write-Host "UPDATER HANDOFF EXECUTION PASSED"
+
       - name: Install Inno Setup
         shell: pwsh
         run: |
@@ -103,6 +129,13 @@ jobs:
           }
 
           Write-Host "INSTALLATION PASSED"
+
+      - name: Verify installed launcher starts and updater reinstalls and restarts it
+        shell: pwsh
+        run: |
+          $target = Join-Path $env:RUNNER_TEMP "SparkyLauncher-QA"
+          $version = python -c "from config import APP_VERSION; print(APP_VERSION)"
+          & ./ci/test-installed-updater.ps1 -Target $target -Installer (Resolve-Path "installer/SparkyLauncher-Setup-$version.exe").Path -Version $version
 
       - name: Uninstallation test
         shell: pwsh
