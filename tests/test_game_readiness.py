@@ -81,6 +81,27 @@ class GameReadinessTests(unittest.TestCase):
             finish.assert_called_once()
             self.assertIn("Недостаточно свободной памяти", cb["setStatus"].call_args.args[0])
 
+    def test_memory_pressure_after_preparation_blocks_launch(self):
+        import sys
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as tmp:
+            cb = {key: Mock() for key in ("setStatus", "setProgress", "setMax")}
+            finish = Mock()
+            enough = SimpleNamespace(available=8*1024**3, total=16*1024**3)
+            low = SimpleNamespace(available=1024**3, total=16*1024**3)
+            with patch.object(game_engine, "GAME_DIR", tmp), \
+                 patch.object(game_engine, "_resolve_profile", return_value=("1.21.11", "vanilla", tmp, 4, "")), \
+                 patch.object(game_engine, "find_java", return_value=(sys.executable, 21)), \
+                 patch("java_runtime.java_major", return_value=21), \
+                 patch.object(game_engine, "_installed_version_id", return_value="1.21.11"), \
+                 patch("psutil.virtual_memory", side_effect=[enough, enough, low]), \
+                 patch("microsoft_auth.get_valid_minecraft_credentials", return_value={}), \
+                 patch.object(game_engine.mclib.command, "get_minecraft_command") as make_command:
+                game_engine.run_minecraft({"active_nick": "Player"}, cb, finish)
+            make_command.assert_not_called()
+            finish.assert_called_once()
+            self.assertIn("Недостаточно свободной памяти", cb["setStatus"].call_args.args[0])
+
     def test_launch_engine_real_child_process_and_confirmed_history(self):
         # Exercise process creation, output collection, exit status and history
         # without downloading Minecraft or requiring a licensed game account.
@@ -106,6 +127,7 @@ class GameReadinessTests(unittest.TestCase):
             options = make_command.call_args.args[2]
             self.assertEqual(options["quickPlayMultiplayer"], "play.example.net:25565")
             self.assertIn("-Xmx4096M", options["jvmArguments"])
+            self.assertIn("-Xms512M", options["jvmArguments"])
             log = Path(tmp) / "logs" / "sparky-launcher-latest.log"
             self.assertIn("Player joined the game", log.read_text(encoding="utf-8"))
             rows = load_connection_history(Path(tmp) / "connection_history.json")

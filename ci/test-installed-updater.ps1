@@ -49,8 +49,12 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Production updater handoff failed' }
     # Let the GUI and its parent exit naturally. Forcing the parent to stop
     # while the GUI is shutting down races with installer replacement.
-    $null = $initial.CloseMainWindow()
-    $deadline = (Get-Date).AddSeconds(45)
+    $initial.Refresh()
+    $closeRequested = $initial.CloseMainWindow()
+    if (!$closeRequested) {
+        throw 'Installed GUI rejected CloseMainWindow; check for blocking modal dialogs'
+    }
+    $deadline = (Get-Date).AddSeconds(75)
     do {
         $remaining = @(Get-LauncherProcesses | Where-Object { $_.Id -in $oldIds })
         if ($remaining.Count -eq 0) { break }

@@ -313,6 +313,15 @@ def run_minecraft(config_data, callbacks, finish_callback):
             stage = "Настройка ресурспаков"
             activate_pack(game_dir, enabled=False)
 
+        # Resource preparation and account refresh can take time. Recalculate
+        # immediately before command creation, not only before installation.
+        stage = "Проверка свободной памяти"
+        final_memory = psutil.virtual_memory()
+        _, final_ram_mb = calculate_ram(requested_ram, final_memory.available, final_memory.total)
+        ram_mb = min(ram_mb, final_ram_mb)
+        ram_gb = round(ram_mb / 1024, 2)
+        options["jvmArguments"] = [f"-Xmx{ram_mb}M", "-Xms512M"]
+
         callbacks["setMax"](100)
         callbacks["setProgress"](100)
         callbacks["setStatus"](f"Запуск Minecraft {minecraft_version}...")
