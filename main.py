@@ -282,7 +282,7 @@ class SparkyLauncher(ctk.CTk):
         ).start()
 
     def _install_launcher_update(self, release):
-        """Download a verified installer, hand it off, and exit for in-place replacement."""
+        """Download a verified installer, confirm the PowerShell helper, then exit."""
         if self._update_install_running or self._closing:
             return
         self._update_install_running = True
@@ -292,34 +292,28 @@ class SparkyLauncher(ctk.CTk):
                 from self_updater import download_launcher_installer, hand_off_to_installer
                 installer = download_launcher_installer(release, TRUSTED_DOWNLOAD_HOSTS)
                 self._write_update_log(f"Установщик скачан и проверен: {installer}")
+                helper_script = hand_off_to_installer(
+                    installer, sys.executable, os.path.dirname(sys.executable),
+                    process_id=os.getpid(),
+                )
+                self._write_update_log(f"PowerShell подтвердил выполнение помощника: {helper_script}")
 
                 def finish():
-                    try:
-                        self._write_update_log("Передача управления установщику началась")
-                        helper_script = hand_off_to_installer(
-                            installer, sys.executable, os.path.dirname(sys.executable),
-                            process_id=os.getpid(),
-                        )
-                        self._write_update_log(f"Помощник обновления запущен: {helper_script}")
-                        self._closing = True
-                        self.destroy()
-                    except Exception as exc:
-                        self._update_install_running = False
-                        self._write_update_log(f"ОШИБКА передачи управления установщику: {type(exc).__name__}: {exc}")
-                        messagebox.showerror(
-                            "Не удалось запустить обновление",
-                            f"Установщик скачан и проверен, но не удалось передать ему управление:\n{exc}\n\n"
-                            "Диагностика: %LOCALAPPDATA%\\SparkyLauncher\\logs\\update-check.log",
-                            parent=self,
-                        )
+                    self._closing = True
+                    self.destroy()
                 self.dispatch_ui(finish)
             except Exception as exc:
-                message = str(exc)
+                message = f"{type(exc).__name__}: {exc}"
+                self._write_update_log(f"ОШИБКА передачи управления: {message}")
+
                 def show_error():
                     self._update_install_running = False
                     messagebox.showerror(
-                        "Ошибка обновления",
-                        f"Обновление не установлено. Текущая версия сохранена.\n\n{message[:500]}",
+                        "Не удалось запустить обновление",
+                        f"Лаунчер не будет закрыт, пока помощник обновления не подтвердит запуск.\\n\\n"
+                        f"{message[:700]}\\n\\n"
+                        "Журналы: %TEMP%\\SparkyLauncherUpdates\\update-handoff.log и "
+                        "powershell-output.log",
                         parent=self,
                     )
                 self.dispatch_ui(show_error)
