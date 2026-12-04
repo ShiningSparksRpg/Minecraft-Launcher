@@ -69,6 +69,22 @@ jobs:
           $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
           if (!(Test-Path $installed)) { throw 'Installed launcher executable missing' }
 
+      - name: Test installer failure and rollback
+        shell: pwsh
+        run: |
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          $before = (Get-FileHash $installed -Algorithm SHA256).Hash
+          $qaDir = Join-Path $env:RUNNER_TEMP 'sparky-failure-installer'
+          New-Item -ItemType Directory -Force $qaDir | Out-Null
+          & ISCC '/DMyAppVersion=1.0.22' '/DSparkyQAFailInstall=1' "/O$qaDir" windows_installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Failure-injection installer compilation failed' }
+          $fault = Join-Path $qaDir 'SparkyLauncher-Setup-1.0.22.exe'
+          $p = Start-Process -FilePath $fault -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -eq 0) { throw 'Injected installer failure unexpectedly succeeded' }
+          if (!(Test-Path $installed)) { throw 'Previous launcher missing after rollback' }
+          if ((Get-FileHash $installed -Algorithm SHA256).Hash -ne $before) { throw 'Rollback hash mismatch' }
+          if (Test-Path "$installed.rollback") { throw 'Rollback backup remains after successful recovery' }
+
       - name: Silent uninstall and verify removal
         shell: pwsh
         run: |
