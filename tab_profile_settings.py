@@ -322,6 +322,7 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(parent, text="🧪 Проверить готовность ПК", width=240, command=self.run_system_check).pack(pady=(5, 5))
         ctk.CTkButton(parent, text="Проверить моды", width=240, command=self.check_mods).pack(pady=5)
         ctk.CTkButton(parent, text="Проверить файлы Minecraft", width=240, command=self.audit_game_files).pack(pady=5)
+        ctk.CTkButton(parent, text="Анализировать последний вылет", width=240, command=self.analyze_last_crash).pack(pady=5)
         ctk.CTkButton(parent, text="📋 Сохранить отчёт диагностики", width=240, command=self.export_diagnostics).pack(pady=(5, 10))
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
@@ -431,6 +432,20 @@ class ProfileAndSettingsTabs:
             messagebox.showwarning("SPARKY · Есть рекомендации", "Критических ошибок нет, но перед игрой проверьте предупреждения.\n\n" + body)
         else:
             messagebox.showerror("SPARKY · Требуется настройка", body)
+
+    def analyze_last_crash(self):
+        from crash_analyzer import analyze_latest_crash
+        try:
+            name, findings = analyze_latest_crash(GAME_DIR)
+            details = "\\n\\n".join(
+                f"{item['category'].upper()}: {item['advice']}" for item in findings
+            )
+            messagebox.showinfo(
+                "Анализ Minecraft",
+                (f"Отчёт: {name}\\n\\n" if name else "") + details
+            )
+        except Exception as exc:
+            messagebox.showerror("Анализ Minecraft", str(exc))
 
     def audit_game_files(self):
         from game_engine import _resolve_profile, _installed_version_id
