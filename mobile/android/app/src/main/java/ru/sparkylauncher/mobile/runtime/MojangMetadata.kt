@@ -20,7 +20,9 @@ data class ClientDescriptor(
 class MojangMetadata(private val fetch: (String) -> ByteArray = ::fetchOfficialMetadata) {
     fun resolve(version: String): ClientDescriptor {
         require(version.matches(Regex("[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")))
-        val manifest = JSONObject(fetch(MANIFEST).toString(Charsets.UTF_8))
+        val manifestBytes = fetch(MANIFEST)
+        require(manifestBytes.size <= MAX_METADATA_BYTES) { "Manifest too large" }
+        val manifest = JSONObject(manifestBytes.toString(Charsets.UTF_8))
         val entries = manifest.getJSONArray("versions")
         val matching = (0 until entries.length()).map { entries.getJSONObject(it) }
             .filter { it.getString("id") == version }
@@ -56,7 +58,7 @@ class MojangMetadata(private val fetch: (String) -> ByteArray = ::fetchOfficialM
 
 private const val MAX_METADATA_BYTES = 8 * 1024 * 1024
 private val metadataHosts = setOf("piston-meta.mojang.com", "launchermeta.mojang.com")
-private fun requireOfficialUrl(url: String, hosts: Set<String>) {
+internal fun requireOfficialUrl(url: String, hosts: Set<String>) {
     val uri = URI(url)
     require(uri.scheme == "https" && uri.host in hosts &&
         uri.userInfo == null && uri.fragment == null && (uri.port == -1 || uri.port == 443))

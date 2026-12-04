@@ -5,6 +5,8 @@ import android.opengl.EGLConfig
 import android.opengl.EGLExt
 import android.opengl.GLES30
 import android.os.Build
+import java.nio.ByteBuffer
+import kotlin.math.abs
 
 /** Create an actual temporary GLES 3 context. This is a hardware probe,
  * not a desktop OpenGL translation layer or a Minecraft renderer. */
@@ -44,9 +46,13 @@ object GraphicsProbe {
             val version = GLES30.glGetString(GLES30.GL_VERSION) ?: "неизвестна"
             GLES30.glClearColor(0.41f, 0.75f, 0.92f, 1f)
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+            val pixels = ByteBuffer.allocateDirect(4)
+            GLES30.glReadPixels(0, 0, 1, 1, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, pixels)
             val error = GLES30.glGetError()
+            val expected = intArrayOf(105, 191, 235, 255)
+            val colorOk = (0..3).all { abs((pixels.get(it).toInt() and 255) - expected[it]) <= 4 }
             return "ABI: $abi\nGPU: $renderer\n$version\nТест GLES: " +
-                if (error == GLES30.GL_NO_ERROR) "пройден" else "ошибка $error"
+                if (error == GLES30.GL_NO_ERROR && colorOk) "пройден (чтение пикселя)" else "ошибка графической проверки"
         } finally {
             if (initialized) {
                 EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
