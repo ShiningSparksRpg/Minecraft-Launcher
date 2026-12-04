@@ -92,7 +92,7 @@ class WorldBackupTests(unittest.TestCase):
             from world_backup import _is_reparse_point as original_check
 
             def mark_junction(path):
-                return Path(path) == junction or original_check(Path(path))
+                return Path(path).resolve() == junction.resolve() or original_check(Path(path))
 
             with patch("world_backup._is_reparse_point", side_effect=mark_junction):
                 with self.assertRaises(BackupError):
