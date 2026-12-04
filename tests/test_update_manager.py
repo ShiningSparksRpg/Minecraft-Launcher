@@ -6,7 +6,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from unittest.mock import patch, MagicMock
-from update_manager import download_verified_package, apply_update_archive
+from update_manager import download_verified_package, apply_update_archive, check_for_updates, _version_key
 from update_manager import verify_release_manifest, UpdateSecurityError, _canonical_payload
 
 
@@ -105,6 +105,55 @@ class UpdateManifestTests(unittest.TestCase):
             release["sha256"] = "0" * 64
             with self.assertRaises(UpdateSecurityError): apply_update_archive(package, root, release, confirmed=True)
             self.assertFalse((root / "app.py").exists())
+
+
+    def test_version_comparison(self):
+        self.assertGreater(_version_key("1.2.0"), _version_key("1.1.9"))
+        self.assertGreater(_version_key("1.2.0"), _version_key("1.2.0-beta"))
+        with self.assertRaises(UpdateSecurityError):
+            _version_key("../bad")
+
+    def test_check_for_updates_rejects_untrusted_manifest_host(self):
+        with self.assertRaises(UpdateSecurityError):
+            check_for_updates("https://evil.example/manifest.json", "1.0.0", "key", {"sparky-monitoring.ru"})
+
+    def test_check_for_updates_returns_only_newer_signed_release(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+        private = Ed25519PrivateKey.generate()
+        public = private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        payload = {"version": "1.1.0", "url": "https://sparky-monitoring.ru/launcher/update.zip",
+                   "sha256": "a" * 64, "size": 12}
+        signature = private.sign(_canonical_payload(payload))
+        envelope = json.dumps({"payload": payload, "signature": base64.b64encode(signature).decode()}).encode()
+        response = MagicMock()
+        response.status_code = 200
+        response.content = envelope
+        response.raise_for_status.return_value = None
+        with patch("update_manager.requests.get", return_value=response):
+            release = check_for_updates("https://sparky-monitoring.ru/launcher/release.json",
+                                        "1.0.0", base64.b64encode(public).decode(),
+                                        {"sparky-monitoring.ru"})
+        self.assertEqual(release["version"], "1.1.0")
+
+    def test_check_for_updates_returns_none_for_current_version(self):
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+        private = Ed25519PrivateKey.generate()
+        public = private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        payload = {"version": "1.0.0", "url": "https://sparky-monitoring.ru/launcher/update.zip",
+                   "sha256": "a" * 64, "size": 12}
+        signature = private.sign(_canonical_payload(payload))
+        envelope = json.dumps({"payload": payload, "signature": base64.b64encode(signature).decode()}).encode()
+        response = MagicMock()
+        response.status_code = 200
+        response.content = envelope
+        response.raise_for_status.return_value = None
+        with patch("update_manager.requests.get", return_value=response):
+            release = check_for_updates("https://sparky-monitoring.ru/launcher/release.json",
+                                        "1.0.0", base64.b64encode(public).decode(),
+                                        {"sparky-monitoring.ru"})
+        self.assertIsNone(release)
 
 
 if __name__ == '__main__':
