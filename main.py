@@ -36,6 +36,8 @@ class SparkyLauncher(ctk.CTk):
         self.config_data = load_config()
         self._ui_queue: queue.Queue = queue.Queue()
         self._closing = False
+        self._friends_service = None
+        self._friends_panel = None
         self._auto_backup_running = False
         self._update_check_running = False
         self._update_install_running = False
@@ -88,6 +90,7 @@ class SparkyLauncher(ctk.CTk):
             ("play", "▶", "Главная"),
             ("addons", "◇", "Моды и дополнения"),
             ("servers", "◎", "Серверы"),
+            ("friends", "♧", "SparkyFriends"),
             ("accounts", "◉", "Аккаунты"),
             ("settings", "⚙", "Настройки"),
         ]
@@ -136,6 +139,10 @@ class SparkyLauncher(ctk.CTk):
         self.tab_play = ctk.CTkFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
         self.tab_addons = self._new_page()
         self.tab_servers = self._new_page()
+        self.tab_friends = self._new_page()
+        ctk.CTkLabel(self.tab_friends,text="SparkyFriends · закрытый локальный тест",text_color=COLORS["text"]).pack(pady=24)
+        ctk.CTkLabel(self.tab_friends,text="Тестовые данные удаляются при выходе. Общение через интернет отключено.",wraplength=550,text_color=COLORS["muted"]).pack(pady=8)
+        ctk.CTkButton(self.tab_friends,text="Начать локальный тест",command=self._open_friends).pack(pady=8)
         self.tab_accounts = ctk.CTkScrollableFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
         self.tab_settings = ctk.CTkScrollableFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
 
@@ -162,6 +169,7 @@ class SparkyLauncher(ctk.CTk):
             "play": self.tab_play,
             "addons": self.tab_addons,
             "servers": self.tab_servers,
+            "friends": self.tab_friends,
             "accounts": self.tab_accounts,
             "settings": self.tab_settings,
         }
@@ -378,6 +386,31 @@ class SparkyLauncher(ctk.CTk):
             if not self._closing:
                 self.after(60000, self._check_scheduled_backups)
 
+    def _open_friends(self):
+        if self._friends_panel is not None:
+            return
+        from social_api.local_service import LocalFriendsService
+        from sparkyfriends_ui import FriendsPanel
+        try:
+            self._friends_service=LocalFriendsService()
+            self._friends_panel=FriendsPanel(self.tab_friends,port=self._friends_service.port)
+        except Exception:
+            if self._friends_service is not None:
+                self._friends_service.close()
+                self._friends_service=None
+            messagebox.showerror("SparkyFriends","Не удалось запустить локальный тест.",parent=self)
+            return
+        for child in self.tab_friends.winfo_children():
+            if child is not self._friends_panel:
+                child.destroy()
+        self._friends_panel.pack(fill="both",expand=True)
+
+    def destroy(self):
+        if self._friends_service is not None:
+            self._friends_service.close()
+            self._friends_service=None
+        super().destroy()
+
     def _on_close(self):
         self._closing = True
         self.destroy()
@@ -387,6 +420,7 @@ class SparkyLauncher(ctk.CTk):
             "play": ("Добро пожаловать на Sparky Launcher 🩵", ""),
             "addons": ("Моды и дополнения", "Персонализируй Minecraft под себя"),
             "servers": ("Каталог серверов", "Находи миры и подключайся к друзьям"),
+            "friends": ("SparkyFriends", "Найди своих. Играй вместе. · Локальный тест"),
             "accounts": ("Игровые аккаунты", "Управляй локальными профилями игрока"),
             "settings": ("Настройки лаунчера", "Производительность, Java и диагностика"),
         }
