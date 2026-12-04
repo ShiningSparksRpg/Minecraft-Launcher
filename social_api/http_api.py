@@ -77,7 +77,7 @@ def make_server(store, port=0):
                     return
                 if method=="GET":
                     q=parse_qs(url.query)
-                    routes={"/me":lambda:store.own_profile(user),"/players":lambda:store.search(user,q.get("q",[""])[0]),"/friends":lambda:store.friends(user),"/notifications":lambda:store.notifications(user),"/parties":lambda:store.parties(user),"/messages":lambda:store.messages(user,int(q["target"][0]))}
+                    routes={"/me":lambda:store.own_profile(user),"/players":lambda:store.search(user,q.get("q",[""])[0]),"/friends":lambda:store.friends(user),"/notifications":lambda:store.notifications(user),"/parties":lambda:store.parties(user),"/parties/invitations":lambda:store.invitations(user),"/messages":lambda:store.messages(user,int(q["target"][0]))}
                     if path in routes:
                         self.respond(200,{"data":routes[path]()})
                         return
@@ -88,7 +88,7 @@ def make_server(store, port=0):
                         if type(value) is not int or value<=0:
                             raise SocialError("Invalid target")
                         return value
-                    routes={"/logout":lambda:store.logout(token),"/profile":lambda:store.profile(user,**d),"/friends/request":lambda:store.request_friend(user,target()),"/friends/remove":lambda:store.remove_friend(user,target()),"/block":lambda:store.block(user,target()),"/report":lambda:store.report(user,target(),d["reason"]),"/notifications/seen":lambda:store.mark_seen(user,d["id"]),"/messages/send":lambda:store.send_message(user,target(),d["phrase"]),"/parties/create":lambda:store.create_party(user,d["mode"]),"/parties/invite":lambda:store.invite_party(user,d["party"],target()),"/parties/join":lambda:store.join_party(user,d["party"]),"/parties/leave":lambda:store.leave_party(user,d["party"])}
+                    routes={"/logout":lambda:store.logout(token),"/profile":lambda:store.profile(user,**d),"/friends/request":lambda:store.request_friend(user,target()),"/friends/remove":lambda:store.remove_friend(user,target()),"/block":lambda:store.block(user,target()),"/report":lambda:store.report(user,target(),d["reason"]),"/notifications/seen":lambda:store.mark_seen(user,d["id"]),"/messages/send":lambda:store.send_message(user,target(),d["phrase"]),"/parties/create":lambda:store.create_party(user,d["mode"]),"/parties/invite":lambda:store.invite_party(user,d["party"],target()),"/parties/join":lambda:store.join_party(user,d["party"]),"/parties/decline":lambda:store.decline_invitation(user,d["party"]),"/parties/leave":lambda:store.leave_party(user,d["party"])}
                     if path in routes:
                         self.respond(200,{"ok":True,"data":routes[path]()})
                         return
