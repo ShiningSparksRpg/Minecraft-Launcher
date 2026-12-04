@@ -55,6 +55,32 @@ class IcePackTests(unittest.TestCase):
         for name in ("beacon.png","anvil.png","brewing_stand.png","smithing.png","loom.png","grindstone.png","cartography_table.png","stonecutter.png"):
             self.assertNotIn(p.CONTAINER_ROOT+name,entries)
 
+    def test_preview_entries_contains_all_generated_gui(self):
+        entries=p.preview_entries()
+        self.assertEqual(list(entries),sorted(entries))
+        self.assertEqual(set(entries),set(p.container_sprites()))
+        self.assertGreaterEqual(len(entries),6)
+        for path,data in entries.items():
+            with Image.open(io.BytesIO(data)) as image:
+                self.assertGreater(image.width,0,path)
+                self.assertGreater(image.height,0,path)
+                self.assertEqual(image.mode,"RGBA",path)
+
+    def test_preview_entries_includes_all_thirteen_local_workstations(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            jar=root/"versions"/p.GAME_VERSION/(p.GAME_VERSION+".jar")
+            jar.parent.mkdir(parents=True)
+            raw=p.png(Image.new("RGBA",(176,166),(100,100,100,255)))
+            with zipfile.ZipFile(jar,"w") as archive:
+                for name in p.COMPLEX_GUI_NAMES:
+                    archive.writestr(p.CONTAINER_ROOT+name,raw)
+            entries=p.preview_entries(root)
+            for name in p.COMPLEX_GUI_NAMES:
+                self.assertIn(p.CONTAINER_ROOT+name,entries)
+            self.assertEqual(len([name for name in p.COMPLEX_GUI_NAMES if p.CONTAINER_ROOT+name in entries]),13)
+            self.assertEqual(jar.read_bytes(),jar.read_bytes())
+
     def test_hud_sprites(self):
         entries=p.pack_entries()
         for name,size in (("hotbar.png",(182,22)),("hotbar_selection.png",(24,23))):
