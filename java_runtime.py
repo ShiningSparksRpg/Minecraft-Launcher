@@ -21,17 +21,23 @@ def java_candidates():
                 continue
             for vendor in ('Eclipse Adoptium', 'Microsoft', 'Java', 'Amazon Corretto', 'Zulu', 'BellSoft'):
                 parent = Path(root) / vendor
-                if parent.is_dir():
-                    for folder in parent.iterdir():
-                        candidates.append(str(folder / 'bin' / 'java.exe'))
+                try:
+                    if parent.is_dir():
+                        for folder in sorted(parent.iterdir(), key=lambda p: p.name.casefold()):
+                            candidates.append(str(folder / 'bin' / 'java.exe'))
+                except OSError:
+                    # An inaccessible vendor directory must not block Java discovery.
+                    continue
     return list(dict.fromkeys(candidates))
 
 
 def java_major(executable):
     """Get major Java version; return None if Java cannot execute."""
     try:
-        result = subprocess.run([executable, '-version'], capture_output=True, text=True,
+        result = subprocess.run([executable, '-version'], capture_output=True, text=True, errors="replace",
                                 timeout=8, check=False, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        if result.returncode != 0:
+            return None
         output = result.stderr + '\n' + result.stdout
         match = re.search(r'version\s+"(?:1\.)?(\d+)(?:[.\-+\"]|$)', output)
         return int(match.group(1)) if match else None

@@ -23,6 +23,8 @@ class MainAndAddonsTabs:
         self.max_progress = 100
         self._launching = False
         self._mod_search_generation = 0
+        self._shader_search_generation = 0
+        self._addon_busy = False
 
 
     def active_game_dir(self):
@@ -282,6 +284,9 @@ class MainAndAddonsTabs:
     def start_launch(self):
         if self._launching:
             return
+        if self._addon_busy:
+            self.update_status("Дождитесь завершения установки дополнений.")
+            return
         self._launching = True
         self.play_button.configure(state="disabled")
         self.update_progress(0)
@@ -439,6 +444,13 @@ class MainAndAddonsTabs:
         threading.Thread(target=worker, daemon=True).start()
 
     def connect_server(self, address):
+        if address:
+            from server_version import parse_server_address
+            try:
+                parse_server_address(address)
+            except ValueError:
+                messagebox.showerror("Сервер", "Некорректный адрес или порт сервера.")
+                return
         self.app.config_data["selected_server_host"] = address
         from config import save_config
         save_config(self.app.config_data)
@@ -527,21 +539,51 @@ class MainAndAddonsTabs:
     def refresh_shaders(self):
         self._clear_list(self.shaders_list)
         q = self.shader_query.get().strip()
-        threading.Thread(target=self._load_shaders_thread, args=(q, self.active_profile_meta()["minecraft_version"]), daemon=True).start()
+        self._shader_search_generation += 1
+        generation = self._shader_search_generation
+        version = self.active_profile_meta()["minecraft_version"]
+        game_dir = self.active_game_dir()
+        threading.Thread(target=self._load_shaders_thread,
+                         args=(q, version, game_dir, generation), daemon=True).start()
 
-    def _load_shaders_thread(self, q, version):
-        for item in search_modrinth_shaders(q, version):
-            self.app.dispatch_ui(lambda i=item: self._add_shader_row(i))
+    def _load_shaders_thread(self, q, version, game_dir, generation):
+        try:
+            items = search_modrinth_shaders(q, version)
+            def render():
+                if generation != self._shader_search_generation or self.active_game_dir() != game_dir:
+                    return
+                for item in items:
+                    self._add_shader_row(item, version, game_dir)
+            self.app.dispatch_ui(render)
+        except Exception as exc:
+            self.app.dispatch_ui(lambda error=str(exc): self.addon_status.configure(text=f"Ошибка поиска: {error}")
+                                 if generation == self._shader_search_generation else None)
 
-    def _add_shader_row(self, item):
+    def _add_shader_row(self, item, version, game_dir):
         row = ctk.CTkFrame(self.shaders_list, fg_color="#FFFFFF", corner_radius=8)
         row.pack(fill="x", pady=4, padx=5)
         ctk.CTkLabel(row, text=item.get("title", "Шейдер"), font=("Arial", 13, "bold")).pack(side="left", padx=10, pady=7)
         ctk.CTkLabel(row, text=item.get("description", "")[:65], text_color="#58788F").pack(side="left", padx=5)
-        ctk.CTkButton(row, text="Установить", width=95, command=lambda pid=item["project_id"]: self._install_shader(pid)).pack(side="right", padx=8, pady=5)
+        ctk.CTkButton(row, text="Установить", width=95, command=lambda pid=item["project_id"], v=version, d=game_dir: self._install_shader(pid, v, d)).pack(side="right", padx=8, pady=5)
 
-    def _install_shader(self, project_id):
-        threading.Thread(target=install_modrinth_shader, args=(project_id, lambda txt: self.app.dispatch_ui(lambda: self.addon_status.configure(text=txt)), self.active_game_dir(), self.active_profile_meta()["minecraft_version"]), daemon=True).start()
+    def _install_shader(self, project_id, version, game_dir):
+        if self._launching or self._addon_busy:
+            self.addon_status.configure(text="Закройте игру или дождитесь завершения установки дополнений.")
+            return
+        if self.active_game_dir() != game_dir or self.active_profile_meta()["minecraft_version"] != version:
+            self.addon_status.configure(text="Сборка изменилась. Повторите поиск шейдеров.")
+            return
+        self._addon_busy = True
+        def status(text):
+            self.app.dispatch_ui(lambda: self.addon_status.configure(text=text))
+        def worker():
+            try:
+                install_modrinth_shader(project_id, status, game_dir, version)
+            except Exception as exc:
+                status(f"Ошибка установки: {exc}")
+            finally:
+                self.app.dispatch_ui(lambda: setattr(self, "_addon_busy", False))
+        threading.Thread(target=worker, daemon=True).start()
 
     def refresh_mods(self):
         self._clear_list(self.mods_list)
@@ -583,8 +625,8 @@ class MainAndAddonsTabs:
         ctk.CTkButton(row, text="Установить", width=95, command=lambda pid=item["project_id"], l=loader, p=profile, d=game_dir: self._install_mod(pid, l, p, d)).pack(side="right", padx=8, pady=6)
 
     def _install_mod(self, project_id, loader, profile, game_dir):
-        if self._launching:
-            self.mods_status.configure(text="Закройте Minecraft перед установкой модов.")
+        if self._launching or self._addon_busy:
+            self.mods_status.configure(text="Закройте игру или дождитесь завершения установки дополнений.")
             return
         if self.active_game_dir() != game_dir or self.active_profile_meta() != profile:
             self.mods_status.configure(text="Сборка изменилась. Повторите поиск модов.")
@@ -592,6 +634,7 @@ class MainAndAddonsTabs:
         if loader != profile["loader"]:
             self.mods_status.configure(text="Выберите загрузчик активной сборки.")
             return
+        self._addon_busy = True
         self.mods_status.configure(text="Загрузка и проверка SHA-512…")
         def worker():
             try:
@@ -599,7 +642,10 @@ class MainAndAddonsTabs:
                 message = f"Установлен: {result['filename']}"
             except Exception as exc:
                 message = f"Ошибка установки: {exc}"
-            self.app.dispatch_ui(lambda: self.mods_status.configure(text=message))
+            def finish():
+                self._addon_busy = False
+                self.mods_status.configure(text=message)
+            self.app.dispatch_ui(finish)
         threading.Thread(target=worker, daemon=True).start()
 
     def refresh_installed_mods(self):
@@ -618,7 +664,7 @@ class MainAndAddonsTabs:
             self.mods_status.configure(text=f"Не удалось прочитать папку модов: {exc}")
 
     def _remove_mod(self, filename, game_dir):
-        if self._launching or self.active_game_dir() != game_dir:
+        if self._launching or self._addon_busy or self.active_game_dir() != game_dir:
             self.mods_status.configure(text="Закройте игру и обновите список модов активной сборки.")
             return
         if not messagebox.askyesno("Удаление мода", f"Удалить {filename}? Игра должна быть закрыта."):

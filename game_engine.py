@@ -183,6 +183,13 @@ def run_minecraft(config_data, callbacks, finish_callback):
         if target_server:
             from server_version import server_profile_id
             server_profile_id(target_server, minecraft_version, loader)
+        # Refuse an impossible launch before downloading large game files.
+        import psutil
+        from memory_manager import calculate_ram
+
+        stage = "Проверка свободной памяти"
+        initial_memory = psutil.virtual_memory()
+        calculate_ram(requested_ram, initial_memory.available, initial_memory.total)
         os.makedirs(game_dir, exist_ok=True)
 
         from java_runtime import required_java_for_version
@@ -205,9 +212,8 @@ def run_minecraft(config_data, callbacks, finish_callback):
         if not target_version:
             target_version = _install_game(minecraft_version, loader, game_dir, callbacks, java_path)
 
-        import psutil
-        from memory_manager import calculate_ram
-
+        # Memory pressure may change during installation, so check again.
+        stage = "Проверка свободной памяти"
         memory = psutil.virtual_memory()
         requested_mb, ram_mb = calculate_ram(
             requested_ram,
@@ -363,6 +369,9 @@ def run_minecraft(config_data, callbacks, finish_callback):
                     )
         except Exception:
             pass
-        callbacks["setStatus"](f"Ошибка: {stage} — {type(exc).__name__} ({getattr(exc, 'winerror', '')})")
+        if stage == "Проверка свободной памяти" and isinstance(exc, RuntimeError):
+            callbacks["setStatus"]("Недостаточно свободной памяти. Закройте лишние программы и повторите запуск.")
+        else:
+            callbacks["setStatus"](f"Ошибка: {stage} — {type(exc).__name__} ({getattr(exc, 'winerror', '')})")
     finally:
         finish_callback()

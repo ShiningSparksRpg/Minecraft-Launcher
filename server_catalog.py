@@ -20,10 +20,13 @@ def list_servers():
 def add_server(name: str, address: str):
     name = str(name).strip()[:60]
     address = str(address).strip().lower()
-    if not name or not HOST_RE.fullmatch(address):
-        raise ValueError("Укажите название и корректный адрес сервера (домен или IP, порт необязателен).")
-    if ":" in address and address.rsplit(":", 1)[1].isdigit() and not 1 <= int(address.rsplit(":", 1)[1]) <= 65535:
-        raise ValueError("Порт должен быть от 1 до 65535.")
+    from server_version import parse_server_address
+    if not name:
+        raise ValueError("Укажите название сервера.")
+    try:
+        parse_server_address(address)
+    except ValueError as exc:
+        raise ValueError("Укажите корректный домен или IPv4-адрес и порт от 1 до 65535.") from exc
     rows = _load()
     if any(x.get("address", "").lower() == address for x in rows):
         raise ValueError("Этот сервер уже добавлен.")
@@ -45,6 +48,8 @@ def toggle_favorite(address: str):
     raise KeyError("Сервер не найден")
 
 def check_server(address: str):
+    from server_version import parse_server_address
+    parse_server_address(address)
     from mcstatus import JavaServer
     status = JavaServer.lookup(address).status()
     return {"online": True, "players": status.players.online, "maximum": status.players.max, "motd": str(status.motd)[:180], "latency": round(status.latency)}
