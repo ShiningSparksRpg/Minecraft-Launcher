@@ -13,7 +13,8 @@ from java_runtime import inspect_java
 from profile_manager import list_profiles, create_profile, delete_profile, export_profile, import_profile
 from microsoft_auth import microsoft_login, list_microsoft_accounts, remove_microsoft_account
 from preflight import run_preflight
-from mod_manager import audit_mods, install_mod, remove_mod
+from mod_manager import audit_mods, install_mod
+from recovery_manager import create_recovery_snapshot, quarantine_mod, recovery_report
 
 
 class ProfileAndSettingsTabs:
@@ -135,19 +136,47 @@ class ProfileAndSettingsTabs:
             filename = selected.get()
             if filename == "Нет установленных модов":
                 return
-            if not messagebox.askyesno("Удалить мод", f"Удалить {filename} из папки mods?", parent=window):
+            if not messagebox.askyesno("Отключить мод", f"Переместить {filename} в карантин? Файл сохранится и его можно будет вернуть.", parent=window):
                 return
             try:
-                remove_mod(game_dir, filename)
+                quarantine_mod(game_dir, filename, confirmed=True)
                 refresh()
             except Exception as exc:
                 messagebox.showerror("Не удалось удалить мод", str(exc), parent=window)
 
+        def analyze_crash():
+            try:
+                report = recovery_report(game_dir)
+                lines = [f"Последний отчёт: {report['report'] or 'не найден'}", "", "РЕЗУЛЬТАТ АНАЛИЗА:"]
+                lines.extend(f"• {item['category']}: {item['advice']}" for item in report["findings"])
+                lines.extend(["", *report["actions"]])
+                listing.configure(state="normal")
+                listing.delete("1.0", "end")
+                listing.insert("1.0", "\\n".join(lines))
+                listing.configure(state="disabled")
+                status.configure(text="Анализ вылета завершён", text_color="#25834A")
+            except Exception as exc:
+                status.configure(text=f"Ошибка анализа: {str(exc)[:180]}", text_color="#B94A48")
+
+        def snapshot():
+            destination = filedialog.asksaveasfilename(parent=window, title="Сохранить резервную копию",
+                                                       defaultextension=".zip",
+                                                       filetypes=[("ZIP archive", "*.zip")])
+            if not destination:
+                return
+            try:
+                create_recovery_snapshot(game_dir, destination)
+                messagebox.showinfo("Резервная копия", "Папки config и mods сохранены.", parent=window)
+            except Exception as exc:
+                messagebox.showerror("Ошибка резервной копии", str(exc), parent=window)
+
         actions = ctk.CTkFrame(window, fg_color="transparent")
-        actions.pack(pady=(4, 16))
+        actions.pack(pady=(4, 8))
         ctk.CTkButton(actions, text="Добавить JAR", command=add_mod).pack(side="left", padx=5)
         ctk.CTkButton(actions, text="Проверить", command=refresh).pack(side="left", padx=5)
-        ctk.CTkButton(actions, text="Удалить выбранный", fg_color="#B94A48", command=delete_mod).pack(side="left", padx=5)
+        ctk.CTkButton(actions, text="Анализ вылета", command=analyze_crash).pack(side="left", padx=5)
+        ctk.CTkButton(actions, text="В карантин", fg_color="#B07824", command=delete_mod).pack(side="left", padx=5)
+        ctk.CTkButton(window, text="Создать резервную копию config + mods", command=snapshot).pack(pady=(0, 14))
         refresh()
 
     def refresh_microsoft_accounts(self):
