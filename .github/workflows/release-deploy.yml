@@ -33,6 +33,18 @@ jobs:
         run: |
           python -m compileall -q .
           python -m pytest tests -v --junitxml=test-results.xml
+      - name: Validate PowerShell updater handoff syntax
+        shell: pwsh
+        run: |
+          python -c "from pathlib import Path; from self_updater import build_installer_handoff_script; Path('handoff-test.ps1').write_text(build_installer_handoff_script(r'C:\Temp\Setup.exe', r'C:\Program Files\Sparky Launcher\SparkyLauncher.exe', r'C:\Program Files\Sparky Launcher', 1234), encoding='utf-8-sig')"
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PWD "handoff-test.ps1"), [ref]$tokens, [ref]$errors) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Host $_ }
+            throw "Generated updater PowerShell script has syntax errors"
+          }
+          Remove-Item handoff-test.ps1
       - name: Install Inno Setup
         shell: pwsh
         run: |
