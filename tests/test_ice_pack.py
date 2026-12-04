@@ -58,8 +58,9 @@ class IcePackTests(unittest.TestCase):
     def test_preview_entries_contains_all_generated_gui(self):
         entries=p.preview_entries()
         self.assertEqual(list(entries),sorted(entries))
-        self.assertEqual(set(entries),set(p.container_sprites()))
-        self.assertGreaterEqual(len(entries),6)
+        expected=set(p.container_sprites()) | set(p.settings_sprites()) | set(p.hud_sprites())
+        self.assertEqual(set(entries),expected)
+        self.assertGreaterEqual(len(entries),10)
         for path,data in entries.items():
             with Image.open(io.BytesIO(data)) as image:
                 self.assertGreater(image.width,0,path)
