@@ -252,7 +252,51 @@ def container_sprites():
         CONTAINER_ROOT+"smoker.png":furnace,
     }
 
-def pack_entries():
+COMPLEX_GUI_NAMES = ("beacon.png", "anvil.png", "brewing_stand.png",
+                     "smithing.png", "cartography_table.png", "grindstone.png",
+                     "loom.png", "stonecutter.png", "hopper.png", "dispenser.png",
+                     "enchanting_table.png", "horse.png", "villager2.png")
+
+def recolor_container(data):
+    """Tint neutral pixels while retaining exact alpha, geometry and colored icons."""
+    with Image.open(BytesIO(data)) as source:
+        if source.size != (256, 256):
+            raise ValueError("Unexpected container atlas dimensions")
+        image = source.convert("RGBA")
+    pixels = []
+    for r,g,b,a in image.getdata():
+        if a and max(r,g,b)-min(r,g,b) <= 8:
+            v = (r+g+b)//3
+            # Preserve dark outlines and light highlights, with a cool blue tint.
+            pixels.append((round(v*.88), min(255,round(v*.96+4)), min(255,round(v*1.04+12)), a))
+        else:
+            pixels.append((r,g,b,a))
+    image.putdata(pixels)
+    return png(image)
+
+def local_container_sprites(game_dir):
+    """Use only the selected instance's local vanilla client; no network or JAR writes."""
+    root=Path(game_dir).resolve()
+    jar=root/"versions"/GAME_VERSION/(GAME_VERSION+".jar")
+    if not jar.is_file() or not jar.resolve().is_relative_to(root):
+        return {}
+    entries={}
+    with zipfile.ZipFile(jar) as archive:
+        for name in COMPLEX_GUI_NAMES:
+            path=CONTAINER_ROOT+name
+            try:
+                info=archive.getinfo(path)
+            except KeyError:
+                continue
+            if info.file_size > 1024*1024:
+                continue
+            try:
+                entries[path]=recolor_container(archive.read(info))
+            except (ValueError, OSError):
+                continue
+    return entries
+
+def pack_entries(game_dir=None):
     metadata={"pack":{"description":"Sparky resurspack",
                       "min_format":list(PACK_FORMAT),"max_format":list(PACK_FORMAT)}}
     entries={"pack.mcmeta":json.dumps(metadata,ensure_ascii=False).encode("utf-8"),
@@ -267,14 +311,16 @@ def pack_entries():
     entries.update(settings_sprites())
     entries.update(hud_sprites())
     entries.update(container_sprites())
+    if game_dir is not None:
+        entries.update(local_container_sprites(game_dir))
     entries.update(panorama_faces())
     return entries
 
 
-def build_pack():
+def build_pack(game_dir=None):
     stream=BytesIO()
     with zipfile.ZipFile(stream,"w",compression=zipfile.ZIP_DEFLATED) as z:
-        for name,data in sorted(pack_entries().items()):
+        for name,data in sorted(pack_entries(game_dir).items()):
             info=zipfile.ZipInfo(name,date_time=(2026,1,1,0,0,0))
             info.compress_type=zipfile.ZIP_DEFLATED
             z.writestr(info,data)
@@ -292,7 +338,7 @@ def install_pack(game_dir, minecraft_version, *, expected_previous_sha256=None):
         raise ValueError("Небезопасный путь к папке ресурспаков.")
     folder.mkdir(exist_ok=True)
     target=folder/PACK_NAME
-    data=build_pack()
+    data=build_pack(root)
     if target.is_symlink():
         raise ValueError("Небезопасный путь к файлу ресурспака.")
     previous = None
