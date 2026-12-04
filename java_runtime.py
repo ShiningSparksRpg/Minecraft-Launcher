@@ -32,17 +32,22 @@ def java_candidates():
 
 
 def java_major(executable):
-    """Get major Java version; return None if Java cannot execute."""
-    try:
-        result = subprocess.run([executable, '-version'], capture_output=True, text=True, errors="replace",
-                                timeout=8, check=False, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    """Probe Java, retrying once with a longer deadline after a cold-start timeout."""
+    for timeout in (8, 25):
+        try:
+            result = subprocess.run([executable, '-version'], capture_output=True, text=True,
+                                    errors="replace", timeout=timeout, check=False,
+                                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        except subprocess.TimeoutExpired:
+            continue
+        except OSError:
+            return None
         if result.returncode != 0:
             return None
-        output = result.stderr + '\n' + result.stdout
+        output = (result.stderr or "") + '\n' + (result.stdout or "")
         match = re.search(r'version\s+"(?:1\.)?(\d+)(?:[.\-+\"]|$)', output)
         return int(match.group(1)) if match else None
-    except (OSError, subprocess.TimeoutExpired):
-        return None
+    return None
 
 
 def find_java(min_major=21, max_major=None):
