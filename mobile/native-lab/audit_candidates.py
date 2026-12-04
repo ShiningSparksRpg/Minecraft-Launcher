@@ -1,4 +1,5 @@
 """Inspect pinned third-party Android runtime candidates, never package them in APKs."""
+import argparse
 import hashlib
 import json
 import pathlib
@@ -71,53 +72,99 @@ def extract_runtime(archive, target):
     return roots[0]
 
 
-report = {"status": LOCK["status"], "runtime": {}, "lwjgl": []}
-for asset in LOCK["runtime"]["assets"]:
-    abi = asset["abi"]
-    target = WORK / asset["name"]
-    url = ("https://github.com/" + LOCK["runtime"]["repository"] + "/releases/download/"
-           + LOCK["runtime"]["release"] + "/" + asset["name"])
-    download(url, target, asset["bytes"])
-    if hashlib.file_digest(target.open("rb"), "sha256").hexdigest() != asset["sha256"]:
-        raise ValueError("Runtime release hash mismatch")
-    jre = extract_runtime(target, WORK / abi)
-    release = (jre / "release").read_text(encoding="utf-8")
-    if not any(line.startswith('JAVA_VERSION="21') for line in release.splitlines()):
-        raise ValueError("Not Java 21")
-    libs = {}
-    for library in jre.rglob("*.so"):
-        if library.is_file() and not library.is_symlink():
-            libs[str(library.relative_to(jre))] = elf(library.read_bytes(), MACHINES[abi])
-    executable = jre / "bin" / "java"
-    report["runtime"][abi] = {
-        "release": release[:12000], "root": str(jre), "java_executable": executable.is_file(),
-        "libraries": libs, "all_libraries_aligned_16k": all(v["aligned_16k"] for v in libs.values())}
-    print(abi, "verified runtime", len(libs), "native libraries; 16 KiB:",
-          report["runtime"][abi]["all_libraries_aligned_16k"])
-    if abi == "x86_64":
-        (OUT / "emulator-jre-path.txt").write_text(str(jre))
-for artifact in LOCK["lwjgl"]["artifacts"]:
-    path = artifact["path"]
-    target = WORK / (path.replace("/", "_"))
-    url = ("https://raw.githubusercontent.com/" + LOCK["lwjgl"]["repository"] + "/"
-           + LOCK["lwjgl"]["commit"] + "/" + path)
-    download(url, target, artifact["bytes"])
-    data = target.read_bytes()
-    blob = hashlib.sha1(("blob " + str(len(data)) + "\0").encode() + data).hexdigest()
-    if blob != artifact["gitBlob"]:
-        raise ValueError("LWJGL git blob identity mismatch")
-    item = {"path": path, "sha256": hashlib.sha256(data).hexdigest(), "native_libraries": {}}
-    with zipfile.ZipFile(target) as archive:
-        if len(archive.infolist()) > 10000 or sum(i.file_size for i in archive.infolist()) > 512*1024**2:
-            raise ValueError("LWJGL archive exceeds budget")
-        for entry in archive.infolist():
-            parts = entry.filename.split("/")
-            if len(parts) == 3 and parts[0] == "jni" and parts[1] in MACHINES and parts[2].endswith(".so"):
-                item["native_libraries"][entry.filename] = elf(archive.read(entry), MACHINES[parts[1]])
-        if path.endswith(".aar") and not item["native_libraries"]:
-            raise ValueError("No supported Android native libraries in AAR")
-        if path.endswith(".jar") and "org/lwjgl/Version.class" not in archive.namelist():
-            raise ValueError("Missing LWJGL version class")
-    report["lwjgl"].append(item)
-    print("verified", path, len(item["native_libraries"]), "Android native libraries")
-(OUT / "candidate-report.json").write_text(json.dumps(report, indent=2))
+def audit_runtime():
+    report = {"status": LOCK["status"], "runtime": {}}
+    for asset in LOCK["runtime"]["assets"]:
+        abi = asset["abi"]
+        target = WORK / asset["name"]
+        url = ("https://github.com/" + LOCK["runtime"]["repository"] + "/releases/download/"
+               + LOCK["runtime"]["release"] + "/" + asset["name"])
+        download(url, target, asset["bytes"])
+        with target.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != asset["sha256"]:
+                raise ValueError("Runtime release hash mismatch")
+        jre = extract_runtime(target, WORK / abi)
+        release = (jre / "release").read_text(encoding="utf-8")
+        if not any(line.startswith('JAVA_VERSION="21') for line in release.splitlines()):
+            raise ValueError("Not Java 21")
+        libs = {}
+        for library in jre.rglob("*.so"):
+            if library.is_file() and not library.is_symlink():
+                libs[str(library.relative_to(jre))] = elf(library.read_bytes(), MACHINES[abi])
+        executable = jre / "bin" / "java"
+        report["runtime"][abi] = {
+            "release": release[:12000], "root": str(jre), "java_executable": executable.is_file(),
+            "libraries": libs, "all_libraries_aligned_16k": all(v["aligned_16k"] for v in libs.values())}
+        (OUT / "runtime-report.json").write_text(json.dumps(report, indent=2))
+        print(abi, "verified runtime", len(libs), "native libraries; 16 KiB:",
+              report["runtime"][abi]["all_libraries_aligned_16k"])
+        if abi == "x86_64":
+            (OUT / "emulator-jre-path.txt").write_text(str(jre))
+
+
+def audit_lwjgl():
+    report = {"status": LOCK["status"], "lwjgl": []}
+    failures = []
+    for artifact in LOCK["lwjgl"]["artifacts"]:
+        path = artifact["path"]
+        target = WORK / path.replace("/", "_")
+        url = ("https://raw.githubusercontent.com/" + LOCK["lwjgl"]["repository"] + "/"
+               + LOCK["lwjgl"]["commit"] + "/" + path)
+        download(url, target, artifact["bytes"])
+        data = target.read_bytes()
+        blob = hashlib.sha1(("blob " + str(len(data)) + "\0").encode() + data).hexdigest()
+        if blob != artifact["gitBlob"]:
+            raise ValueError("LWJGL git blob identity mismatch")
+        item = {"path": path, "sha256": hashlib.sha256(data).hexdigest(),
+                "native_libraries": {}, "native_entries": [], "other_elf": [],
+                "version_class": False, "errors": []}
+        with zipfile.ZipFile(target) as archive:
+            entries = archive.infolist()
+            if len(entries) > 10000 or sum(i.file_size for i in entries) > 512*1024**2:
+                raise ValueError("LWJGL archive exceeds budget")
+            item["version_class"] = "org/lwjgl/Version.class" in archive.namelist()
+            item["entry_sample"] = archive.namelist()[:100]
+            for entry in entries:
+                if entry.is_dir() or not entry.filename.endswith(".so"):
+                    continue
+                item["native_entries"].append(entry.filename)
+                data = archive.read(entry)
+                if len(data) < 64 or data[:6] != b"\x7fELF\x02\x01":
+                    item["other_elf"].append(entry.filename)
+                    continue
+                machine = struct.unpack_from("<H", data, 18)[0]
+                abi = next((name for name, value in MACHINES.items() if value == machine), None)
+                if abi is None:
+                    item["other_elf"].append(entry.filename)
+                    continue
+                parts = pathlib.PurePosixPath(entry.filename).parts
+                # Accept conventional AAR/Prefab or Android-identified paths.
+                # Architecture alone does not establish Android compatibility.
+                android_path = any(part in (abi, "android." + abi, "android-" + abi)
+                                   for part in parts[:-1])
+                info = elf(data, machine)
+                info["android_abi_path"] = android_path
+                item["native_libraries"][entry.filename] = info
+            if path.endswith(".aar") and not any(
+                    v["android_abi_path"] for v in item["native_libraries"].values()):
+                item["errors"].append("No supported native libraries in recognized Android ABI paths")
+            if path.endswith(".jar") and not item["version_class"]:
+                item["errors"].append("Missing LWJGL version class")
+        report["lwjgl"].append(item)
+        (OUT / "lwjgl-report.json").write_text(json.dumps(report, indent=2))
+        print("verified git blob:", path)
+        print("native entries:", json.dumps(item["native_entries"]))
+        print("archive sample:", json.dumps(item["entry_sample"]))
+        failures.extend(path + ": " + error for error in item["errors"])
+    if failures:
+        raise ValueError("; ".join(failures))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("component", choices=("runtime", "lwjgl"))
+    args = parser.parse_args()
+    if args.component == "runtime":
+        audit_runtime()
+    else:
+        audit_lwjgl()
