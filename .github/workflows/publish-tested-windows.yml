@@ -1,0 +1,64 @@
+name: Sparky Launcher Publish Tested Windows
+on:
+  push:
+    branches: ['publish-windows-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparky-windows-public-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate approved source and retrieve exact successful QA artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          lock=deployment/approved-windows-release.json
+          source="$(jq -er .source_commit "$lock")"
+          version="$(jq -er .version "$lock")"
+          test "$GITHUB_REF_NAME" = "publish-windows-$version"
+          git merge-base --is-ancestor "$source" HEAD
+          git diff --name-only "$source" HEAD | python -c 'import sys; allowed={"deployment/approved-windows-release.json","deployment/publish_tested_release.py",".github/workflows/publish-tested-windows.yml"}; assert set(sys.stdin.read().splitlines()) <= allowed'
+          run="$(jq -er .qa_run_id "$lock")"
+          artifact="$(jq -er .artifact_id "$lock")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > qa-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > qa-artifact.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > tested-qa.zip
+          python deployment/publish_tested_release.py prepare
+      - name: Preserve previous signed manifest and installer before activation
+        run: python deployment/publish_tested_release.py backup
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SparkyLauncher-Previous-Release-Backup
+          path: rollback/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Upload exact tested release via existing restricted SFTP
+        env:
+          SPARKY_DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
+          SPARKY_DEPLOY_KNOWN_HOSTS: ${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$SPARKY_DEPLOY_KEY"
+          test -n "$SPARKY_DEPLOY_KNOWN_HOSTS"
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$SPARKY_DEPLOY_KEY" > "$HOME/.ssh/sparky_deploy"
+          printf '%s\n' "$SPARKY_DEPLOY_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/sparky_deploy" "$HOME/.ssh/known_hosts"
+          trap 'rm -f "$HOME/.ssh/sparky_deploy"' EXIT
+          archive="release-$(date -u +%Y%m%dT%H%M%SZ)-$GITHUB_RUN_ID.zip"
+          { printf 'put %s %s\n' "$GITHUB_WORKSPACE/release/release.zip" "/incoming/$archive.part"; printf 'rename %s %s\n' "/incoming/$archive.part" "/incoming/$archive"; printf 'bye\n'; } |
+            sftp -b - -i "$HOME/.ssh/sparky_deploy" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" sparky-deploy@193.232.53.40
+      - name: Verify signed public update and preserved previous installer
+        run: python deployment/publish_tested_release.py verify
