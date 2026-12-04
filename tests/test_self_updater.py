@@ -48,7 +48,8 @@ class SelfUpdaterTests(unittest.TestCase):
         code = source.read_text(encoding="utf-8")
         self.assertIn('shutil.which("powershell.exe")', code)
         self.assertIn('log_path = folder / "update.log"', code)
-        self.assertIn("stdout=log_stream, stderr=subprocess.STDOUT", code)
+        self.assertIn("stdin=subprocess.DEVNULL, stdout=log_stream,", code)
+        self.assertIn("stderr=subprocess.STDOUT", code)
         self.assertIn("HANDOFF ERROR:", code)
     def test_handoff_uses_valid_python_newline_literals(self):
         source = Path(__file__).resolve().parents[1] / "self_updater.py"
@@ -71,8 +72,8 @@ class SelfUpdaterTests(unittest.TestCase):
         code = source.read_text(encoding="utf-8")
         self.assertIn(r'newline="\n"', code)
         self.assertNotIn(r'newline="\\n"', code)
-        self.assertIn(r'log_stream.write("\nPython handoff starting', code)
-        self.assertNotIn(r'log_stream.write("\\nPython handoff starting', code)
+        self.assertIn(r'log_stream.write("PowerShell output follows\n")', code)
+        self.assertNotIn(r'log_stream.write("PowerShell output follows\\n")', code)
 
     def test_update_check_reports_success_and_failure_to_user(self):
         source = Path(__file__).resolve().parents[1] / "main.py"
