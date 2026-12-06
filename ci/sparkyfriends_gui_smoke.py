@@ -55,6 +55,23 @@ class FriendsGuiSmoke(unittest.TestCase):
             window.destroy()
             self.close_root(root)
 
+    def test_expired_session_returns_to_login(self):
+        from urllib.error import HTTPError
+        root=ctk.CTk()
+        root.withdraw()
+        window=FriendsWindow(root)
+        try:
+            window.token="synthetic-expired-token"
+            with patch.object(window,"api",side_effect=HTTPError(
+                    "http://127.0.0.1/me",401,"Unauthorized",{},None)):
+                window.request_async("/me",None,lambda result:self.fail("Unexpected success"))
+                self.drain(root,window)
+                self.assertIsNone(window.token)
+                self.assertIn("Сессия завершена",window.status.cget("text"))
+        finally:
+            window.destroy()
+            self.close_root(root)
+
     def test_window_and_cards(self):
         root=ctk.CTk()
         root.withdraw()
