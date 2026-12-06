@@ -123,3 +123,9 @@ class InstallationAuditTests(unittest.TestCase):
         issues = audit_installation(self.root, self.version)
         self.assertIn("Некорректная контрольная сумма основного JAR-файла", issues)
         self.assertIn("Некорректная контрольная сумма библиотеки: test.jar", issues)
+
+    def test_windows_style_unsafe_library_paths_on_every_platform(self):
+        for relative in (r"C:\outside.jar", r"..\outside.jar", r"\outside.jar", "lib.jar:stream"):
+            with self.subTest(relative=relative):
+                self.write_metadata({"libraries": [{"downloads": {"artifact": {"path": relative}}}]})
+                self.assertIn("Обнаружен небезопасный путь библиотеки", audit_installation(self.root, self.version))
