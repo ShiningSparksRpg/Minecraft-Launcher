@@ -130,11 +130,11 @@ def mascot_badge(side):
 
 def branded_title():
     image=Image.new("RGBA",(1024,256))
-    image.alpha_composite(mascot_badge(148),(12,9))
+    image.alpha_composite(mascot_badge(116),(48,4))
     d=ImageDraw.Draw(image)
-    for label, y, size in (("SPARKY",2,108),("LAUNCHER",103,51)):
+    for label, y, size in (("SPARKY",0,91),("LAUNCHER",84,34)):
         font=ImageFont.load_default(size=size)
-        d.text((188,y+5),label,font=font,fill="#24577D",stroke_width=5,stroke_fill="#143C60")
+        d.text((188,y+4),label,font=font,fill="#24577D",stroke_width=5,stroke_fill="#143C60")
         d.text((188,y),label,font=font,fill="#E4F6FF",stroke_width=3,stroke_fill="#2D70A5")
     return png(image)
 
