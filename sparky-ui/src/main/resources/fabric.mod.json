@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "sparky_ui",
+  "version": "0.1.0",
+  "name": "Sparky UI",
+  "description": "Client-only Sparky Minecraft menus",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "ru.sparky.client.SparkyUi"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
