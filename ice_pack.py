@@ -265,7 +265,8 @@ def recolor_container(data):
             raise ValueError("Unexpected container atlas dimensions")
         image = source.convert("RGBA")
     pixels = []
-    for r,g,b,a in image.getdata():
+    read_pixels = getattr(image, "get_flattened_data", None)
+    for r,g,b,a in (read_pixels() if read_pixels is not None else image.getdata()):
         if a and max(r,g,b)-min(r,g,b) <= 8:
             v = (r+g+b)//3
             # Preserve dark outlines and light highlights, with a cool blue tint.
@@ -277,9 +278,19 @@ def recolor_container(data):
 
 def local_container_sprites(game_dir):
     """Use only the selected instance's local vanilla client; no network or JAR writes."""
-    root=Path(game_dir).resolve()
-    jar=root/"versions"/GAME_VERSION/(GAME_VERSION+".jar")
-    if not jar.is_file() or not jar.resolve().is_relative_to(root):
+    selected=Path(game_dir)
+    try:
+        if _is_reparse(selected):
+            return {}
+        root=selected.resolve()
+        jar=root
+        for part in ("versions", GAME_VERSION, GAME_VERSION+".jar"):
+            jar=jar/part
+            if _is_reparse(jar):
+                return {}
+        if not jar.is_file() or not jar.resolve().is_relative_to(root):
+            return {}
+    except (OSError, RuntimeError):
         return {}
     entries={}
     try:
@@ -287,8 +298,12 @@ def local_container_sprites(game_dir):
     except (OSError, zipfile.BadZipFile):
         return {}
     with archive:
+        from collections import Counter
+        counts = Counter(archive.namelist())
         for name in COMPLEX_GUI_NAMES:
             path=CONTAINER_ROOT+name
+            if counts[path] != 1:
+                continue
             try:
                 info=archive.getinfo(path)
             except KeyError:
