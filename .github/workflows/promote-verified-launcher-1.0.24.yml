@@ -1,0 +1,253 @@
+name: Promote verified Sparky Launcher 1.0.24
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/promote-verified-launcher-1.0.24.yml'
+      - 'deployment/requests/promote-1.0.24.json'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Activate verified release after automatic QA gates'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparky-launcher-promotion
+  cancel-in-progress: false
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      GH_TOKEN: ${{ github.token }}
+      QA_RUN: '47693062976'
+      QA_COMMIT: dd739ef7da4041a35426c3003cec9844839ad8f7
+      QA_ARTIFACT: '16006207146'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dd739ef7da4041a35426c3003cec9844839ad8f7
+          persist-credentials: false
+      - name: Verify provenance and download exact tested artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QA_RUN" | jq -e --arg sha "$QA_COMMIT" '.head_sha == $sha and .conclusion == "success" and  .workflow_id == 442960336 and .event == "push" and .head_branch == "qa/sparky-1.0.24-background" and .head_repository.full_name == "ShiningSparksRpg/Minecraft-Launcher"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QA_RUN/jobs" > verified-jobs.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          jobs=json.loads(Path("verified-jobs.json").read_text())["jobs"]
+          for name in ("fabric-build", "launcher-tests", "Windows client build and install QA"):
+              matching=[j for j in jobs if j["name"]==name]
+              assert len(matching)==1 and matching[0]["status"]=="completed" and matching[0]["conclusion"]=="success", name
+          windows=next(j for j in jobs if j["name"]=="Windows client build and install QA")
+          upgrades=[s for s in windows["steps"] if s["name"]=="Upgrade signed public 1.0.23 to the exact 1.0.24 candidate"]
+          assert len(upgrades)==1 and upgrades[0]["conclusion"]=="success"
+          PY
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$QA_ARTIFACT" | jq -e --arg sha "$QA_COMMIT" '.expired == false and .workflow_run.head_sha == $sha and .workflow_run.id == 47693062976 and .digest == "sha256:2b8f779ec3e33f3db95825d5ef285a080cf915354d43986ebfaa074c60f714be" and .name == "SparkyLauncher-1.0.24-Windows-QA"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$QA_ARTIFACT/zip" > tested.zip
+          echo '2b8f779ec3e33f3db95825d5ef285a080cf915354d43986ebfaa074c60f714be  tested.zip' | sha256sum -c
+          mkdir stage
+          unzip -p tested.zip dist/SparkyLauncher.exe > stage/SparkyLauncher.exe
+          unzip -p tested.zip installer/SparkyLauncher-Setup-1.0.24.exe > stage/SparkyLauncher-Setup-1.0.24.exe
+          cd stage
+          printf '%s\n' '0bb9278e5d639ec6786224f3b0f2baea98ca72d041bd129ea59f59b478bd16c1  SparkyLauncher.exe' '2d14eb439668f6455699f3db5c4f505b9e51f8d9dfff14a1b09ad5f78c918c1d  SparkyLauncher-Setup-1.0.24.exe' > SHA256SUMS
+          sha256sum -c SHA256SUMS
+          jq -n --arg commit "$QA_COMMIT" --arg run_id "$QA_RUN" '{version:"1.0.24",commit:$commit,run_id:$run_id}' > release-meta.json
+          zip -q ../release.zip SparkyLauncher.exe SparkyLauncher-Setup-1.0.24.exe SHA256SUMS release-meta.json
+          cd ..
+          python -c 'from pathlib import Path; import tempfile; from deployment.deploy_release import safe_extract; t=tempfile.TemporaryDirectory(); safe_extract(Path("release.zip"),Path(t.name)); t.cleanup()'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Verified-promotion-bundle
+          path: release.zip
+          if-no-files-found: error
+  preflight:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dd739ef7da4041a35426c3003cec9844839ad8f7
+          persist-credentials: false
+      - name: Read and verify existing public release without changing it
+        run: |
+          python - <<'PY'
+          import json,re
+          from deployment.verify_public_release import fetch,verify_signature,verify_once,MANIFEST_URL
+          key="BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg="
+          envelope=json.loads(fetch(MANIFEST_URL))
+          verify_signature(envelope["payload"],envelope["signature"],key)
+          version=envelope["payload"]["version"]
+          if version != "1.0.23":
+              raise SystemExit("Expected signed public baseline 1.0.23")
+          print(json.dumps(verify_once(version,key)))
+          PY
+      - name: Read-only SFTP authentication check
+        env:
+          DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_KEY"
+          test -n "$KNOWN_HOSTS"
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          printf 'cd /incoming\npwd\nbye\n' | sftp -b - -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" sparky-deploy@193.232.53.40
+  upgrade:
+    needs: [prepare, preflight]
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dd739ef7da4041a35426c3003cec9844839ad8f7
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-promotion-bundle
+      - name: Verify signed public baseline and candidate bytes
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Dependencies failed' }
+          python -c "import json; from pathlib import Path; from self_updater import *; from deployment.verify_public_release import fetch; import hashlib; data=fetch('https://sparky-monitoring.ru/launcher/releases/1.0.23/SparkyLauncher-Setup-1.0.23.exe',90); assert hashlib.sha256(data).hexdigest()=='66903eeb3de33478a5ebca720508140ddaca495baf073d22e3da11e2b02fa413'; Path('baseline.exe').write_bytes(data)"
+          if ($LASTEXITCODE -ne 0) { throw 'Public baseline download or digest failed' }
+          Expand-Archive -Path release.zip -DestinationPath candidate
+          if ((Get-FileHash candidate/SparkyLauncher-Setup-1.0.24.exe).Hash.ToLowerInvariant() -ne '2d14eb439668f6455699f3db5c4f505b9e51f8d9dfff14a1b09ad5f78c918c1d') { throw 'Candidate installer mismatch' }
+          if ((Get-FileHash candidate/SparkyLauncher.exe).Hash.ToLowerInvariant() -ne '0bb9278e5d639ec6786224f3b0f2baea98ca72d041bd129ea59f59b478bd16c1') { throw 'Candidate EXE mismatch' }
+      - name: Install public 1.0.23 and upgrade to exact 1.0.24
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath (Resolve-Path baseline.exe) -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Baseline install failed' }
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          if ((Get-FileHash $installed).Hash.ToLowerInvariant() -ne 'fdc07659e7f5a4d41bf444afbf2bfdb9ea011ba30a25d3c11882accd281c6b91') { throw 'Baseline EXE mismatch' }
+          try {
+            python -m ci.sparkyfriends_update_handoff candidate/SparkyLauncher-Setup-1.0.24.exe candidate/SparkyLauncher.exe
+            if ($LASTEXITCODE -ne 0) { throw 'Cross-version update failed' }
+          } finally {
+            Get-Process -Name SparkyLauncher -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+          if ((Get-FileHash $installed).Hash.ToLowerInvariant() -ne '0bb9278e5d639ec6786224f3b0f2baea98ca72d041bd129ea59f59b478bd16c1') { throw 'Updated EXE mismatch' }
+          $p = Start-Process -FilePath $installed -ArgumentList '--qa-friends' -PassThru
+          if (!$p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw 'Updated client QA timed out' }
+          if ($p.ExitCode -ne 0) { throw 'Updated client QA failed' }
+  authorization:
+    needs: [prepare, preflight, upgrade]
+    runs-on: ubuntu-latest
+    outputs:
+      approved_request: ${{ steps.request.outputs.request }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: request
+        name: Validate explicit release request and automatic release policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MANUAL_PUBLISH: ${{ inputs.publish }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$MANUAL_PUBLISH" == true ]]; then
+            requested=true
+          elif [[ "$GITHUB_EVENT_NAME" == push ]] && [[ -f deployment/requests/promote-1.0.24.json ]]; then
+            # The existing explicit request remains valid after a workflow-only
+            # retry. Immutable target and signed baseline checks prevent duplicates.
+            jq -e '.version == "1.0.24" and .artifact_id == 16006207146 and .installer_sha256 == "2d14eb439668f6455699f3db5c4f505b9e51f8d9dfff14a1b09ad5f78c918c1d" and .qa_run == 47693062976 and .qa_commit == "dd739ef7da4041a35426c3003cec9844839ad8f7" and .archive_sha256 == "2b8f779ec3e33f3db95825d5ef285a080cf915354d43986ebfaa074c60f714be" and .exe_sha256 == "0bb9278e5d639ec6786224f3b0f2baea98ca72d041bd129ea59f59b478bd16c1"' deployment/requests/promote-1.0.24.json
+            requested=true
+          else
+            echo 'request=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/environments/launcher-production" | jq -e '.name == "launcher-production" and (.protection_rules | type == "array")'
+          echo 'request=true' >> "$GITHUB_OUTPUT"
+  publish:
+    needs: [prepare, preflight, upgrade, authorization]
+    if: needs.authorization.outputs.approved_request == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: launcher-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: dd739ef7da4041a35426c3003cec9844839ad8f7
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-promotion-bundle
+      - name: Verify deployment environment and exact bundle again
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/launcher-production" | jq -e '.name == "launcher-production" and (.protection_rules | type == "array")'
+          python - <<'PY'
+          import hashlib,tempfile
+          from pathlib import Path
+          from deployment.deploy_release import safe_extract
+          with tempfile.TemporaryDirectory() as tmp:
+              meta,files=safe_extract(Path("release.zip"),Path(tmp))
+              assert meta["version"]=="1.0.24" and meta["commit"]=="dd739ef7da4041a35426c3003cec9844839ad8f7" and meta["run_id"]=="47693062976"
+              assert hashlib.sha256(files["SparkyLauncher-Setup-1.0.24.exe"].read_bytes()).hexdigest()=="2d14eb439668f6455699f3db5c4f505b9e51f8d9dfff14a1b09ad5f78c918c1d"
+              assert hashlib.sha256(files["SparkyLauncher.exe"].read_bytes()).hexdigest()=="0bb9278e5d639ec6786224f3b0f2baea98ca72d041bd129ea59f59b478bd16c1"
+          PY
+      - name: Preflight current signed public release and immutable target
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, re
+          from deployment.verify_public_release import fetch,verify_signature,verify_once,MANIFEST_URL
+          key="BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg="
+          envelope=json.loads(fetch(MANIFEST_URL))
+          verify_signature(envelope["payload"],envelope["signature"],key)
+          version=envelope["payload"]["version"]
+          if version != "1.0.23":
+              raise SystemExit("Expected signed public baseline 1.0.23")
+          verify_once(version,key)
+          from urllib.error import HTTPError
+          try:
+              fetch("https://sparky-monitoring.ru/launcher/releases/1.0.24/SparkyLauncher-Setup-1.0.24.exe")
+          except HTTPError as exc:
+              if exc.code != 404: raise
+          else:
+              raise SystemExit("Candidate version already exists")
+          PY
+      - name: Transfer exact approved bundle to existing isolated watcher
+        env:
+          DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_KEY"
+          test -n "$KNOWN_HOSTS"
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          archive="release-1.0.24-${GITHUB_RUN_ID}.zip"
+          printf 'put release.zip /incoming/%s.part\nrename /incoming/%s.part /incoming/%s\n' "$archive" "$archive" "$archive" | sftp -b - -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" sparky-deploy@193.232.53.40
+      - name: Verify public signature and exact approved installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python deployment/verify_public_release.py --version 1.0.24 --public-key BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg= --attempts 18 --delay 5 > verified.json
+          jq -e '.sha256 == "2d14eb439668f6455699f3db5c4f505b9e51f8d9dfff14a1b09ad5f78c918c1d"' verified.json
+          cat verified.json
