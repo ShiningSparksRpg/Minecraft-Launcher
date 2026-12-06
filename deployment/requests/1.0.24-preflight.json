@@ -13,5 +13,8 @@
   "required_artifact": "SparkyLauncher-1.0.24-Windows-QA",
   "visual_evidence": "SparkyUI-client-runtime-evidence",
   "baseline_installer_sha256": "66903eeb3de33478a5ebca720508140ddaca495baf073d22e3da11e2b02fa413",
-  "baseline_exe_sha256": "fdc07659e7f5a4d41bf444afbf2bfdb9ea011ba30a25d3c11882accd281c6b91"
+  "baseline_exe_sha256": "fdc07659e7f5a4d41bf444afbf2bfdb9ea011ba30a25d3c11882accd281c6b91",
+  "evidence_id": 15987857634,
+  "evidence_archive_sha256": "122f1469fe9e3ac7c786f945a7b0f4cb0d7b77d3b32234d48ab12e6b186642cd",
+  "title_screenshot_sha256": "6ec148362431dc8eeb4f7ce9cec6c8bd67487c1a9970e55f1bffc4c46513ecbd"
 }
