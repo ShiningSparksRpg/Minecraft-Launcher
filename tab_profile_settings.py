@@ -835,7 +835,7 @@ class ProfileAndSettingsTabs:
             messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
 
     def install_ice_pack(self):
-        from ice_pack import install_pack
+        from ice_pack import install_pack_verified
         game_dir, _loader, version = self._active_mod_context()
         if not messagebox.askyesno(
             "Sparky resurspack",
@@ -864,11 +864,9 @@ class ProfileAndSettingsTabs:
                     "0629ac860965ebc13581c0bb375ae8f2098fc06f3e7acc4e0da0e6f9c1a1075c",
                 }:
                     previous = digest
-            result = install_pack(game_dir, version, expected_previous_sha256=previous)
-            records[key] = hashlib.sha256(result.read_bytes()).hexdigest()
-            self.app.config_data["sparky_pack_digests"] = records
-            save_config(self.app.config_data)
-            from sparky_ui_pack import set_pack_active
+            result, digest = install_pack_verified(game_dir, version, expected_previous_sha256=previous)
+            from sparky_ui_pack import remember_pack_digest, set_pack_active
+            remember_pack_digest(self.app.config_data, result, digest, save_config)
             set_pack_active(game_dir, True)
             messagebox.showinfo("Sparky resurspack",
                 "Ресурспак установлен и включён для выбранной сборки. "
