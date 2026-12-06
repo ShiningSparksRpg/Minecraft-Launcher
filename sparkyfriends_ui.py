@@ -298,6 +298,12 @@ class FriendsContent:
         self.request_async("/notifications",None,lambda response:self.render_notifications(response["data"]))
 
     def render_notifications(self,rows):
+        if not isinstance(rows, list) or any(
+            not isinstance(item, dict) or type(item.get("seen")) is not bool
+            or type(item.get("id")) is not int or item["id"] < 1
+            or not isinstance(item.get("kind"), str) for item in rows
+        ):
+            raise InvalidApiResponse("Invalid notification list")
         self.reset_cards()
         unread=sum(not item["seen"] for item in rows)
         header=self.card("Уведомления",f"Непрочитанные в списке: {unread}")
