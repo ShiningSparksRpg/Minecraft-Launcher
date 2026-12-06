@@ -162,3 +162,20 @@ class InstallationAuditTests(unittest.TestCase):
             {"downloads": {"artifact": {"path": ""}}},
         ]})
         self.assertIn("Некорректные записи библиотек: 3", audit_installation(self.root, self.version))
+
+    def test_declared_sizes_detect_truncated_client_and_library(self):
+        library = self.root / "libraries" / "test.jar"
+        library.parent.mkdir()
+        library.write_bytes(b"abc")
+        self.write_metadata({"downloads": {"client": {"size": 4}}, "libraries": [
+            {"downloads": {"artifact": {"path": "test.jar", "size": 5}}}
+        ]})
+        issues = audit_installation(self.root, self.version)
+        self.assertIn("Размер файла не совпадает: " + self.version + ".jar", issues)
+        self.assertIn("Размер файла не совпадает: test.jar", issues)
+        self.write_metadata({"downloads": {"client": {"size": 3}}, "libraries": [
+            {"downloads": {"artifact": {"path": "test.jar", "size": 3}}}
+        ]})
+        self.assertEqual(audit_installation(self.root, self.version), [])
+        self.write_metadata({"downloads": {"client": {"size": True}}})
+        self.assertIn("Некорректный размер файла: " + self.version + ".jar", audit_installation(self.root, self.version))
