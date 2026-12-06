@@ -798,10 +798,27 @@ class ProfileAndSettingsTabs:
         details.configure(state="disabled")
         actions = ctk.CTkFrame(window, fg_color="transparent")
         actions.pack(pady=12)
+        def refresh_report():
+            nonlocal report
+            try:
+                current = psutil.virtual_memory()
+                free = current.available // (1024**2)
+                capacity = current.total // (1024**2)
+                cores = psutil.cpu_count(logical=True) or 1
+                report = format_boost_report(free, capacity, cores, extended_boost_plan(free, capacity, cores))
+            except (OSError, ValueError):
+                messagebox.showwarning("Sparky Boost", "Не удалось обновить сведения о компьютере.", parent=window)
+                return
+            details.configure(state="normal")
+            details.delete("1.0", "end")
+            details.insert("1.0", report)
+            details.configure(state="disabled")
         def copy_report():
             window.clipboard_clear()
             window.clipboard_append(report)
             messagebox.showinfo("Sparky Boost", "Рекомендации скопированы.", parent=window)
+        ctk.CTkButton(actions, text="Обновить", width=90,
+                      command=refresh_report).pack(side="left", padx=5)
         ctk.CTkButton(actions, text="Копировать рекомендации",
                       command=copy_report).pack(side="left", padx=5)
         ctk.CTkButton(actions, text="Закрыть", fg_color="#58788F",
