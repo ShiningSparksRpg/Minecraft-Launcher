@@ -146,6 +146,20 @@ class FriendsGuiSmoke(unittest.TestCase):
             window.destroy()
             self.close_root(root)
 
+    def test_api_rejects_non_local_path_before_network(self):
+        root = ctk.CTk()
+        root.withdraw()
+        window = FriendsWindow(root)
+        try:
+            with patch.object(window.opener, "open") as opener:
+                for path in ("http://example.invalid", "//example.invalid", "/health#fragment", "/health\n"):
+                    with self.subTest(path=path), self.assertRaises(ValueError):
+                        window.api(path)
+                opener.assert_not_called()
+        finally:
+            window.destroy()
+            self.close_root(root)
+
     def test_window_and_cards(self):
         root=ctk.CTk()
         root.withdraw()
