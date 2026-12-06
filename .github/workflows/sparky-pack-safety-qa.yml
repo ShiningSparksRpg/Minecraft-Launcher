@@ -11,6 +11,7 @@ on:
       - feature/sparky-client-diagnostics-next
       - feature/sparky-visual-migration
       - feature/sparky-visual-client-polish
+      - feature/sparky-visual-readiness-next
 permissions:
   contents: read
 concurrency:
