@@ -51,11 +51,11 @@ public final class SparkyUi implements ClientModInitializer {
             if (!(screen instanceof TitleScreen || screen instanceof GameMenuScreen ||
                     screen instanceof OptionsScreen) || width < 360 || height < 240) return;
             final boolean title = screen instanceof TitleScreen;
-            final boolean wideMenu = (title || screen instanceof GameMenuScreen) && width >= 680 && height >= 350;
+            final boolean wideMenu = (title || screen instanceof GameMenuScreen) && width >= 400 && height >= 235;
             if (wideMenu) {
                 // Relocate the existing central controls as a group. Their actions,
                 // enabled state, narration and safety dialogs remain vanilla.
-                int offset = width / 6;
+                int offset = Math.min(width / 6, (width - 250) / 2 - 12);
                 for (var widget : Screens.getButtons(screen)) {
                     if (widget.getX() >= width / 2 - 125 && widget.getRight() <= width / 2 + 125
                             && widget.getY() >= 48 && widget.getBottom() <= height - 24
@@ -75,14 +75,15 @@ public final class SparkyUi implements ClientModInitializer {
                 draw.fill(8, 27, 96, 29, 0xFF69BFEA);
                 draw.drawTextWithShadow(client.textRenderer, "SPARKY", 15, 14, 0xFF24577D);
                 if (wideMenu) {
-                    int cx = width * 3 / 4;
-                    int cy = height / 2;
-                    draw.fill(cx-80, cy-52, cx+80, cy+58, 0xFFEAF7FF);
-                    draw.fill(cx-80, cy-52, cx+80, cy-49, 0xFF69BFEA);
-                    draw.drawCenteredTextWithShadow(client.textRenderer, "SPARKY", cx, cy-40, 0xFF24577D);
-                    draw.drawCenteredTextWithShadow(client.textRenderer, "Твой Minecraft", cx, cy+35, 0xFF24577D);
+                    int cx = width - Math.max(62, width / 5);
+                    int cy = height < 350 ? height / 2 + 30 : height / 2;
+                    int half = width < 680 ? 54 : 80;
+                    draw.fill(cx-half, cy-46, cx+half, cy+48, 0xFFEAF7FF);
+                    draw.fill(cx-half, cy-46, cx+half, cy-43, 0xFF69BFEA);
+                    draw.drawCenteredTextWithShadow(client.textRenderer, "SPARKY", cx, cy-34, 0xFF24577D);
+                    draw.drawCenteredTextWithShadow(client.textRenderer, "Твой Minecraft", cx, cy+30, 0xFF24577D);
                     int x = cx;
-                    int y = height / 2 + (int)(Math.sin(System.nanoTime()/500000000.0)*3);
+                    int y = cy + (int)(Math.sin(System.nanoTime()/500000000.0)*3);
                     draw.fill(x-16,y-10,x+16,y+12,0xFFC8E8FA);
                     draw.fill(x-20,y-5,x-16,y+6,0xFF69BFEA);
                     draw.fill(x+16,y-5,x+20,y+6,0xFF69BFEA);
