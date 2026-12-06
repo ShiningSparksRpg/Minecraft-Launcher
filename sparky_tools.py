@@ -79,6 +79,7 @@ def extended_boost_plan(available_mib, total_mib, logical_cpus):
     budget=min(8192, int(total_mib*.5), max(0,int(available_mib)-reserve))
     plan["system_reserve_mib"] = reserve
     plan["free_memory_shortfall_mib"] = max(0, 1536 + reserve - int(available_mib))
+    plan["physical_memory_limited"] = int(total_mib * .5) < 1536
     plan["recommended_ram_mib"]=(budget//512)*512 if budget >= 1536 else None
     if logical_cpus <= 4:
         plan["render_distance"]=min(8,plan["render_distance"])
@@ -105,7 +106,9 @@ def format_boost_report(available_mib, total_mib, logical_cpus, plan):
                "Внимание: мало свободной памяти; закройте лишние приложения.\n"
                if plan.get("warning") == "low_memory" else "")
     shortfall = plan.get("free_memory_shortfall_mib", 0)
-    if ram is None and isinstance(shortfall, int) and shortfall > 0:
+    if ram is None and plan.get("physical_memory_limited"):
+        warning += "Общий объём ОЗУ слишком мал для рекомендации Boost при лимите 50% памяти.\n"
+    elif ram is None and isinstance(shortfall, int) and shortfall > 0:
         warning += f"Освободите ещё не менее {shortfall} МиБ и повторите диагностику.\n"
     return (
         "Sparky Boost — рекомендации (без автоматического изменения настроек)\n"
