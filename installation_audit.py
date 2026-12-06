@@ -45,10 +45,12 @@ def audit_installation(game_dir, version_id, _seen=None):
     if not metadata_path.is_file():
         return ["Отсутствует JSON-файл версии: " + metadata_path.name]
     try:
-        if metadata_path.stat().st_size > 4 * 1024 * 1024:
+        with metadata_path.open("rb") as stream:
+            raw = stream.read(4 * 1024 * 1024 + 1)
+        if len(raw) > 4 * 1024 * 1024:
             return ["JSON-файл версии слишком большой для проверки"]
-        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
+        metadata = json.loads(raw.decode("utf-8"))
+    except (OSError, UnicodeError, ValueError, RecursionError):
         return ["JSON-файл версии повреждён или недоступен"]
     if not isinstance(metadata, dict):
         return ["Некорректный JSON версии"]
