@@ -59,6 +59,11 @@ class SparkyLauncher(ctk.CTk):
             except Exception:
                 pass
 
+        self.wallpaper = None
+        if self._uses_window_wallpaper():
+            from launcher_wallpaper import WindowWallpaper
+            self.wallpaper = WindowWallpaper(self, resource_path, self.config_data.get("bg_path"))
+            self.add_wallpaper_surface(self, "#EAF7FF", 0.14)
         self._build_shell()
         self._build_pages()
         self.show_tab("play")
@@ -69,6 +74,14 @@ class SparkyLauncher(ctk.CTk):
             self.after(3500, lambda: self._check_launcher_updates(manual=False))
         self.protocol("WM_DELETE_WINDOW", self._on_close)
 
+    def _uses_window_wallpaper(self):
+        return sys.platform == "win32"
+
+    def add_wallpaper_surface(self, parent, tint="#EAF7FF", opacity=0.25):
+        if self.wallpaper is not None:
+            return self.wallpaper.add(parent, tint, opacity)
+        return None
+
     def _build_shell(self):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
@@ -76,9 +89,11 @@ class SparkyLauncher(ctk.CTk):
         self.sidebar = ctk.CTkFrame(self, width=184, corner_radius=0, fg_color=COLORS["sidebar"])
         self.sidebar.grid(row=0, column=0, sticky="nsew")
         self.sidebar.grid_propagate(False)
+        self.add_wallpaper_surface(self.sidebar, "#EAF7FF", 0.64)
 
         brand = ctk.CTkFrame(self.sidebar, fg_color="transparent")
         brand.pack(fill="x", padx=18, pady=(24, 28))
+        self.add_wallpaper_surface(brand, "#EAF7FF", 0.64)
         ctk.CTkLabel(brand, text="✦ SPARKY", text_color=COLORS["text"],
                      font=ctk.CTkFont(family="Arial", size=25, weight="bold")).pack(anchor="w")
         ctk.CTkLabel(brand, text="LAUNCHER", text_color=COLORS["blue"],
@@ -108,6 +123,7 @@ class SparkyLauncher(ctk.CTk):
 
         self.sidebar_footer = ctk.CTkFrame(self.sidebar, fg_color="transparent")
         self.sidebar_footer.pack(side="bottom", fill="x", padx=18, pady=18)
+        self.add_wallpaper_surface(self.sidebar_footer, "#EAF7FF", 0.64)
         ctk.CTkLabel(self.sidebar_footer, text="SPARKY MONITORING", text_color=COLORS["blue"],
                      font=ctk.CTkFont(size=10, weight="bold")).pack(anchor="w")
         ctk.CTkLabel(self.sidebar_footer, text=f"v. {APP_VERSION}", text_color="#7895A8",
@@ -122,10 +138,12 @@ class SparkyLauncher(ctk.CTk):
         self.workspace.grid(row=0, column=1, sticky="nsew", padx=0, pady=0)
         self.workspace.grid_rowconfigure(1, weight=1)
         self.workspace.grid_columnconfigure(0, weight=1)
+        self.add_wallpaper_surface(self.workspace)
 
         self.header = ctk.CTkFrame(self.workspace, fg_color="transparent", height=32)
         self.header.grid(row=0, column=0, sticky="ew", padx=20, pady=(4, 0))
         self.header.grid_columnconfigure(0, weight=1)
+        self.add_wallpaper_surface(self.header, "#EAF7FF", 0.50)
         self.page_title = ctk.CTkLabel(self.header, text="Добро пожаловать на Sparky Launcher 🩵", text_color="#24577D",
                                        font=ctk.CTkFont(size=20, weight="bold"))
         self.page_title.grid(row=0, column=0, sticky="sw")
@@ -135,10 +153,12 @@ class SparkyLauncher(ctk.CTk):
 
         self.content = ctk.CTkFrame(self.workspace, fg_color="transparent")
         self.content.grid(row=1, column=0, sticky="nsew", padx=14, pady=(4, 8))
+        self.add_wallpaper_surface(self.content)
 
     def _build_pages(self):
         # Existing feature modules are retained; only their host layout and visual shell change.
         self.tab_play = ctk.CTkFrame(self.content, fg_color=COLORS["panel"], corner_radius=18)
+        self.add_wallpaper_surface(self.tab_play)
         self.tab_addons = self._new_page()
         self.tab_servers = self._new_page()
         self.tab_friends = self._new_page()
@@ -461,6 +481,8 @@ class SparkyLauncher(ctk.CTk):
             self.apply_background(path)
 
     def apply_background(self, custom_path):
+        if self.wallpaper is not None:
+            self.wallpaper.reload(custom_path)
         if hasattr(self, "main_tabs") and hasattr(self.main_tabs, "refresh_background"):
             self.main_tabs.refresh_background()
 

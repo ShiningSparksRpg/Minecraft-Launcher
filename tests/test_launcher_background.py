@@ -66,3 +66,16 @@ class LauncherBackgroundTests(unittest.TestCase):
         source.paste("white", (105, 25, 143, 75))
         branded = render_launcher_background(source, (55, 90), branded=True)
         self.assertEqual(branded.getpixel((25, 45)), (255, 255, 255))
+
+class FullWindowArtTests(unittest.TestCase):
+    def test_art_fills_window_and_crops_are_aligned(self):
+        from launcher_background import render_full_window_art
+        source = Image.new("RGB", (192, 108), "white")
+        for x in range(192):
+            for y in range(108):
+                source.putpixel((x, y), (x, y, 150))
+        rendered = render_full_window_art(source, (130, 100))
+        self.assertEqual(rendered.size, (130, 100))
+        self.assertEqual(rendered.crop((30, 20, 90, 80)).getpixel((9, 6)),
+                         rendered.getpixel((39, 26)))
+        self.assertEqual(source.size, (192, 108))

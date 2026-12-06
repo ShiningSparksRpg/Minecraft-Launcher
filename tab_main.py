@@ -48,14 +48,24 @@ class MainAndAddonsTabs:
         layout = ctk.CTkFrame(parent, fg_color="transparent")
         layout.pack(fill="both", expand=True, padx=8, pady=8)
         layout.grid_propagate(False)
+        full_wallpaper = getattr(self.app,"wallpaper",None) is not None
+        if full_wallpaper:
+            self.app.add_wallpaper_surface(layout)
         hero = ctk.CTkFrame(layout, fg_color="#D9F0FF", corner_radius=12)
         ranking = ctk.CTkFrame(layout, fg_color="#F4FAFE", corner_radius=12)
+        if full_wallpaper:
+            self.app.add_wallpaper_surface(hero)
+            self.app.add_wallpaper_surface(ranking, "#F3F8FC", 0.64)
         ctk.CTkButton(hero, text="Найти сервер", command=lambda: self.app.show_tab("servers")).pack(side="bottom", anchor="e", padx=8, pady=6)
-        canvas = tk.Canvas(hero, width=1, height=1, bg="#D9F0FF", highlightthickness=0, borderwidth=0)
-        canvas.pack(fill="both", expand=True, padx=4, pady=4)
-        image_item = canvas.create_image(0, 0, anchor="center")
+        canvas = None
+        if not full_wallpaper:
+            canvas = tk.Canvas(hero, width=1, height=1, bg="#D9F0FF", highlightthickness=0, borderwidth=0)
+            canvas.pack(fill="both", expand=True, padx=4, pady=4)
+            image_item = canvas.create_image(0, 0, anchor="center")
         rank_header = ctk.CTkFrame(ranking, fg_color="transparent")
         rank_header.pack(fill="x", padx=8, pady=(5, 2))
+        if full_wallpaper:
+            self.app.add_wallpaper_surface(rank_header, "#F3F8FC", 0.72)
         ctk.CTkLabel(rank_header, text="ТОП серверов", text_color="#24577D", font=("Arial", 15, "bold")).pack(side="left")
         ctk.CTkButton(rank_header, text="↻", width=30, height=25, command=self.refresh_ranking).pack(side="right")
         ctk.CTkButton(rank_header, text="Все", width=46, height=25, command=lambda: self.app.show_tab("servers")).pack(side="right", padx=4)
@@ -63,6 +73,8 @@ class MainAndAddonsTabs:
         self.ranking_status.pack(anchor="w", padx=9, pady=(0,2))
         self.ranking_box = ctk.CTkScrollableFrame(ranking, width=1, height=1, fg_color="#F4FAFE")
         self.ranking_box.pack(fill="both", expand=True, padx=5, pady=(0, 5))
+        if full_wallpaper:
+            self._ranking_wallpaper = self.app.add_wallpaper_surface(self.ranking_box, "#F3F8FC", 0.70)
         self._hero_source = None
         self._hero_loaded = False
         self._hero_branded = False
@@ -93,6 +105,8 @@ class MainAndAddonsTabs:
                 ranking.grid(row=0 if wide else 1, column=1 if wide else 0, sticky="nsew", padx=4, pady=4)
                 schedule_render()
                 return
+            if canvas is None:
+                return
             width, height = canvas.winfo_width(), canvas.winfo_height()
             if min(width, height) < 10:
                 return
@@ -115,13 +129,14 @@ class MainAndAddonsTabs:
 
         def schedule_render(event=None):
             if self._hero_pending is not None:
-                canvas.after_cancel(self._hero_pending)
-            self._hero_pending = canvas.after(70, render)
+                layout.after_cancel(self._hero_pending)
+            self._hero_pending = layout.after(70, render)
 
         layout.bind("<Configure>", schedule_render)
         layout.bind("<Map>", schedule_render)
-        canvas.bind("<Configure>", schedule_render)
-        canvas.after_idle(schedule_render)
+        if canvas is not None:
+            canvas.bind("<Configure>", schedule_render)
+        layout.after_idle(schedule_render)
 
         def refresh_background():
             self._hero_loaded = False
@@ -134,6 +149,8 @@ class MainAndAddonsTabs:
     def build_launch_bar(self, parent):
         bar = ctk.CTkFrame(parent, fg_color="#FFFFFF", corner_radius=14, border_width=1, border_color="#D4E7F2")
         bar.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 8))
+        if getattr(self.app, "wallpaper", None) is not None:
+            self.app.add_wallpaper_surface(bar, "#F3F8FC", 0.88)
         row = ctk.CTkFrame(bar, fg_color="transparent")
         row.pack(fill="x", padx=10, pady=(7, 3))
         row.grid_columnconfigure(0, weight=1, minsize=112)
@@ -828,7 +845,8 @@ class MainAndAddonsTabs:
 
     def _clear_list(self, widget):
         for child in widget.winfo_children():
-            child.destroy()
+            if child is not getattr(self, "_ranking_wallpaper", None):
+                child.destroy()
 
     def refresh_shaders(self):
         self._clear_list(self.shaders_list)

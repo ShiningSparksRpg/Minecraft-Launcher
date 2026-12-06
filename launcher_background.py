@@ -35,3 +35,11 @@ def render_launcher_background(source, size, *, branded):
     fitted = ImageOps.fit(source, size, Image.Resampling.LANCZOS, centering=(0.88, 0.60))
     radius = min(3.2, max(1.0, min(size) / 180))
     return fitted.filter(ImageFilter.GaussianBlur(radius))
+
+
+def render_full_window_art(source, size, branded=True):
+    """Cover the window once so all composited panels share the same scene."""
+    focal_point = (0.88, 0.60) if branded else (0.50, 0.50)
+    fitted = ImageOps.fit(source, size, Image.Resampling.LANCZOS, centering=focal_point)
+    radius = min(3.0, max(1.0, min(size) / 300))
+    return fitted.filter(ImageFilter.GaussianBlur(radius))

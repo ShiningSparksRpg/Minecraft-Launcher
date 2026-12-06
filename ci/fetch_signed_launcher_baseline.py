@@ -6,8 +6,8 @@ from config import PUBLISHER_PUBLIC_KEY, RELEASE_MANIFEST_URL, TRUSTED_DOWNLOAD_
 from deployment.verify_public_release import fetch
 from update_manager import download_verified_package, verify_release_manifest
 
-BASELINE = "1.0.23"
-BASELINE_DIGEST = "66903eeb3de33478a5ebca720508140ddaca495baf073d22e3da11e2b02fa413"
+BASELINE = "1.0.24"
+BASELINE_DIGEST = "2d14eb439668f6455699f3db5c4f505b9e51f8d9dfff14a1b09ad5f78c918c1d"
 
 
 def main() -> None:
