@@ -147,3 +147,8 @@ class InstallationAuditTests(unittest.TestCase):
     def test_malformed_library_entries_are_not_silently_ignored(self):
         self.write_metadata({"libraries": [None, [], "not-an-object"]})
         self.assertIn("Некорректные записи библиотек: 3", audit_installation(self.root, self.version))
+
+    def test_duplicate_metadata_keys_are_rejected(self):
+        metadata = self.directory / (self.version + ".json")
+        metadata.write_text('{"libraries": [], "libraries": []}', encoding="utf-8")
+        self.assertEqual(audit_installation(self.root, self.version), ["JSON-файл версии повреждён или недоступен"])
