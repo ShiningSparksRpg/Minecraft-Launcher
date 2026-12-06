@@ -3,14 +3,44 @@ import hashlib
 import json
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from deployment.verify_public_release import verify_once
+from deployment.verify_public_release import verify_baseline, verify_once
 
 
 class PublicReleaseVerificationTests(unittest.TestCase):
+    def test_requires_matching_baseline_and_unused_target(self):
+        baseline = {"version": "1.0.23", "sha256": "a" * 64}
+        request = {"version": "1.0.24", "baseline": {
+            "version": baseline["version"], "installer_sha256": baseline["sha256"],
+        }}
+        with patch("deployment.verify_public_release.verify_once", return_value=baseline) as verify:
+            for status in (404, 403, 200):
+                with self.subTest(status=status):
+                    error = HTTPError("https://sparky-monitoring.ru", status, "", {}, None)
+                    with patch("deployment.verify_public_release.fetch", return_value=b"installer",
+                               side_effect=error if status != 200 else None) as fetch:
+                        if status == 404:
+                            self.assertEqual(verify_baseline(request, "key"), baseline)
+                        elif status == 403:
+                            with self.assertRaises(HTTPError):
+                                verify_baseline(request, "key")
+                        else:
+                            with self.assertRaisesRegex(RuntimeError, "already exists"):
+                                verify_baseline(request, "key")
+                    fetch.assert_called_once_with(
+                        "https://sparky-monitoring.ru/launcher/releases/1.0.24/SparkyLauncher-Setup-1.0.24.exe"
+                    )
+            verify.assert_called_with("1.0.23", "key")
+            request["baseline"]["installer_sha256"] = "b" * 64
+            with patch("deployment.verify_public_release.fetch") as fetch:
+                with self.assertRaisesRegex(RuntimeError, "SHA-256"):
+                    verify_baseline(request, "key")
+                fetch.assert_not_called()
+
     def test_verifies_page_signed_manifest_and_exact_installer_bytes(self):
         private = Ed25519PrivateKey.generate()
         public = base64.b64encode(private.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)).decode()

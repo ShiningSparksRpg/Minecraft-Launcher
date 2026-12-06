@@ -22,7 +22,9 @@ class ReleaseWorkflowContractTests(unittest.TestCase):
 
     def test_vps_publisher_creates_the_public_download_page_and_allows_identical_retry(self):
         publisher = (Path(__file__).resolve().parents[1] / "deployment" / "deploy_release.py").read_text(encoding="utf-8")
-        self.assertIn('os.replace(page_tmp,WEBROOT/"index.html")', publisher)
+        self.assertIn('WEBROOT / "index.html": ".active-release/index.html"', publisher)
+        self.assertIn('MANIFESTS / "release.json": "../.active-release/release.json"', publisher)
+        self.assertIn('os.replace(link, path)', publisher)
         self.assertIn("already_published", publisher)
         self.assertIn("different bytes; refusing to overwrite", publisher)
 

@@ -82,6 +82,23 @@ def verify_once(expected_version: str, public_key_b64: str) -> dict:
             "page": BASE, "manifest": MANIFEST_URL, "installer": url}
 
 
+def verify_baseline(request: dict, public_key_b64: str) -> dict:
+    baseline = request["baseline"]
+    result = verify_once(baseline["version"], public_key_b64)
+    if result["sha256"] != baseline["installer_sha256"]:
+        raise RuntimeError("Signed baseline installer SHA-256 differs from release request")
+    version = request["version"]
+    target = BASE + f"releases/{version}/SparkyLauncher-Setup-{version}.exe"
+    try:
+        fetch(target)
+    except HTTPError as exc:
+        if exc.code != 404:
+            raise
+    else:
+        raise RuntimeError("Candidate installer already exists at its public release URL")
+    return result
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--version", required=True)

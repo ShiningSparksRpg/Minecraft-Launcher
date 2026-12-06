@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "repository": "ShiningSparksRpg/Minecraft-Launcher",
+  "repository_id": 1481942466,
+  "version": "1.0.24",
+  "baseline": {
+    "version": "1.0.23",
+    "exe_sha256": "fdc07659e7f5a4d41bf444afbf2bfdb9ea011ba30a25d3c11882accd281c6b91",
+    "installer_sha256": "66903eeb3de33478a5ebca720508140ddaca495baf073d22e3da11e2b02fa413"
+  },
+  "exe_sha256": "bd7d06e8697089c86bcd2c9ad528106c1d175c1fa7765a55d4d8360ba197fb06",
+  "installer_sha256": "706309ff90577ea8a4fc136ba12397bb280c485880e4e31d8b7264e5b748cf17",
+  "windows_qa": {
+    "run_id": 47658752204,
+    "run_attempt": 1,
+    "workflow_id": 442960336,
+    "workflow_path": ".github/workflows/sparky-ui-qa.yml",
+    "branch": "feature/sparky-client-stability-next",
+    "commit": "27dcfaf86c58fe76708ce8289dedead27d5d2bca",
+    "required_jobs": ["fabric-build", "launcher-tests", "Windows client build and install QA"],
+    "artifact_id": 15991258205,
+    "artifact_name": "SparkyLauncher-1.0.24-Windows-QA",
+    "archive_sha256": "da61ac96ed08911d7e0d076c33318083bf1bd6b5983da8cfb2e20bbe4cc238a0"
+  },
+  "upgrade_qa": {
+    "run_id": 47660127950,
+    "run_attempt": 1,
+    "workflow_id": 443058279,
+    "workflow_path": ".github/workflows/qa-final-1.0.24-upgrade.yml",
+    "branch": "qa/upgrade-final-1.0.24",
+    "commit": "1529c39b90e6a1026d502f15be5adfb0fc438646",
+    "required_jobs": ["verify-candidate", "upgrade"],
+    "artifact_id": 15992500423,
+    "artifact_name": "Final-1.0.24-isolated-QA-candidate",
+    "archive_sha256": "d0d4bf7d784359a4a9aae86bb9549566f4b84a1ba72983224c42010191b15d7c"
+  }
+}

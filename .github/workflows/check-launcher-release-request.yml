@@ -1,0 +1,54 @@
+name: Check Sparky Launcher release request
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version in deployment/requests/promote-VERSION.json
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - name: Validate release version, signed baseline, and unused target
+        id: baseline
+        env:
+          REQUEST_VERSION: ${{ inputs.version }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          from deployment.deploy_release import EXPECTED_PUBLIC_KEY_B64
+          from deployment.release_request import VERSION_PATTERN, load_request
+          from deployment.verify_public_release import verify_baseline
+
+          version = os.environ["REQUEST_VERSION"]
+          if not re.fullmatch(VERSION_PATTERN, version):
+              raise SystemExit("Invalid release version")
+          request_path = Path("deployment/requests") / f"promote-{version}.json"
+          request = load_request(request_path)
+          print(json.dumps(verify_baseline(request, EXPECTED_PUBLIC_KEY_B64)))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"request={request_path}", file=output)
+          PY
+      - name: Validate GitHub Actions QA and build the checked bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST_PATH: ${{ steps.baseline.outputs.request }}
+        run: python -m deployment.release_request "$REQUEST_PATH" --output release.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: checked-launcher-release-bundle
+          path: release.zip
+          if-no-files-found: error
+          retention-days: 7

@@ -1,0 +1,105 @@
+name: Check Sparky Launcher Windows upgrade
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version in deployment/requests/promote-VERSION.json
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  verify-candidate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.request.outputs.version }}
+      archive_sha256: ${{ steps.bundle.outputs.sha256 }}
+      artifact_id: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - name: Validate release version, signed baseline, and unused target
+        id: request
+        env:
+          REQUEST_VERSION: ${{ inputs.version }}
+        run: |
+          python - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          from deployment.deploy_release import EXPECTED_PUBLIC_KEY_B64
+          from deployment.release_request import VERSION_PATTERN, load_request
+          from deployment.verify_public_release import verify_baseline
+
+          version = os.environ["REQUEST_VERSION"]
+          if not re.fullmatch(VERSION_PATTERN, version):
+              raise SystemExit("Invalid release version")
+          request_path = Path("deployment/requests") / f"promote-{version}.json"
+          request = load_request(request_path)
+          print(json.dumps(verify_baseline(request, EXPECTED_PUBLIC_KEY_B64)))
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print(f"version={version}", file=output)
+              print(f"path={request_path}", file=output)
+          PY
+      - name: Check Windows QA provenance and prepare exact bytes
+        id: bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST_PATH: ${{ steps.request.outputs.path }}
+        run: |
+          set -euo pipefail
+          python -m deployment.release_request "$REQUEST_PATH" --candidate-only --output upgrade-input.zip
+          echo "sha256=$(sha256sum upgrade-input.zip | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: upload
+        with:
+          name: isolated-upgrade-input
+          path: upgrade-input.zip
+          if-no-files-found: error
+          retention-days: 7
+
+  upgrade:
+    needs: verify-candidate
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      RELEASE_VERSION: ${{ needs.verify-candidate.outputs.version }}
+      INPUT_SHA256: ${{ needs.verify-candidate.outputs.archive_sha256 }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          artifact-ids: ${{ needs.verify-candidate.outputs.artifact_id }}
+      - name: Install public baseline and verify update on Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ((Get-FileHash upgrade-input.zip).Hash.ToLowerInvariant() -ne $env:INPUT_SHA256) {
+            throw 'Upgrade input archive mismatch'
+          }
+          Expand-Archive -Path upgrade-input.zip -DestinationPath candidate
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Dependency installation failed' }
+          python -m ci.check_launcher_upgrade $env:RELEASE_VERSION candidate
+          if ($LASTEXITCODE -ne 0) { throw 'Isolated upgrade failed' }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: SparkyLauncher-${{ needs.verify-candidate.outputs.version }}-Isolated-Upgrade-QA
+          path: |
+            candidate/SparkyLauncher.exe
+            candidate/SparkyLauncher-Setup-${{ needs.verify-candidate.outputs.version }}.exe
+            candidate/verified.json
+            candidate/policy.json
+          if-no-files-found: error
