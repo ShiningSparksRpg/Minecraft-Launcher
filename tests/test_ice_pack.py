@@ -89,7 +89,12 @@ class IcePackTests(unittest.TestCase):
         entries=p.preview_entries()
         self.assertEqual(list(entries),sorted(entries))
         expected=set(p.container_sprites()) | set(p.settings_sprites()) | set(p.hud_sprites())
+        expected |= {"pack.png",p.TITLE_ROOT+"minecraft.png",p.TITLE_ROOT+"mojangstudios.png"}
+        expected |= {p.WIDGET_ROOT+name for name in p.BUTTON_STATES}
         self.assertEqual(set(entries),expected)
+        packed=p.pack_entries()
+        for path in expected:
+            self.assertEqual(entries[path],packed[path],path)
         self.assertGreaterEqual(len(entries),10)
         for path,data in entries.items():
             with Image.open(io.BytesIO(data)) as image:
