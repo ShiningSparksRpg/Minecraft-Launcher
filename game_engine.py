@@ -305,17 +305,19 @@ def run_minecraft(config_data, callbacks, finish_callback):
             from config import resource_path
             from sparky_ui_install import bundled_ui
             from ice_pack import install_pack_verified, PACK_NAME
-            from sparky_ui_pack import set_pack_active, recorded_legacy_digest
+            from sparky_ui_pack import set_pack_active, recorded_legacy_digest, validate_legacy_activation
             bundle = resource_path("sparky-ui-bundle")
             records = config_data.get("sparky_pack_digests", {})
             previous = records.get(str(Path(game_dir).resolve() / "resourcepacks" / PACK_NAME)) if isinstance(records, dict) else None
+            legacy_digest = recorded_legacy_digest(game_dir, records)
+            validate_legacy_activation(game_dir, legacy_digest)
             bundled_ui(game_dir, minecraft_version, loader, bundle)
             target, digest = install_pack_verified(
                 game_dir, minecraft_version, expected_previous_sha256=previous)
             remember = callbacks.get("rememberPack")
             if callable(remember):
                 remember(str(target), digest)
-            set_pack_active(game_dir, True, expected_legacy_sha256=recorded_legacy_digest(game_dir, records))
+            set_pack_active(game_dir, True, expected_legacy_sha256=legacy_digest)
         else:
             ui_enabled = False
 
