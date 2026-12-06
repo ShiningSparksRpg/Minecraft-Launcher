@@ -22,20 +22,36 @@ final class SparkyHub extends Screen {
             detail = "Закрытый тест SparkyFriends доступен в лаунчере.")
             .dimensions(x,y,200,20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Sparky Boost"), b ->
-            detail = "Рекомендации памяти и FPS доступны в лаунчере.")
+            detail = diagnostics())
             .dimensions(x,y+24,200,20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Sparky Repair"), b ->
-            detail = "Закройте игру перед восстановлением файлов в лаунчере.")
+            copyDiagnostics())
             .dimensions(x,y+48,200,20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Назад"), b -> close())
             .dimensions(x,y+72,200,20).build());
+    }
+
+    private String diagnostics() {
+        Runtime runtime = Runtime.getRuntime();
+        long used = (runtime.totalMemory() - runtime.freeMemory()) / 1048576L;
+        long max = runtime.maxMemory() / 1048576L;
+        int fps = client == null ? 0 : client.getCurrentFps();
+        return "FPS: " + fps + " | JVM: " + used + "/" + max + " MiB";
+    }
+
+    private void copyDiagnostics() {
+        if (client == null) return;
+        client.keyboard.setClipboard("Sparky UI / Minecraft 1.21.11\n" + diagnostics()
+                + "\nJava: " + System.getProperty("java.version")
+                + "\nClose Minecraft before repairing game files in Sparky Launcher.");
+        detail = "Диагностика скопирована. Восстановление — после выхода из игры.";
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         super.render(context, mouseX, mouseY, delta);
         context.drawCenteredTextWithShadow(textRenderer, "SPARKY UI", width/2, 20, 0xFF69BFEA);
-        context.drawCenteredTextWithShadow(textRenderer, detail, width/2, height-28, 0xFFEAF7FF);
+        context.drawCenteredTextWithShadow(textRenderer, textRenderer.trimToWidth(detail, Math.max(1,width-20)), width/2, height-28, 0xFFEAF7FF);
     }
 
     @Override
