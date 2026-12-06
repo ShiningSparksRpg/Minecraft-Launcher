@@ -18,15 +18,21 @@ def inspect_file(root, relative, expected_sha1):
     """Check one trusted manifest entry without modifying it."""
     if not isinstance(expected_sha1, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", expected_sha1):
         raise ValueError("Invalid expected SHA-1")
-    root=Path(root).resolve()
+    from recovery_manager import _is_reparse
+    root=Path(root)
+    if _is_reparse(root):
+        raise ValueError("Unsafe root")
+    root=root.resolve()
     rel=Path(relative)
     if not rel.parts or rel.is_absolute() or rel.drive or ".." in rel.parts:
         raise ValueError("Unsafe path")
-    path=root/rel
+    path=root
+    for part in rel.parts:
+        path=path/part
+        if _is_reparse(path):
+            raise ValueError("Unsafe symlink or junction")
     if not path.resolve().is_relative_to(root):
         raise ValueError("Unsafe path")
-    if path.is_symlink():
-        raise ValueError("Unsafe symlink")
     if not path.is_file():
         return "missing"
     digest=hashlib.sha1()
@@ -80,6 +86,10 @@ def format_boost_report(available_mib, total_mib, logical_cpus, plan):
     clouds = {"off": "выключены", "fast": "быстрые"}
     if plan.get("clouds") not in clouds:
         raise ValueError("Invalid cloud recommendation")
+    warning = ("Внимание: недостаточно свободной памяти для безопасной рекомендации запуска.\n"
+               if ram is None else
+               "Внимание: мало свободной памяти; закройте лишние приложения.\n"
+               if plan.get("warning") == "low_memory" else "")
     return (
         "Sparky Boost — рекомендации (без автоматического изменения настроек)\n"
         f"Свободная память: {available_mib} / {total_mib} МиБ\n"
@@ -89,6 +99,7 @@ def format_boost_report(available_mib, total_mib, logical_cpus, plan):
         f"Дальность симуляции: {plan['simulation_distance']} чанков\n"
         f"Частицы: {particles[plan['particles']]}\n"
         f"Облака: {clouds[plan['clouds']]}\n"
-        f"Ограничение FPS: {plan['fps_limit']}\n\n"
+        f"Ограничение FPS: {plan['fps_limit']}\n"
+        f"{warning}\n"
         "Рекомендации носят справочный характер. Применяйте их вручную в настройках Minecraft."
     )
