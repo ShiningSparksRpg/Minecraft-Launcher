@@ -120,12 +120,28 @@ class FriendsGuiSmoke(unittest.TestCase):
         root.withdraw()
         window = FriendsWindow(root)
         try:
-            for body in (b"{}" + b" " * 262143, b"[]"):
+            for body in (b"{}" + b" " * 262143, b"[]", b"{bad", bytes([255])):
                 with self.subTest(length=len(body)), patch.object(window.opener, "open", return_value=BytesIO(body)):
                     with self.assertRaises(ValueError):
                         window.api("/health")
             with patch.object(window.opener, "open", return_value=BytesIO(b'{"data":"ok"}')):
                 self.assertEqual(window.api("/health"), {"data": "ok"})
+        finally:
+            window.destroy()
+            self.close_root(root)
+
+    def test_invalid_api_response_keeps_session_and_releases_ui(self):
+        from sparkyfriends_ui import InvalidApiResponse
+        root = ctk.CTk()
+        root.withdraw()
+        window = FriendsWindow(root)
+        try:
+            window.token = "synthetic-token"
+            with patch.object(window, "api", side_effect=InvalidApiResponse("fixture")):
+                window.request_async("/health", None, lambda result: self.fail("Unexpected response"))
+                self.drain(root, window)
+            self.assertEqual(window.token, "synthetic-token")
+            self.assertIn("Некорректный ответ", window.status.cget("text"))
         finally:
             window.destroy()
             self.close_root(root)
