@@ -473,7 +473,14 @@ class MainAndAddonsTabs:
         self.profile_choice.configure(state="disabled")
         self.server_choice.configure(state="disabled")
         self.update_progress(0)
-        callbacks = {"setStatus": self.update_status, "setProgress": self.update_progress, "setMax": self.set_max_progress}
+        def show_friends():
+            if not self.app._closing and self._launching:
+                self.app.deiconify()
+                self.app.lift()
+                self.app.show_tab("friends")
+
+        callbacks = {"setStatus": self.update_status, "setProgress": self.update_progress, "setMax": self.set_max_progress,
+                     "openFriends": lambda: self.app.dispatch_ui(show_friends)}
         try:
             threading.Thread(
                 target=run_minecraft,
