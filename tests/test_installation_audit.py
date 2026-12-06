@@ -152,3 +152,13 @@ class InstallationAuditTests(unittest.TestCase):
         metadata = self.directory / (self.version + ".json")
         metadata.write_text('{"libraries": [], "libraries": []}', encoding="utf-8")
         self.assertEqual(audit_installation(self.root, self.version), ["JSON-файл версии повреждён или недоступен"])
+
+    def test_malformed_download_artifacts_are_reported_but_name_only_is_valid(self):
+        self.write_metadata({"libraries": [
+            {"name": "example:legacy:1"},
+            {"downloads": {"classifiers": {}}},
+            {"downloads": None},
+            {"downloads": {"artifact": []}},
+            {"downloads": {"artifact": {"path": ""}}},
+        ]})
+        self.assertIn("Некорректные записи библиотек: 3", audit_installation(self.root, self.version))
