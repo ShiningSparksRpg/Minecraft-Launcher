@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/sparky-ui-1.21.11
+      - feature/sparky-ui-polish-1.0.24
 permissions:
   contents: read
 concurrency:
