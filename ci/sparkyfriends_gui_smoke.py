@@ -160,6 +160,25 @@ class FriendsGuiSmoke(unittest.TestCase):
             window.destroy()
             self.close_root(root)
 
+    def test_invalid_notification_payload_preserves_existing_cards(self):
+        from sparkyfriends_ui import InvalidApiResponse
+        root = ctk.CTk()
+        root.withdraw()
+        window = FriendsWindow(root)
+        try:
+            with patch.object(window, "api", return_value={"data": {"nick": "TestFox"}}):
+                window.dashboard()
+                self.drain(root, window)
+            window.render_notifications([{"id": 1, "kind": "message", "seen": False}])
+            before = list(window.cards.winfo_children())
+            for rows in (None, {}, [{"id": 1, "kind": "message", "seen": "false"}], [{"id": True, "kind": "message", "seen": False}]):
+                with self.subTest(rows=rows), self.assertRaises(InvalidApiResponse):
+                    window.render_notifications(rows)
+                self.assertEqual(window.cards.winfo_children(), before)
+        finally:
+            window.destroy()
+            self.close_root(root)
+
     def test_window_and_cards(self):
         root=ctk.CTk()
         root.withdraw()
