@@ -1,0 +1,10 @@
+{
+  "qa_run": 47650366783,
+  "qa_commit": "9e82f602947a1934aeb2839adb74f010161e5ab7",
+  "visual_review_passed": true,
+  "artifact_id": 15987764436,
+  "evidence_id": 15987857634,
+  "archive_sha256": "05b58e48169c2677abb64b3c5b369d6cca1bf95ff99e0453d1203c339bba2292",
+  "exe_sha256": "47c59ff51155c383b0fed696d1f6a8836c6a1baf61204d279236abf43fe54588",
+  "installer_sha256": "c66ee16e7069561a41cf8bacc05252795d48bc1c47de7dcb1742fa0859a9d644"
+}
