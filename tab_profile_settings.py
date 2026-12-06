@@ -729,6 +729,7 @@ class ProfileAndSettingsTabs:
 
         ctk.CTkButton(parent, text="Sparky resurspack · Установить / обновить", width=290, command=self.install_ice_pack).pack(pady=5)
         ctk.CTkButton(parent, text="Sparky resurspack · Предпросмотр GUI", width=290, command=self.preview_ice_pack).pack(pady=5)
+        ctk.CTkButton(parent, text="Sparky resurspack · Отключить оформление", width=290, command=self.disable_ice_pack).pack(pady=5)
         ctk.CTkButton(parent, text="SparkyFriends · Друзья и общение (тест)", width=290, command=self.open_sparkyfriends).pack(pady=5)
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
@@ -837,7 +838,7 @@ class ProfileAndSettingsTabs:
         if not messagebox.askyesno(
             "Sparky resurspack",
             "Установить или обновить Sparky resurspack в выбранной сборке?\n"
-            "Оформление включается вручную в настройках ресурсов Minecraft. "
+            "Оформление включится автоматически при следующем запуске Minecraft. "
             "Оригинальные файлы игры не изменяются.",
             parent=self.app,
         ):
@@ -865,10 +866,22 @@ class ProfileAndSettingsTabs:
             records[key] = hashlib.sha256(result.read_bytes()).hexdigest()
             self.app.config_data["sparky_pack_digests"] = records
             save_config(self.app.config_data)
+            from sparky_ui_pack import set_pack_active
+            set_pack_active(game_dir, True)
             messagebox.showinfo("Sparky resurspack",
-                "Ресурспак установлен. В Minecraft откройте Настройки → Наборы ресурсов "
-                "и выберите Sparky resurspack. Для отключения уберите его из активных наборов.",
+                "Ресурспак установлен и включён для выбранной сборки. "
+                "Для отключения используйте кнопку отключения оформления.",
                 parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
+
+    def disable_ice_pack(self):
+        try:
+            self._ensure_game_stopped_for_backup()
+            from sparky_ui_pack import set_pack_active
+            game_dir, _loader, _version = self._active_mod_context()
+            set_pack_active(game_dir, False)
+            messagebox.showinfo("Sparky resurspack", "Оформление отключено. Файлы ресурспаков сохранены.", parent=self.app)
         except Exception as exc:
             messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
 
