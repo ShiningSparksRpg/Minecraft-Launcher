@@ -9,6 +9,7 @@ import tempfile
 import zipfile
 
 from PIL import Image, ImageDraw, ImageOps, ImageFont
+from recovery_manager import _is_reparse
 
 GAME_VERSION = "1.21.11"
 PACK_NAME = "Sparky resurspack.zip"
@@ -346,15 +347,18 @@ def install_pack(game_dir, minecraft_version, *, expected_previous_sha256=None):
     """Install only into selected instance, never edit options or vanilla JAR."""
     if minecraft_version != GAME_VERSION:
         raise ValueError("Sparky resurspack пока предназначен для Minecraft Java 1.21.11.")
-    root=Path(game_dir).resolve()
+    selected=Path(game_dir)
+    if _is_reparse(selected):
+        raise ValueError("Небезопасный путь к выбранной сборке.")
+    root=selected.resolve()
     root.mkdir(parents=True,exist_ok=True)
     folder=root/"resourcepacks"
-    if folder.is_symlink():
+    if _is_reparse(folder):
         raise ValueError("Небезопасный путь к папке ресурспаков.")
     folder.mkdir(exist_ok=True)
     target=folder/PACK_NAME
     data=build_pack(root)
-    if target.is_symlink():
+    if _is_reparse(folder) or _is_reparse(target):
         raise ValueError("Небезопасный путь к файлу ресурспака.")
     previous = None
     if target.exists():
@@ -368,24 +372,28 @@ def install_pack(game_dir, minecraft_version, *, expected_previous_sha256=None):
             raise FileExistsError("Файл Sparky resurspack уже существует и отличается. Сначала сохраните его отдельно.")
         # Caller must supply a trusted previously recorded official digest.
         backup = folder / (PACK_NAME + "." + digest + ".bak")
-        if backup.is_symlink():
+        if _is_reparse(backup):
             raise ValueError("Небезопасный путь резервной копии.")
         try:
             with backup.open("xb") as f:
                 f.write(previous); f.flush(); os.fsync(f.fileno())
         except FileExistsError:
-            if not backup.is_file() or backup.read_bytes() != previous:
+            if _is_reparse(backup) or not backup.is_file() or backup.read_bytes() != previous:
                 raise
 
+    if _is_reparse(folder):
+        raise ValueError("Папка ресурспаков изменилась во время обновления.")
     fd,temp=tempfile.mkstemp(prefix=".ice-pack-",suffix=".tmp",dir=folder)
     try:
         with os.fdopen(fd,"wb") as f:
             f.write(data); f.flush(); os.fsync(f.fileno())
         # Publish atomically without overwriting an existing user's file.
+        if _is_reparse(folder) or _is_reparse(target):
+            raise ValueError("Путь ресурспака изменился во время обновления.")
         if previous is None:
             os.link(temp,target)
         else:
-            if target.is_symlink() or target.read_bytes() != previous:
+            if target.read_bytes() != previous:
                 raise FileExistsError("Ресурспак изменился во время обновления.")
             os.replace(temp,target)
     finally:
