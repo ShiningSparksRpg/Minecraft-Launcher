@@ -42,8 +42,9 @@ class MainAndAddonsTabs:
     # --- ВКЛАДКА 1: ИГРАТЬ, РЕЙТИНГ СЕРВЕРОВ ---
     def build_play_tab(self, parent):
         import tkinter as tk
-        from PIL import Image, ImageOps, ImageTk
+        from PIL import ImageTk
         from config import resource_path
+        from launcher_background import load_launcher_background, render_launcher_background
         layout = ctk.CTkFrame(parent, fg_color="transparent")
         layout.pack(fill="both", expand=True, padx=8, pady=8)
         layout.grid_propagate(False)
@@ -63,6 +64,8 @@ class MainAndAddonsTabs:
         self.ranking_box = ctk.CTkScrollableFrame(ranking, width=1, height=1, fg_color="#F4FAFE")
         self.ranking_box.pack(fill="both", expand=True, padx=5, pady=(0, 5))
         self._hero_source = None
+        self._hero_loaded = False
+        self._hero_branded = False
         self._hero_size = None
         self._hero_pending = None
         mode = None
@@ -93,16 +96,18 @@ class MainAndAddonsTabs:
             width, height = canvas.winfo_width(), canvas.winfo_height()
             if min(width, height) < 10:
                 return
-            if self._hero_source is None:
-                path = self.app.config_data.get("bg_path") or resource_path("default_bg.png")
-                try:
-                    with Image.open(path) as image:
-                        self._hero_source = ImageOps.exif_transpose(image).convert("RGB")
-                except (OSError, ValueError):
-                    with Image.open(resource_path("default_bg.png")) as image:
-                        self._hero_source = image.convert("RGB")
-            if self._hero_size != (width, height):
-                fitted = ImageOps.contain(self._hero_source, (width, height), Image.Resampling.LANCZOS)
+            if not self._hero_loaded:
+                self._hero_source, self._hero_branded = load_launcher_background(
+                    self.app.config_data.get("bg_path"), resource_path
+                )
+                self._hero_loaded = True
+                if self._hero_source is None:
+                    canvas.itemconfigure(image_item, image="")
+                    self._hero_image = None
+            if self._hero_source is not None and self._hero_size != (width, height):
+                fitted = render_launcher_background(
+                    self._hero_source, (width, height), branded=self._hero_branded
+                )
                 self._hero_image = ImageTk.PhotoImage(fitted, master=canvas)
                 self._hero_size = (width, height)
                 canvas.coords(image_item, width / 2, height / 2)
@@ -119,6 +124,7 @@ class MainAndAddonsTabs:
         canvas.after_idle(schedule_render)
 
         def refresh_background():
+            self._hero_loaded = False
             self._hero_source = None
             self._hero_size = None
             schedule_render()

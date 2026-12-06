@@ -4,6 +4,7 @@ on:
     branches:
       - feature/sparky-ui-1.21.11
       - feature/sparky-client-stability-next
+      - qa/sparky-1.0.24-background
 permissions:
   contents: read
 concurrency:
@@ -252,6 +253,28 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($p.ExitCode)" }
           if (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe')) {
             throw 'Launcher executable remains after uninstall'
+          }
+
+      - name: Upgrade signed public 1.0.23 to the exact 1.0.24 candidate
+        if: github.ref == 'refs/heads/qa/sparky-1.0.24-background'
+        shell: pwsh
+        run: |
+          $env:SPARKY_QA_BASELINE = Join-Path $env:RUNNER_TEMP 'SparkyLauncher-Setup-1.0.23.exe'
+          .venv/Scripts/python.exe -m ci.fetch_signed_launcher_baseline
+          if ($LASTEXITCODE -ne 0) { throw 'Public signed baseline verification failed' }
+          $p = Start-Process -FilePath $env:SPARKY_QA_BASELINE -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Public baseline installation failed' }
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          if (!(Test-Path $installed)) { throw 'Baseline executable missing' }
+          if ((Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'fdc07659e7f5a4d41bf444afbf2bfdb9ea011ba30a25d3c11882accd281c6b91') { throw 'Baseline executable did not match the verified 1.0.23 release' }
+          try {
+            .venv/Scripts/python.exe -m ci.sparkyfriends_update_handoff installer/SparkyLauncher-Setup-1.0.24.exe dist/SparkyLauncher.exe
+            if ($LASTEXITCODE -ne 0) { throw 'Cross-version updater handoff failed' }
+            $p = Start-Process -FilePath $installed -ArgumentList '--qa-sparky-ui' -PassThru
+            if (!$p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw 'Upgraded launcher QA timed out' }
+            if ($p.ExitCode -ne 0) { throw 'Upgraded launcher QA failed' }
+          } finally {
+            Get-Process -Name SparkyLauncher -ErrorAction SilentlyContinue | Stop-Process -Force
           }
 
       - name: Upload Windows QA artifacts
