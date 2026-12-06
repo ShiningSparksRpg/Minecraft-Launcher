@@ -1,0 +1,17 @@
+{
+  "version": "1.0.24",
+  "baseline": "1.0.23",
+  "qa_run": 47649876403,
+  "qa_workflow_id": 442960336,
+  "qa_commit": "60b2d142c3e0eba0a0eb6a03b95ad8debadf9b00",
+  "qa_branch": "feature/sparky-ui-1.21.11",
+  "required_jobs": [
+    "fabric-build",
+    "launcher-tests",
+    "Windows client build and install QA"
+  ],
+  "required_artifact": "SparkyLauncher-1.0.24-Windows-QA",
+  "visual_evidence": "SparkyUI-client-runtime-evidence",
+  "baseline_installer_sha256": "66903eeb3de33478a5ebca720508140ddaca495baf073d22e3da11e2b02fa413",
+  "baseline_exe_sha256": "fdc07659e7f5a4d41bf444afbf2bfdb9ea011ba30a25d3c11882accd281c6b91"
+}
