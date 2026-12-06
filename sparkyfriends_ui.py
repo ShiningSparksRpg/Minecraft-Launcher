@@ -36,7 +36,13 @@ class FriendsContent:
             headers["Content-Type"]="application/json"
         request=Request(self.base_url+path,data=None if data is None else json.dumps(data).encode(),headers=headers)
         with self.opener.open(request,timeout=2) as response:
-            return json.loads(response.read(262144))
+            raw = response.read(262145)
+            if len(raw) > 262144:
+                raise ValueError("Local API response exceeds size limit")
+            payload = json.loads(raw)
+            if not isinstance(payload, dict):
+                raise ValueError("Invalid local API response")
+            return payload
 
     def request_async(self,path,data,success):
         if self.busy:
