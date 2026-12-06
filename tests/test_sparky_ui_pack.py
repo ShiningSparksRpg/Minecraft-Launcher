@@ -151,3 +151,12 @@ class SparkyUiPackTests(unittest.TestCase):
                     set_pack_active(root, True)
             self.assertEqual(options.read_bytes(), b"gamma:0.9\\n")
             self.assertFalse(list(root.glob(".sparky-options-*")))
+
+    def test_oversized_options_are_preserved(self):
+        with tempfile.TemporaryDirectory() as d:
+            options = Path(d) / "options.txt"
+            original = b"x" * (4 * 1024 * 1024 + 1)
+            options.write_bytes(original)
+            with self.assertRaises(ValueError):
+                set_pack_active(d, True)
+            self.assertEqual(options.read_bytes(), original)
