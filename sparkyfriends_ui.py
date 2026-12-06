@@ -60,9 +60,20 @@ class FriendsContent:
                 self.status.configure(text="Готово")
                 self.action(lambda:success(value))
             else:
-                self.status.configure(text="Запрос отклонён" if isinstance(value,HTTPError) else "Локальный API недоступен")
+                self.handle_request_failure(value)
         threading.Thread(target=worker,daemon=True).start()
         self.poll_id=self.after(30,poll)
+
+    def handle_request_failure(self, error):
+        if isinstance(error, HTTPError):
+            if error.code == 401 and self.token is not None:
+                self.token = None
+                self.login_view()
+                self.status.configure(text="Сессия завершена. Войдите в локальный аккаунт снова.")
+            else:
+                self.status.configure(text=f"Запрос отклонён ({error.code})")
+        else:
+            self.status.configure(text="Локальный API недоступен")
 
     def destroy(self):
         if self.poll_id is not None:
