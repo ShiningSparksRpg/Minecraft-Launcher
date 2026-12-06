@@ -730,6 +730,8 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(parent, text="Sparky resurspack · Установить / обновить", width=290, command=self.install_ice_pack).pack(pady=5)
         ctk.CTkButton(parent, text="Sparky resurspack · Предпросмотр GUI", width=290, command=self.preview_ice_pack).pack(pady=5)
         ctk.CTkButton(parent, text="Sparky resurspack · Отключить оформление", width=290, command=self.disable_ice_pack).pack(pady=5)
+        ctk.CTkButton(parent, text="Sparky UI · Включить для сборки", width=290, command=self.enable_sparky_ui).pack(pady=5)
+        ctk.CTkButton(parent, text="Sparky UI · Отключить для сборки", width=290, command=self.disable_sparky_ui).pack(pady=5)
         ctk.CTkButton(parent, text="SparkyFriends · Друзья и общение (тест)", width=290, command=self.open_sparkyfriends).pack(pady=5)
 
         ctk.CTkButton(parent, text="Проверить обновление лаунчера", command=lambda: self.release_task(False)).pack(pady=5)
@@ -884,6 +886,50 @@ class ProfileAndSettingsTabs:
             messagebox.showinfo("Sparky resurspack", "Оформление отключено. Файлы ресурспаков сохранены.", parent=self.app)
         except Exception as exc:
             messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
+
+    def enable_sparky_ui(self):
+        try:
+            self._ensure_game_stopped_for_backup()
+            from pathlib import Path
+            from config import resource_path
+            from sparky_ui_install import bundled_ui
+            game_dir, loader, version = self._active_mod_context()
+            root = str(Path(game_dir).resolve())
+            if not messagebox.askyesno("Sparky UI", "Включить клиентское оформление для выбранной сборки Minecraft 1.21.11 Fabric? Другие сборки не изменятся.", parent=self.app):
+                return
+            bundled_ui(game_dir, version, loader, resource_path("sparky-ui-bundle"))
+            profiles = self.app.config_data.get("sparky_ui_profiles", {})
+            if not isinstance(profiles, dict):
+                profiles = {}
+            profiles[root] = True
+            self.app.config_data["sparky_ui_profiles"] = profiles
+            save_config(self.app.config_data)
+            messagebox.showinfo("Sparky UI", "Мод установлен. Ресурспак активируется при запуске этой сборки.", parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Sparky UI", str(exc), parent=self.app)
+
+    def disable_sparky_ui(self):
+        try:
+            self._ensure_game_stopped_for_backup()
+            import json
+            from pathlib import Path
+            from config import resource_path
+            from sparky_ui_install import disable_client_mod, MOD_FILENAME
+            from sparky_ui_pack import set_pack_active
+            game_dir, loader, version = self._active_mod_context()
+            root = Path(game_dir).resolve()
+            if (root / "mods" / MOD_FILENAME).exists():
+                bundle = Path(resource_path("sparky-ui-bundle"))
+                manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
+                disable_client_mod(root, manifest["mod_sha256"])
+            set_pack_active(root, False)
+            profiles = self.app.config_data.get("sparky_ui_profiles", {})
+            if isinstance(profiles, dict):
+                profiles.pop(str(root), None)
+            save_config(self.app.config_data)
+            messagebox.showinfo("Sparky UI", "Оформление отключено. Другие моды сохранены.", parent=self.app)
+        except Exception as exc:
+            messagebox.showerror("Sparky UI", str(exc), parent=self.app)
 
     def configure_auto_backup_dialog(self):
         if getattr(self.app, "_auto_backup_running", False):
