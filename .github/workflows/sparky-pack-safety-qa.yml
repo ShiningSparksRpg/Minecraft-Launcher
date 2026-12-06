@@ -10,6 +10,7 @@ on:
       - feature/sparky-client-usability-next
       - feature/sparky-client-diagnostics-next
       - feature/sparky-visual-migration
+      - feature/sparky-visual-client-polish
 permissions:
   contents: read
 concurrency:
