@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/sparky-pack-safety-next
+      - feature/sparky-client-edge-cases-47674282052
 permissions:
   contents: read
 concurrency:
