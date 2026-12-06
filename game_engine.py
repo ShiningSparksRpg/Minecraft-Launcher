@@ -296,6 +296,25 @@ def run_minecraft(config_data, callbacks, finish_callback):
         if not Path(java_path).is_file():
             raise RuntimeError("Исполняемый файл Java не найден.")
 
+        # Explicit opt-in is scoped to the selected instance, not all Minecraft profiles.
+        ui_root = str(Path(game_dir).resolve())
+        ui_profiles = config_data.get("sparky_ui_profiles", {})
+        ui_enabled = isinstance(ui_profiles, dict) and ui_profiles.get(ui_root) is True
+        if ui_enabled and minecraft_version == "1.21.11" and loader == "fabric":
+            stage = "Подготовка Sparky UI"
+            from config import resource_path
+            from sparky_ui_install import bundled_ui
+            from ice_pack import install_pack, PACK_NAME
+            from sparky_ui_pack import set_pack_active
+            bundle = resource_path("sparky-ui-bundle")
+            records = config_data.get("sparky_pack_digests", {})
+            previous = records.get(str(Path(game_dir).resolve() / "resourcepacks" / PACK_NAME)) if isinstance(records, dict) else None
+            bundled_ui(game_dir, minecraft_version, loader, bundle)
+            install_pack(game_dir, minecraft_version, expected_previous_sha256=previous)
+            set_pack_active(game_dir, True)
+        else:
+            ui_enabled = False
+
         stage = "Диагностика модов"
         mod_warnings = []
         try:
@@ -382,7 +401,7 @@ def run_minecraft(config_data, callbacks, finish_callback):
                 env.pop("SPARKY_FRIENDS_PORT", None)
                 env.pop("SPARKY_FRIENDS_TOKEN", None)
                 if (minecraft_version == "1.21.11" and loader == "fabric"
-                        and config_data.get("sparky_ui_enabled") is True
+                        and ui_enabled
                         and callable(callbacks.get("openFriends"))):
                     from sparky_ui_bridge import FriendsBridge
                     bridge = FriendsBridge(callbacks["openFriends"])
