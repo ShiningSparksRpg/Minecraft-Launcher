@@ -17,6 +17,7 @@ class FriendsContent:
         self.token=None
         self.busy=False
         self.poll_id=None
+        self.unread_only=False
         self.base_url=f"http://127.0.0.1:{port}"
         self.opener=build_opener(ProxyHandler({}),NoRedirect())
         ctk.CTkLabel(self,text="SparkyFriends",font=("Arial",30,"bold"),text_color="#24577D").pack(pady=(18,2))
@@ -61,13 +62,19 @@ class FriendsContent:
                 self.action(lambda:success(value))
             else:
                 self.handle_request_failure(value)
-        threading.Thread(target=worker,daemon=True).start()
+        try:
+            threading.Thread(target=worker,daemon=True).start()
+        except RuntimeError as error:
+            self.busy=False
+            self.handle_request_failure(error)
+            return
         self.poll_id=self.after(30,poll)
 
     def handle_request_failure(self, error):
         if isinstance(error, HTTPError):
             if error.code == 401 and self.token is not None:
                 self.token = None
+                self.unread_only = False
                 self.login_view()
                 self.status.configure(text="Сессия завершена. Войдите в локальный аккаунт снова.")
             else:
@@ -270,12 +277,21 @@ class FriendsContent:
 
     def render_notifications(self,rows):
         self.reset_cards()
+        unread=sum(not item["seen"] for item in rows)
+        header=self.card("Уведомления",f"Непрочитанные в списке: {unread}")
+        def toggle_filter():
+            self.unread_only=not self.unread_only
+            self.render_notifications(rows)
+        self.buttons(header,[("Все" if self.unread_only else "Непрочитанные",toggle_filter),
+                             ("Обновить",self.notifications)])
         labels={"friend_match":"Новый друг","message":"Новое сообщение","party_invite":"Приглашение в группу","moderation_warning":"Предупреждение модерации","moderation_mute":"Временное ограничение","appeal_accepted":"Обжалование принято","appeal_rejected":"Обжалование отклонено"}
-        for item in rows:
-            self.buttons(self.card(labels.get(item["kind"],"Уведомление"),"Прочитано" if item["seen"] else "Новое"),[
-                ("Прочитано",lambda i=item["id"]:self.mutate("/notifications/seen",{"id":i},self.notifications))])
-        if not rows:
-            self.card("Нет уведомлений")
+        visible=[item for item in rows if not self.unread_only or not item["seen"]]
+        for item in visible:
+            frame=self.card(labels.get(item["kind"],"Уведомление"),"Прочитано" if item["seen"] else "Новое")
+            if not item["seen"]:
+                self.buttons(frame,[("Отметить прочитанным",lambda i=item["id"]:self.mutate("/notifications/seen",{"id":i},self.notifications))])
+        if not visible:
+            self.card("Нет непрочитанных уведомлений" if self.unread_only else "Нет уведомлений")
 
     def moderation(self):
         self.request_async("/moderation/reports",None,lambda response:self.render_moderation(response["data"]))
@@ -326,6 +342,7 @@ class FriendsContent:
     def logout(self):
         def complete(response):
             self.token=None
+            self.unread_only=False
             self.login_view()
         self.request_async("/logout",{},complete)
 
