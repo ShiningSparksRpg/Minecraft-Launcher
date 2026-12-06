@@ -280,7 +280,21 @@ class FriendsContent:
     def parties(self):
         self.request_async("/parties",None,lambda response:self.request_async("/friends",None,lambda friends:self.render_parties(response["data"],friends["data"])))
 
+    @staticmethod
+    def _valid_party_rows(rows):
+        return isinstance(rows, list) and all(
+            isinstance(item, dict) and type(item.get("id")) is int
+            and item["id"] > 0 and isinstance(item.get("mode"), str)
+            for item in rows
+        )
+
     def render_parties(self,rows,friends):
+        if not self._valid_party_rows(rows) or not isinstance(friends, list) or any(
+            not isinstance(item, dict) or type(item.get("id")) is not int
+            or item["id"] < 1 or not isinstance(item.get("nick"), str)
+            or not item["nick"].strip() for item in friends
+        ):
+            raise InvalidApiResponse("Invalid party list")
         self.reset_cards()
         self.button(self.cards,"Создать RPG-группу",lambda:self.mutate("/parties/create",{"mode":"rpg"},self.parties)).pack(pady=6)
         if not rows:
@@ -296,6 +310,8 @@ class FriendsContent:
         self.request_async("/parties/invitations",None,lambda response:self.render_invitations(response["data"]))
 
     def render_invitations(self,rows):
+        if not self._valid_party_rows(rows):
+            raise InvalidApiResponse("Invalid invitation list")
         self.reset_cards()
         if not rows:
             self.card("Нет приглашений")
