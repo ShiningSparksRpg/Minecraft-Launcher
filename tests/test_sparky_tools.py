@@ -31,10 +31,23 @@ class SparkyToolsTests(unittest.TestCase):
     def test_extended_boost_reserves_system_memory(self):
         from sparky_tools import extended_boost_plan
         plan=extended_boost_plan(8192,16384,8)
-        self.assertEqual(plan["recommended_ram_mib"],6656)
+        self.assertEqual(plan["recommended_ram_mib"],4608)
+        self.assertEqual(plan["system_reserve_mib"],3276)
         self.assertEqual(plan["fps_limit"],60)
         self.assertEqual(plan["clouds"],"fast")
         self.assertIsNone(extended_boost_plan(1800,4096,4)["recommended_ram_mib"])
+
+    def test_boost_recommendations_never_exceed_launch_budget(self):
+        from memory_manager import calculate_ram, MIB
+        from sparky_tools import extended_boost_plan
+        for total in (4096, 8192, 16384, 32768, 65536):
+            for available in range(1536, total + 1, 512):
+                plan = extended_boost_plan(available, total, 8)
+                recommended = plan["recommended_ram_mib"]
+                if recommended is not None:
+                    _, allocated = calculate_ram(recommended / 1024, available * MIB, total * MIB)
+                    self.assertGreaterEqual(allocated, recommended)
+                    self.assertLessEqual(recommended + plan["system_reserve_mib"], available)
 
     def test_extended_boost_caps_low_core_system(self):
         from sparky_tools import extended_boost_plan
