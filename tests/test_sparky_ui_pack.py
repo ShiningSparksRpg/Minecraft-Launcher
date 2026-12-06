@@ -217,3 +217,20 @@ class SparkyUiPackTests(unittest.TestCase):
             options.write_text("resourcePacks:" + json.dumps(packs), encoding="utf-8")
             set_pack_active(d, True)
             self.assertEqual(json.loads(options.read_text(encoding="utf-8").split(":", 1)[1]), ["vanilla", "file/" + PACK_NAME, "file/custom.zip"])
+
+    def test_preflight_refuses_unknown_legacy_before_any_write(self):
+        from sparky_ui_pack import validate_legacy_activation
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "resourcepacks"
+            folder.mkdir()
+            legacy = folder / LEGACY_PACK_NAME
+            legacy.write_bytes(b"custom file")
+            options = root / "options.txt"
+            original = ("resourcePacks:" + json.dumps(["vanilla", "file/" + LEGACY_PACK_NAME])).encode("utf-8")
+            options.write_bytes(original)
+            with self.assertRaises(FileExistsError):
+                validate_legacy_activation(root, "0" * 64)
+            self.assertEqual(list(folder.iterdir()), [legacy])
+            self.assertEqual(options.read_bytes(), original)
+            self.assertEqual(legacy.read_bytes(), b"custom file")
