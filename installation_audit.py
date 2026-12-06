@@ -49,6 +49,20 @@ def _validate_metadata_depth(value, max_depth=64):
             stack.append((iter(item.values() if isinstance(item, dict) else item), depth + 1))
 
 
+def _check_declared_size(path, descriptor, issues):
+    if not isinstance(descriptor, dict) or "size" not in descriptor:
+        return
+    size = descriptor["size"]
+    if type(size) is not int or size < 0:
+        issues.append("Некорректный размер файла: " + path.name)
+        return
+    try:
+        if path.stat().st_size != size:
+            issues.append("Размер файла не совпадает: " + path.name)
+    except OSError:
+        issues.append("Не удалось проверить размер файла: " + path.name)
+
+
 def audit_installation(game_dir, version_id, _seen=None):
     seen = set() if _seen is None else _seen
     if not isinstance(version_id, str) or not re.fullmatch(r"[A-Za-z0-9_.+-]{1,200}", version_id) or version_id in {".", ".."}:
@@ -94,6 +108,7 @@ def audit_installation(game_dir, version_id, _seen=None):
     elif not parent:
         downloads = metadata.get("downloads")
         client = downloads.get("client") if isinstance(downloads, dict) else None
+        _check_declared_size(jar_path, client, issues)
         expected = client.get("sha1") if isinstance(client, dict) else None
         if isinstance(client, dict) and "sha1" in client and not (isinstance(expected, str) and re.fullmatch(r"[a-fA-F0-9]{40}", expected)):
             issues.append("Некорректная контрольная сумма основного JAR-файла")
@@ -144,6 +159,7 @@ def audit_installation(game_dir, version_id, _seen=None):
         if not candidate.is_file():
             missing += 1
             continue
+        _check_declared_size(candidate, artifact, issues)
         expected = artifact.get("sha1")
         if "sha1" in artifact and not (isinstance(expected, str) and re.fullmatch(r"[a-fA-F0-9]{40}", expected)):
             issues.append("Некорректная контрольная сумма библиотеки: " + candidate.name)
