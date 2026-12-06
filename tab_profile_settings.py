@@ -727,9 +727,9 @@ class ProfileAndSettingsTabs:
         ctk.CTkButton(parent, text="📋 Сохранить отчёт диагностики", width=240, command=self.export_diagnostics).pack(pady=(5, 10))
         ctk.CTkButton(parent, text="📦 Создать пакет для поддержки", width=240, command=self.export_support_bundle).pack(pady=(0, 10))
 
-        ctk.CTkButton(parent, text="Sparky resurspack · Установить / обновить", width=290, command=self.install_ice_pack).pack(pady=5)
-        ctk.CTkButton(parent, text="Sparky resurspack · Предпросмотр GUI", width=290, command=self.preview_ice_pack).pack(pady=5)
-        ctk.CTkButton(parent, text="Sparky resurspack · Отключить оформление", width=290, command=self.disable_ice_pack).pack(pady=5)
+        ctk.CTkButton(parent, text="Sparky Visual · Установить / обновить", width=290, command=self.install_ice_pack).pack(pady=5)
+        ctk.CTkButton(parent, text="Sparky Visual · Предпросмотр GUI", width=290, command=self.preview_ice_pack).pack(pady=5)
+        ctk.CTkButton(parent, text="Sparky Visual · Отключить оформление", width=290, command=self.disable_ice_pack).pack(pady=5)
         ctk.CTkButton(parent, text="Sparky UI · Включить для сборки", width=290, command=self.enable_sparky_ui).pack(pady=5)
         ctk.CTkButton(parent, text="Sparky UI · Отключить для сборки", width=290, command=self.disable_sparky_ui).pack(pady=5)
         ctk.CTkButton(parent, text="SparkyFriends · Друзья и общение (тест)", width=290, command=self.open_sparkyfriends).pack(pady=5)
@@ -833,7 +833,7 @@ class ProfileAndSettingsTabs:
             directory, _, version = self._active_mod_context()
             entries = preview_entries(directory if version == GAME_VERSION else None)
             window = ctk.CTkToplevel(self.app)
-            window.title("Sparky resurspack — предпросмотр")
+            window.title("Sparky Visual — предпросмотр")
             window.geometry("760x650")
             ctk.CTkLabel(window, text=f"Логотип, загрузка, меню, панорама, GUI и HUD · {len(entries)} текстур · без изменения файлов игры", wraplength=700).pack(pady=8)
             if version != GAME_VERSION:
@@ -855,14 +855,14 @@ class ProfileAndSettingsTabs:
                 ctk.CTkLabel(tile, text=name, wraplength=210).pack(pady=(4, 0))
                 ctk.CTkLabel(tile, text=category, text_color="#58788F").pack(pady=(0, 4))
         except Exception as exc:
-            messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
+            messagebox.showerror("Sparky Visual", str(exc), parent=self.app)
 
     def install_ice_pack(self):
         from ice_pack import install_pack_verified
         game_dir, _loader, version = self._active_mod_context()
         if not messagebox.askyesno(
-            "Sparky resurspack",
-            "Установить или обновить Sparky resurspack в выбранной сборке?\n"
+            "Sparky Visual",
+            "Установить или обновить Sparky Visual в выбранной сборке?\n"
             "Оформление включится автоматически при следующем запуске Minecraft. "
             "Оригинальные файлы игры не изменяются.",
             parent=self.app,
@@ -888,25 +888,25 @@ class ProfileAndSettingsTabs:
                 }:
                     previous = digest
             result, digest = install_pack_verified(game_dir, version, expected_previous_sha256=previous)
-            from sparky_ui_pack import remember_pack_digest, set_pack_active
+            from sparky_ui_pack import remember_pack_digest, set_pack_active, recorded_legacy_digest
             remember_pack_digest(self.app.config_data, result, digest, save_config)
-            set_pack_active(game_dir, True)
-            messagebox.showinfo("Sparky resurspack",
+            set_pack_active(game_dir, True, expected_legacy_sha256=recorded_legacy_digest(game_dir, records))
+            messagebox.showinfo("Sparky Visual",
                 "Ресурспак установлен и включён для выбранной сборки. "
                 "Для отключения используйте кнопку отключения оформления.",
                 parent=self.app)
         except Exception as exc:
-            messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
+            messagebox.showerror("Sparky Visual", str(exc), parent=self.app)
 
     def disable_ice_pack(self):
         try:
             self._ensure_game_stopped_for_backup()
-            from sparky_ui_pack import set_pack_active
+            from sparky_ui_pack import set_pack_active, recorded_legacy_digest
             game_dir, _loader, _version = self._active_mod_context()
-            set_pack_active(game_dir, False)
-            messagebox.showinfo("Sparky resurspack", "Оформление отключено. Файлы ресурспаков сохранены.", parent=self.app)
+            set_pack_active(game_dir, False, expected_legacy_sha256=recorded_legacy_digest(game_dir, self.app.config_data.get("sparky_pack_digests")))
+            messagebox.showinfo("Sparky Visual", "Оформление отключено. Файлы ресурспаков сохранены.", parent=self.app)
         except Exception as exc:
-            messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
+            messagebox.showerror("Sparky Visual", str(exc), parent=self.app)
 
     def enable_sparky_ui(self):
         try:
@@ -943,7 +943,7 @@ class ProfileAndSettingsTabs:
                 bundle = Path(resource_path("sparky-ui-bundle"))
                 manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
                 disable_client_mod(root, manifest["mod_sha256"])
-            set_pack_active(root, False)
+            set_pack_active(root, False, expected_legacy_sha256=recorded_legacy_digest(root, self.app.config_data.get("sparky_pack_digests")))
             profiles = self.app.config_data.get("sparky_ui_profiles", {})
             if isinstance(profiles, dict):
                 profiles.pop(str(root), None)
