@@ -487,7 +487,7 @@ class MainAndAddonsTabs:
                     remember_pack_digest(self.app.config_data, target, digest, save_config)
                 except (OSError, ValueError):
                     messagebox.showwarning(
-                        "Sparky resurspack",
+                        "Sparky Visual",
                         "Не удалось сохранить контрольную сумму ресурспака. "
                         "Перед следующим обновлением проверьте настройки сборки.",
                         parent=self.app,
