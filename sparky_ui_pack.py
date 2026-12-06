@@ -1,0 +1,58 @@
+"""Manage only Sparky's client pack entry without altering other resource packs."""
+import json
+import os
+from pathlib import Path
+import tempfile
+
+from ice_pack import PACK_NAME
+from recovery_manager import _is_reparse
+
+
+def set_pack_active(game_dir, enabled):
+    if type(enabled) is not bool:
+        raise ValueError("Invalid pack state")
+    root = Path(game_dir)
+    options = root / "options.txt"
+    if _is_reparse(root) or _is_reparse(options):
+        raise ValueError("Unsafe options path")
+    original = options.read_bytes() if options.exists() else None
+    if original is None and not enabled:
+        return
+    lines = original.decode("utf-8").splitlines(keepends=True) if original is not None else []
+    prefix = "resourcePacks:"
+    indices = [i for i, line in enumerate(lines) if line.startswith(prefix)]
+    if len(indices) > 1:
+        raise ValueError("Duplicate resource pack entries")
+    if indices:
+        index = indices[0]
+        packs = json.loads(lines[index][len(prefix):])
+        if not isinstance(packs, list) or not all(isinstance(item, str) for item in packs):
+            raise ValueError("Invalid resource pack list")
+    else:
+        index = None
+        packs = ["vanilla"]
+    name = "file/" + PACK_NAME
+    updated = [item for item in packs if item != name]
+    if enabled:
+        updated.append(name)
+    if updated == packs:
+        return
+    entry = prefix + json.dumps(updated, ensure_ascii=False, separators=(",", ":"))
+    if index is None:
+        if lines and not lines[-1].endswith(("\n", "\r")):
+            lines[-1] += "\n"
+        lines.append(entry + "\n")
+    else:
+        ending = "\r\n" if lines[index].endswith("\r\n") else "\n" if lines[index].endswith("\n") else ""
+        lines[index] = entry + ending
+    fd, temp = tempfile.mkstemp(prefix=".sparky-options-", dir=root)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write("".join(lines).encode("utf-8"))
+            stream.flush()
+            os.fsync(stream.fileno())
+        if _is_reparse(options) or (options.read_bytes() if options.exists() else None) != original:
+            raise RuntimeError("Options changed during update")
+        os.replace(temp, options)
+    finally:
+        Path(temp).unlink(missing_ok=True)
