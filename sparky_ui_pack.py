@@ -1,11 +1,28 @@
 """Manage only Sparky's client pack entry without altering other resource packs."""
 import json
 import os
+import re
 from pathlib import Path
 import tempfile
 
 from ice_pack import PACK_NAME
 from recovery_manager import _is_reparse
+
+
+def remember_pack_digest(config_data, target, digest, save):
+    """Merge a verified install result into the current UI configuration."""
+    if Path(target).name != PACK_NAME or not isinstance(digest, str) or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        raise ValueError("Invalid Sparky pack identity")
+    current = config_data.get("sparky_pack_digests", {})
+    records = dict(current) if isinstance(current, dict) else {}
+    key = str(target)
+    if records.get(key) == digest:
+        return
+    records[key] = digest
+    snapshot = dict(config_data)
+    snapshot["sparky_pack_digests"] = records
+    save(snapshot)
+    config_data["sparky_pack_digests"] = records
 
 
 def set_pack_active(game_dir, enabled):
@@ -60,7 +77,7 @@ def set_pack_active(game_dir, enabled):
             stream.write("".join(lines).encode("utf-8"))
             stream.flush()
             os.fsync(stream.fileno())
-        if _is_reparse(options) or (options.read_bytes() if options.exists() else None) != original:
+        if _is_reparse(root) or _is_reparse(options) or (options.read_bytes() if options.exists() else None) != original:
             raise RuntimeError("Options changed during update")
         os.replace(temp, options)
     finally:
