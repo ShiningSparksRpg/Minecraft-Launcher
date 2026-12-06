@@ -99,5 +99,26 @@ class SparkyToolsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 inspect_file(d,"","0"*40)
 
+    def test_repair_rejects_linked_parent_even_inside_profile(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            real=root/"real"
+            real.mkdir()
+            (real/"client.jar").write_bytes(b"fixture")
+            alias=root/"alias"
+            try:
+                alias.symlink_to(real, target_is_directory=True)
+            except (OSError, NotImplementedError):
+                self.skipTest("Symlinks unavailable")
+            with self.assertRaises(ValueError):
+                inspect_file(root,"alias/client.jar",hashlib.sha1(b"fixture").hexdigest())
+
+    def test_boost_reports_insufficient_budget(self):
+        from sparky_tools import extended_boost_plan, format_boost_report
+        plan=extended_boost_plan(1800,4096,4)
+        self.assertIn("недостаточно свободной памяти",format_boost_report(1800,4096,4,plan))
+        plan=extended_boost_plan(2400,4096,4)
+        self.assertIn("Внимание:",format_boost_report(2400,4096,4,plan))
+
 if __name__=="__main__":
     unittest.main()
