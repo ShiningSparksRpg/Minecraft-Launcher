@@ -466,6 +466,31 @@ class SparkyLauncher(ctk.CTk):
 
 
 if __name__ == "__main__":
+    if "--qa-sparky-ui" in sys.argv:
+        # Validate resources extracted from the actual installed executable.
+        # All mutations are confined to an ephemeral QA instance.
+        import tempfile
+        import hashlib
+        import json
+        from pathlib import Path
+        from sparky_ui_install import bundled_ui, disable_client_mod
+        from sparky_ui_pack import set_pack_active
+        from ice_pack import install_pack, PACK_NAME
+        with tempfile.TemporaryDirectory(prefix="sparky-ui-embedded-qa-") as tmp:
+            root = Path(tmp)
+            bundle = Path(resource_path("sparky-ui-bundle"))
+            manifest = json.loads((bundle/"manifest.json").read_text(encoding="utf-8"))
+            mod = bundled_ui(root, "1.21.11", "fabric", bundle)
+            assert hashlib.sha256(mod.read_bytes()).hexdigest() == manifest["mod_sha256"]
+            assert hashlib.sha256((root/"mods"/"sparky-fabric-api-managed.jar").read_bytes()).hexdigest() == manifest["fabric_api_sha256"]
+            install_pack(root, "1.21.11")
+            set_pack_active(root, True)
+            assert "file/"+PACK_NAME in (root/"options.txt").read_text(encoding="utf-8")
+            disable_client_mod(root, manifest["mod_sha256"])
+            set_pack_active(root, False)
+            assert not mod.exists()
+            assert "file/"+PACK_NAME not in (root/"options.txt").read_text(encoding="utf-8")
+        raise SystemExit(0)
     app = SparkyLauncher()
     if "--qa-friends" in sys.argv:
         result={"ok":False}
