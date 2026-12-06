@@ -4,6 +4,10 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
+import java.net.HttpURLConnection;
+import java.net.URI;
+import java.net.Proxy;
+import java.util.concurrent.CompletableFuture;
 
 final class SparkyHub extends Screen {
     private final Screen parent;
@@ -19,7 +23,7 @@ final class SparkyHub extends Screen {
         int x = width / 2 - 100;
         int y = Math.max(50, height / 2 - 55);
         addDrawableChild(ButtonWidget.builder(Text.literal("SparkyFriends"), b ->
-            detail = "Закрытый тест SparkyFriends доступен в лаунчере.")
+            openFriends())
             .dimensions(x,y,200,20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Sparky Boost"), b ->
             detail = diagnostics())
@@ -29,6 +33,42 @@ final class SparkyHub extends Screen {
             .dimensions(x,y+48,200,20).build());
         addDrawableChild(ButtonWidget.builder(Text.literal("Назад"), b -> close())
             .dimensions(x,y+72,200,20).build());
+    }
+
+    private void openFriends() {
+        String token = System.getenv("SPARKY_FRIENDS_TOKEN");
+        String rawPort = System.getenv("SPARKY_FRIENDS_PORT");
+        if (client == null || token == null || rawPort == null) {
+            detail = "Запустите игру через Sparky Launcher с включённым Sparky UI.";
+            return;
+        }
+        detail = "Открываем SparkyFriends в лаунчере...";
+        CompletableFuture.supplyAsync(() -> {
+            HttpURLConnection connection = null;
+            try {
+                int port = Integer.parseInt(rawPort);
+                if (port < 1 || port > 65535) return false;
+                connection = (HttpURLConnection) URI.create("http://127.0.0.1:" + port + "/friends")
+                        .toURL().openConnection(Proxy.NO_PROXY);
+                connection.setInstanceFollowRedirects(false);
+                connection.setConnectTimeout(2000);
+                connection.setReadTimeout(2000);
+                connection.setRequestMethod("POST");
+                connection.setRequestProperty("Authorization", "Bearer " + token);
+                connection.setDoOutput(true);
+                connection.setFixedLengthStreamingMode(0);
+                connection.getOutputStream().close();
+                return connection.getResponseCode() == 204;
+            } catch (Exception ignored) {
+                return false;
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        }).thenAccept(ok -> {
+            if (client != null) client.execute(() -> detail = ok
+                    ? "SparkyFriends открыт в лаунчере (локальный тест)."
+                    : "Лаунчер недоступен. Откройте SparkyFriends вручную.");
+        });
     }
 
     private String diagnostics() {
