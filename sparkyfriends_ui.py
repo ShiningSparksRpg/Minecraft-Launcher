@@ -8,6 +8,10 @@ from urllib.error import HTTPError
 import customtkinter as ctk
 from tkinter import messagebox
 
+class InvalidApiResponse(ValueError):
+    """The local service replied, but its response could not be used."""
+
+
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):
         return None
@@ -38,10 +42,13 @@ class FriendsContent:
         with self.opener.open(request,timeout=2) as response:
             raw = response.read(262145)
             if len(raw) > 262144:
-                raise ValueError("Local API response exceeds size limit")
-            payload = json.loads(raw)
+                raise InvalidApiResponse("Local API response exceeds size limit")
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except (UnicodeError, ValueError, RecursionError) as exc:
+                raise InvalidApiResponse("Invalid local API response") from exc
             if not isinstance(payload, dict):
-                raise ValueError("Invalid local API response")
+                raise InvalidApiResponse("Invalid local API response")
             return payload
 
     def request_async(self,path,data,success):
@@ -85,6 +92,8 @@ class FriendsContent:
                 self.status.configure(text="Сессия завершена. Войдите в локальный аккаунт снова.")
             else:
                 self.status.configure(text=f"Запрос отклонён ({error.code})")
+        elif isinstance(error, InvalidApiResponse):
+            self.status.configure(text="Некорректный ответ SparkyFriends. Повторите запрос.")
         else:
             self.status.configure(text="Локальный API недоступен")
 
