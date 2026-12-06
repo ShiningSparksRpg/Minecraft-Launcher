@@ -119,9 +119,16 @@ def audit_installation(game_dir, version_id, _seen=None):
         if library.get("rules"):
             continue
         downloads = library.get("downloads", {})
-        artifact = downloads.get("artifact", {}) if isinstance(downloads, dict) else {}
+        if not isinstance(downloads, dict):
+            malformed += 1
+            continue
+        if "artifact" not in downloads:
+            # Older name-only and classifier-only library entries can be valid.
+            continue
+        artifact = downloads["artifact"]
         relative = artifact.get("path") if isinstance(artifact, dict) else None
         if not isinstance(relative, str) or not relative:
+            malformed += 1
             continue
         try:
             relative_path = Path(relative)
