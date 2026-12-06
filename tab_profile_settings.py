@@ -778,12 +778,17 @@ class ProfileAndSettingsTabs:
     def show_sparky_boost(self):
         import psutil
         from sparky_tools import extended_boost_plan, format_boost_report
-        memory = psutil.virtual_memory()
-        available = memory.available // (1024**2)
-        total = memory.total // (1024**2)
-        cpus = psutil.cpu_count(logical=True) or 1
-        plan = extended_boost_plan(available, total, cpus)
-        report = format_boost_report(available, total, cpus, plan)
+        def collect_report():
+            memory = psutil.virtual_memory()
+            available = memory.available // (1024**2)
+            total = memory.total // (1024**2)
+            cpus = psutil.cpu_count(logical=True) or 1
+            return format_boost_report(available, total, cpus, extended_boost_plan(available, total, cpus))
+        try:
+            report = collect_report()
+        except (OSError, ValueError, psutil.Error):
+            messagebox.showwarning("Sparky Boost", "Не удалось получить сведения о компьютере. Повторите диагностику.", parent=self.app)
+            return
         window = ctk.CTkToplevel(self.app)
         window.title("Sparky Boost · рекомендации")
         window.geometry("560x470")
@@ -801,12 +806,8 @@ class ProfileAndSettingsTabs:
         def refresh_report():
             nonlocal report
             try:
-                current = psutil.virtual_memory()
-                free = current.available // (1024**2)
-                capacity = current.total // (1024**2)
-                cores = psutil.cpu_count(logical=True) or 1
-                report = format_boost_report(free, capacity, cores, extended_boost_plan(free, capacity, cores))
-            except (OSError, ValueError):
+                report = collect_report()
+            except (OSError, ValueError, psutil.Error):
                 messagebox.showwarning("Sparky Boost", "Не удалось обновить сведения о компьютере.", parent=window)
                 return
             details.configure(state="normal")
@@ -871,7 +872,7 @@ class ProfileAndSettingsTabs:
             self._ensure_game_stopped_for_backup()
             from pathlib import Path
             import hashlib
-            from ice_pack import PACK_NAME
+            from ice_pack import PACK_NAME, read_existing_pack
             target = Path(game_dir).resolve() / "resourcepacks" / PACK_NAME
             key = str(target)
             records = self.app.config_data.get("sparky_pack_digests", {})
@@ -879,7 +880,7 @@ class ProfileAndSettingsTabs:
                 records = {}
             previous = records.get(key)
             if not previous and target.is_file() and not target.is_symlink() and not target.parent.is_symlink():
-                digest = hashlib.sha256(target.read_bytes()).hexdigest()
+                digest = hashlib.sha256(read_existing_pack(target)).hexdigest()
                 # Exact ZIP digests from successful official pack CI runs.
                 if digest in {
                     "46891c6c51aeca38d38e30f5ae56ed72252a40e627a9093c3d7812dacabbba26",
