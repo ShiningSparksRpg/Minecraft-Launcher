@@ -36,7 +36,7 @@ jobs:
           PY
           sha256sum sparky-ui/build/libs/sparky-ui-0.1.0.jar
       - name: Prepare real client render environment
-        run: sudo apt-get update && sudo apt-get install -y xvfb xauth imagemagick libgl1-mesa-dri libglx-mesa0
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth imagemagick openbox xdotool libgl1-mesa-dri libglx-mesa0
       - name: Launch Minecraft and verify real title rendering
         working-directory: sparky-ui
         env:
@@ -48,16 +48,31 @@ jobs:
           printf 'onboardAccessibility:false\n' > run/options.txt
           xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
             set -euo pipefail
+            openbox > window-manager.log 2>&1 &
             setsid timeout 420s gradle --no-daemon runClient > client-smoke.log 2>&1 &
             pid=$!
             trap "kill -- -$pid 2>/dev/null || true" EXIT
             for i in $(seq 1 200); do
               if grep -F "SPARKY_UI_SMOKE_TITLE_RENDERED" client-smoke.log >/dev/null && kill -0 "$pid" 2>/dev/null; then
-                sleep 3
+                sleep 8
                 kill -0 "$pid"
-                import -window root title-smoke.png
-                echo "Sparky UI rendered inside running Minecraft"
-                exit 0
+                window=$(xdotool search --onlyvisible --name "Minecraft" | tail -1)
+                xdotool windowactivate --sync "$window"
+                xdotool key F2
+                for attempt in $(seq 1 15); do
+                  shot=$(find run/screenshots -maxdepth 1 -name "*.png" -type f 2>/dev/null | head -1 || true)
+                  if [ -n "$shot" ]; then
+                    cp "$shot" title-smoke.png
+                    colors=$(identify -format "%k" title-smoke.png)
+                    if [ "$colors" -gt 100 ]; then
+                      echo "Minecraft framebuffer screenshot verified: $colors distinct colors"
+                      exit 0
+                    fi
+                  fi
+                  sleep 1
+                done
+                echo "Missing or blank Minecraft framebuffer screenshot"
+                exit 1
               fi
               if ! kill -0 "$pid" 2>/dev/null; then
                 tail -120 client-smoke.log
