@@ -8,6 +8,7 @@ on:
       - feature/sparky-client-validation-next
       - feature/sparky-client-resilience-next
       - feature/sparky-client-usability-next
+      - feature/sparky-client-diagnostics-next
 permissions:
   contents: read
 concurrency:
