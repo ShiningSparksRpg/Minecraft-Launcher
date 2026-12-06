@@ -35,7 +35,8 @@ def set_pack_active(game_dir, enabled):
     original = options.read_bytes() if options.exists() else None
     if original is None and not enabled:
         return
-    lines = original.decode("utf-8").splitlines(keepends=True) if original is not None else []
+    # Minecraft uses CR/LF delimiters; Unicode separators may occur inside JSON strings.
+    lines = re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", original.decode("utf-8")) if original is not None else []
     prefix = "resourcePacks:"
     indices = [i for i, line in enumerate(lines) if line.startswith(prefix)]
     if len(indices) > 1:
@@ -65,11 +66,12 @@ def set_pack_active(game_dir, enabled):
         return
     entry = prefix + json.dumps(updated, ensure_ascii=False, separators=(",", ":"))
     if index is None:
+        ending = next((match.group() for line in lines if (match := re.search(r"\r\n|\r|\n", line))), "\n")
         if lines and not lines[-1].endswith(("\n", "\r")):
-            lines[-1] += "\n"
-        lines.append(entry + "\n")
+            lines[-1] += ending
+        lines.append(entry + ending)
     else:
-        ending = "\r\n" if lines[index].endswith("\r\n") else "\n" if lines[index].endswith("\n") else ""
+        ending = "\r\n" if lines[index].endswith("\r\n") else "\n" if lines[index].endswith("\n") else "\r" if lines[index].endswith("\r") else ""
         lines[index] = entry + ending
     fd, temp = tempfile.mkstemp(prefix=".sparky-options-", dir=root)
     try:
