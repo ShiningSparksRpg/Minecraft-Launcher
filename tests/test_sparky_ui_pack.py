@@ -234,3 +234,33 @@ class SparkyUiPackTests(unittest.TestCase):
             self.assertEqual(list(folder.iterdir()), [legacy])
             self.assertEqual(options.read_bytes(), original)
             self.assertEqual(legacy.read_bytes(), b"custom file")
+
+    def test_migration_creates_exact_options_backup_once(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            options = root / "options.txt"
+            original = ('gamma:0.5\r\nresourcePacks:' + json.dumps(["vanilla", "file/" + LEGACY_PACK_NAME, "file/other.zip"]) + '\r\n').encode("utf-8")
+            options.write_bytes(original)
+            backup = root / ("options.txt.sparky-visual-" + hashlib.sha256(original).hexdigest() + ".bak")
+            set_pack_active(root, True)
+            self.assertEqual(backup.read_bytes(), original)
+            first = options.read_bytes()
+            set_pack_active(root, True)
+            self.assertEqual(options.read_bytes(), first)
+            self.assertEqual(list(root.glob("options.txt.sparky-visual-*.bak")), [backup])
+
+    def test_conflicting_migration_backup_preserves_options(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            options = root / "options.txt"
+            original = ("resourcePacks:" + json.dumps(["vanilla", "file/" + LEGACY_PACK_NAME])).encode("utf-8")
+            options.write_bytes(original)
+            backup = root / ("options.txt.sparky-visual-" + hashlib.sha256(original).hexdigest() + ".bak")
+            backup.write_bytes(b"existing unrelated file")
+            with self.assertRaises(FileExistsError):
+                set_pack_active(root, True)
+            self.assertEqual(options.read_bytes(), original)
+            self.assertEqual(backup.read_bytes(), b"existing unrelated file")
+            self.assertFalse(list(root.glob(".sparky-options-*")))
