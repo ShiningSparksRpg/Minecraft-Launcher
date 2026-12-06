@@ -4,6 +4,7 @@ on:
     branches:
       - feature/sparky-pack-safety-next
       - feature/sparky-client-edge-cases-47674282052
+      - integration/sparky-client-qa-47675962670
 permissions:
   contents: read
 concurrency:
