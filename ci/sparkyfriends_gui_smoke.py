@@ -55,6 +55,48 @@ class FriendsGuiSmoke(unittest.TestCase):
             window.destroy()
             self.close_root(root)
 
+    def test_request_start_failure_does_not_lock_window(self):
+        root=ctk.CTk()
+        root.withdraw()
+        window=FriendsWindow(root)
+        try:
+            with patch("sparkyfriends_ui.threading.Thread.start",side_effect=RuntimeError("thread unavailable")):
+                window.request_async("/health",None,lambda response:self.fail("Unexpected response"))
+            self.assertFalse(window.busy)
+            self.assertIsNone(window.poll_id)
+            self.assertIn("недоступен",window.status.cget("text"))
+        finally:
+            window.destroy()
+            self.close_root(root)
+
+    def test_notification_filter_and_seen_actions(self):
+        root=ctk.CTk()
+        root.withdraw()
+        window=FriendsWindow(root)
+        rows=[{"id":1,"kind":"message","seen":False},
+              {"id":2,"kind":"friend_match","seen":True}]
+        try:
+            with patch.object(window,"api",return_value={"data":{"nick":"TestFox"}}):
+                window.dashboard()
+                self.drain(root,window)
+            with patch.object(window,"buttons",wraps=window.buttons) as buttons:
+                window.render_notifications(rows)
+                self.assertEqual(len(window.cards.winfo_children()),3)
+                header_actions=buttons.call_args_list[0].args[1]
+                self.assertEqual(header_actions[0][0],"Непрочитанные")
+                self.assertEqual(buttons.call_count,2)
+                with patch.object(window,"mutate") as mutate:
+                    buttons.call_args_list[1].args[1][0][1]()
+                    mutate.assert_called_once_with("/notifications/seen",{"id":1},window.notifications)
+                header_actions[0][1]()
+                self.assertTrue(window.unread_only)
+                self.assertEqual(len(window.cards.winfo_children()),2)
+                window.render_notifications([{"id":2,"kind":"friend_match","seen":True}])
+                self.assertEqual(len(window.cards.winfo_children()),2)
+        finally:
+            window.destroy()
+            self.close_root(root)
+
     def test_expired_session_returns_to_login(self):
         from urllib.error import HTTPError
         root=ctk.CTk()
