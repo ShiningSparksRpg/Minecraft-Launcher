@@ -248,4 +248,31 @@ class IcePackTests(unittest.TestCase):
             self.assertIn(p.CONTAINER_ROOT+p.COMPLEX_GUI_NAMES[1],entries)
             self.assertEqual(jar.read_bytes(),before)
 
+    def test_local_client_reparse_folder_is_not_opened(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            jar = root / "versions" / p.GAME_VERSION / (p.GAME_VERSION + ".jar")
+            jar.parent.mkdir(parents=True)
+            jar.write_bytes(b"untouched")
+            with patch.object(p, "_is_reparse", side_effect=lambda path: path == jar.parent), patch.object(p.zipfile, "ZipFile") as archive:
+                self.assertEqual(p.local_container_sprites(root), {})
+                archive.assert_not_called()
+
+    def test_duplicate_local_texture_is_ignored(self):
+        import warnings
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            jar = root / "versions" / p.GAME_VERSION / (p.GAME_VERSION + ".jar")
+            jar.parent.mkdir(parents=True)
+            first, second = [p.CONTAINER_ROOT + name for name in p.COMPLEX_GUI_NAMES[:2]]
+            raw = p.png(Image.new("RGBA", (16, 16)))
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                with zipfile.ZipFile(jar, "w") as archive:
+                    archive.writestr(first, raw)
+                    archive.writestr(first, raw)
+                    archive.writestr(second, raw)
+            self.assertEqual(set(p.local_container_sprites(root)), {second})
+
 if __name__=="__main__":unittest.main()
