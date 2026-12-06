@@ -6,17 +6,45 @@ import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
+import net.minecraft.client.gui.screen.world.LevelLoadingScreen;
+import net.fabricmc.loader.api.FabricLoader;
+import org.slf4j.LoggerFactory;
 import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 
 /** Client-only enhancement retaining all original game navigation and safety dialogs. */
 public final class SparkyUi implements ClientModInitializer {
+    private static boolean titleSmokeLogged = false;
+    static boolean smokeEnabled() {
+        return FabricLoader.getInstance().isDevelopmentEnvironment()
+                && "1".equals(System.getenv("SPARKY_UI_SMOKE"));
+    }
+
     @Override
     public void onInitializeClient() {
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
+            if (screen instanceof LevelLoadingScreen) {
+                ScreenEvents.afterRender(screen).register((current, draw, mouseX, mouseY, delta) -> {
+                    draw.drawCenteredTextWithShadow(client.textRenderer, "SPARKY | Подготовка мира", width / 2, 12, 0xFFEAF7FF);
+                });
+                return;
+            }
             if (!(screen instanceof TitleScreen || screen instanceof GameMenuScreen ||
                     screen instanceof OptionsScreen) || width < 360 || height < 240) return;
             final boolean title = screen instanceof TitleScreen;
+            final boolean wideMenu = (title || screen instanceof GameMenuScreen) && width >= 680 && height >= 350;
+            if (wideMenu) {
+                // Relocate the existing central controls as a group. Their actions,
+                // enabled state, narration and safety dialogs remain vanilla.
+                int offset = width / 6;
+                for (var widget : Screens.getButtons(screen)) {
+                    if (widget.getX() >= width / 2 - 125 && widget.getRight() <= width / 2 + 125
+                            && widget.getY() >= 48 && widget.getBottom() <= height - 24
+                            && widget.getX() - offset >= 10) {
+                        widget.setX(widget.getX() - offset);
+                    }
+                }
+            }
             // Keep every vanilla button, including parental restrictions and accessibility.
             // Separate Sparky hub from vanilla buttons at the top-right.
             Screens.getButtons(screen).add(ButtonWidget.builder(Text.literal("Sparky UI"),
@@ -27,8 +55,14 @@ public final class SparkyUi implements ClientModInitializer {
                 draw.fill(8, 8, 96, 29, 0xFFEAF7FF);
                 draw.fill(8, 27, 96, 29, 0xFF69BFEA);
                 draw.drawTextWithShadow(client.textRenderer, "SPARKY", 15, 14, 0xFF24577D);
-                if (title && width >= 600 && height >= 320) {
-                    int x = width - 58;
+                if (wideMenu) {
+                    int cx = width * 3 / 4;
+                    int cy = height / 2;
+                    draw.fill(cx-80, cy-52, cx+80, cy+58, 0xFFEAF7FF);
+                    draw.fill(cx-80, cy-52, cx+80, cy-49, 0xFF69BFEA);
+                    draw.drawCenteredTextWithShadow(client.textRenderer, "SPARKY", cx, cy-40, 0xFF24577D);
+                    draw.drawCenteredTextWithShadow(client.textRenderer, "Твой Minecraft", cx, cy+35, 0xFF24577D);
+                    int x = cx;
                     int y = height / 2 + (int)(Math.sin(System.nanoTime()/500000000.0)*3);
                     draw.fill(x-16,y-10,x+16,y+12,0xFFC8E8FA);
                     draw.fill(x-20,y-5,x-16,y+6,0xFF69BFEA);
@@ -36,6 +70,10 @@ public final class SparkyUi implements ClientModInitializer {
                     draw.fill(x-8,y-3,x-4,y+1,0xFF17364D);
                     draw.fill(x+4,y-3,x+8,y+1,0xFF17364D);
                     draw.fill(x-3,y+5,x+3,y+7,0xFF377DAA);
+                }
+                if (title && smokeEnabled() && !titleSmokeLogged) {
+                    titleSmokeLogged = true;
+                    LoggerFactory.getLogger("Sparky UI").info("SPARKY_UI_SMOKE_TITLE_RENDERED");
                 }
             });
         });
