@@ -78,6 +78,8 @@ class SparkyToolsTests(unittest.TestCase):
         self.assertIn("Память Minecraft: 4096 МиБ",report)
         self.assertIn("Дальность прорисовки: 8 чанков",report)
         self.assertIn("Применяйте их вручную",report)
+        self.assertGreaterEqual(len(report.splitlines()),10)
+        self.assertNotIn("\\n",report)
 
     def test_repair_rejects_symlink(self):
         with tempfile.TemporaryDirectory() as d:
