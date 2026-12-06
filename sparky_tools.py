@@ -76,6 +76,8 @@ def extended_boost_plan(available_mib, total_mib, logical_cpus):
     from memory_manager import memory_limits, MIB, MINIMUM_HEAP_MIB
     launch_available, launch_reserve = memory_limits(int(available_mib * MIB), int(total_mib * MIB))
     plan["launch_memory_shortfall_mib"] = max(0, MINIMUM_HEAP_MIB + launch_reserve - launch_available)
+    plan["launch_heap_ceiling_mib"] = ((min(16384, launch_available - launch_reserve) // 128) * 128
+                                       if plan["launch_memory_shortfall_mib"] == 0 else None)
     reserve = max(reserve, launch_reserve)
     budget=min(8192, int(total_mib*.5), max(0,int(available_mib)-reserve))
     plan["system_reserve_mib"] = reserve
@@ -115,6 +117,9 @@ def format_boost_report(available_mib, total_mib, logical_cpus, plan):
     if type(launch_shortfall) is int and launch_shortfall >= 0:
         warning += ("Порог проверки памяти Launcher: пройден.\n" if launch_shortfall == 0 else
                     f"Порог проверки памяти Launcher: не хватает {launch_shortfall} МиБ.\n")
+    ceiling = plan.get("launch_heap_ceiling_mib")
+    if type(ceiling) is int and ceiling >= 1536:
+        warning += f"Верхняя граница памяти Java по текущей проверке: {ceiling} МиБ (не рекомендация).\n"
     return (
         "Sparky Boost — рекомендации (без автоматического изменения настроек)\n"
         f"Свободная память: {available_mib} / {total_mib} МиБ\n"
