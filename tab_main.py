@@ -479,8 +479,24 @@ class MainAndAddonsTabs:
                 self.app.lift()
                 self.app.show_tab("friends")
 
+        def remember_pack(target, digest):
+            def persist():
+                from config import save_config
+                from sparky_ui_pack import remember_pack_digest
+                try:
+                    remember_pack_digest(self.app.config_data, target, digest, save_config)
+                except (OSError, ValueError):
+                    messagebox.showwarning(
+                        "Sparky resurspack",
+                        "Не удалось сохранить контрольную сумму ресурспака. "
+                        "Перед следующим обновлением проверьте настройки сборки.",
+                        parent=self.app,
+                    )
+            self.app.dispatch_ui(persist)
+
         callbacks = {"setStatus": self.update_status, "setProgress": self.update_progress, "setMax": self.set_max_progress,
-                     "openFriends": lambda: self.app.dispatch_ui(show_friends)}
+                     "openFriends": lambda: self.app.dispatch_ui(show_friends),
+                     "rememberPack": remember_pack}
         try:
             threading.Thread(
                 target=run_minecraft,
