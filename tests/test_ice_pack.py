@@ -66,6 +66,7 @@ class IcePackTests(unittest.TestCase):
         with Image.open(io.BytesIO(entries[p.TITLE_ROOT+"minecraft.png"])) as im:
             self.assertTrue(im.crop((0,0,165,170)).getbbox())
             self.assertTrue(im.crop((180,0,1024,180)).getbbox())
+            self.assertLessEqual(im.getbbox()[3],128,"Title mark must leave space for Java Edition")
 
     def test_container_sprites(self):
         for path,data in p.container_sprites().items():
