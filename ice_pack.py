@@ -13,6 +13,7 @@ from recovery_manager import _is_reparse
 
 GAME_VERSION = "1.21.11"
 PACK_NAME = "Sparky resurspack.zip"
+MAX_PACK_BYTES = 32 * 1024 * 1024
 PACK_FORMAT = (75, 0)
 PANORAMA_ROOT = "assets/minecraft/textures/gui/title/background/"
 PANORAMA_SIZE = 512
@@ -365,6 +366,18 @@ def build_pack(game_dir=None):
     return stream.getvalue()
 
 
+def read_existing_pack(path):
+    """Bound memory use and refuse linked pack files."""
+    path = Path(path)
+    if _is_reparse(path.parent) or _is_reparse(path):
+        raise ValueError("Небезопасный путь к файлу ресурспака.")
+    with path.open("rb") as stream:
+        data = stream.read(MAX_PACK_BYTES + 1)
+    if len(data) > MAX_PACK_BYTES:
+        raise ValueError("Существующий ресурспак слишком большой для безопасного обновления.")
+    return data
+
+
 def install_pack(game_dir, minecraft_version, *, expected_previous_sha256=None):
     """Install only into selected instance, never edit options or vanilla JAR."""
     target, _digest = install_pack_verified(
@@ -395,7 +408,7 @@ def install_pack_verified(game_dir, minecraft_version, *, expected_previous_sha2
     if target.exists():
         if not target.is_file():
             raise FileExistsError("Путь ресурспака не является файлом.")
-        previous = target.read_bytes()
+        previous = read_existing_pack(target)
         if previous == data:
             return target, generated_digest
         digest = hashlib.sha256(previous).hexdigest()
@@ -409,7 +422,7 @@ def install_pack_verified(game_dir, minecraft_version, *, expected_previous_sha2
             with backup.open("xb") as f:
                 f.write(previous); f.flush(); os.fsync(f.fileno())
         except FileExistsError:
-            if _is_reparse(backup) or not backup.is_file() or backup.read_bytes() != previous:
+            if _is_reparse(backup) or not backup.is_file() or read_existing_pack(backup) != previous:
                 raise
 
     if _is_reparse(folder):
@@ -424,7 +437,7 @@ def install_pack_verified(game_dir, minecraft_version, *, expected_previous_sha2
         if previous is None:
             os.link(temp,target)
         else:
-            if target.read_bytes() != previous:
+            if read_existing_pack(target) != previous:
                 raise FileExistsError("Ресурспак изменился во время обновления.")
             os.replace(temp,target)
     finally:
