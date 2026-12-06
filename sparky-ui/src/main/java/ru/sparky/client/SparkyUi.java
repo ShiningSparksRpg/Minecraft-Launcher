@@ -1,6 +1,8 @@
 package ru.sparky.client;
 
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.util.ScreenshotRecorder;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.Screens;
 import net.minecraft.client.gui.screen.TitleScreen;
@@ -15,6 +17,8 @@ import net.minecraft.text.Text;
 /** Client-only enhancement retaining all original game navigation and safety dialogs. */
 public final class SparkyUi implements ClientModInitializer {
     private static boolean titleSmokeLogged = false;
+    private int titleTicks = 0;
+    private boolean captured = false;
     static boolean smokeEnabled() {
         return FabricLoader.getInstance().isDevelopmentEnvironment()
                 && "1".equals(System.getenv("SPARKY_UI_SMOKE"));
@@ -22,6 +26,21 @@ public final class SparkyUi implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        if (smokeEnabled()) {
+            ClientTickEvents.END_CLIENT_TICK.register(client -> {
+                if (captured) return;
+                if (!titleSmokeLogged || !(client.currentScreen instanceof TitleScreen)) {
+                    titleTicks = 0;
+                    return;
+                }
+                if (++titleTicks >= 100) {
+                    captured = true;
+                    ScreenshotRecorder.saveScreenshot(client.runDirectory, "sparky-title.png",
+                            client.getFramebuffer(), 1, message -> LoggerFactory.getLogger("Sparky UI")
+                                    .info("SPARKY_UI_SMOKE_CAPTURE: {}", message.getString()));
+                }
+            });
+        }
         ScreenEvents.AFTER_INIT.register((client, screen, width, height) -> {
             if (screen instanceof LevelLoadingScreen) {
                 ScreenEvents.afterRender(screen).register((current, draw, mouseX, mouseY, delta) -> {
