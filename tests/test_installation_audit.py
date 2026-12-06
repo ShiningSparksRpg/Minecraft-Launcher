@@ -129,3 +129,8 @@ class InstallationAuditTests(unittest.TestCase):
             with self.subTest(relative=relative):
                 self.write_metadata({"libraries": [{"downloads": {"artifact": {"path": relative}}}]})
                 self.assertIn("Обнаружен небезопасный путь библиотеки", audit_installation(self.root, self.version))
+
+    def test_deeply_nested_metadata_is_reported_without_crashing(self):
+        metadata = self.directory / (self.version + ".json")
+        metadata.write_text('{"libraries":' + '[' * 2000 + '0' + ']' * 2000 + '}', encoding="utf-8")
+        self.assertEqual(audit_installation(self.root, self.version), ["JSON-файл версии повреждён или недоступен"])
