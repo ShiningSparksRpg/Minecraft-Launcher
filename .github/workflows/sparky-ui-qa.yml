@@ -4,6 +4,7 @@ on:
     branches:
       - feature/sparky-ui-1.21.11
       - feature/sparky-client-stability-next
+      - integration/sparky-client-qa-47675962670
 permissions:
   contents: read
 concurrency:
