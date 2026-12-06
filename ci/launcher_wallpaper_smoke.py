@@ -6,14 +6,14 @@ import time
 from unittest.mock import patch
 
 
-def drain(app, until, timeout=6):
+def drain(app, until, timeout=6, stage="startup"):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         app.update()
         if until():
             return
         time.sleep(0.03)
-    raise AssertionError("Wallpaper UI did not settle")
+    raise AssertionError(f"Wallpaper UI did not settle ({stage}; actual={app.winfo_width()}x{app.winfo_height()}, screen={app.winfo_screenwidth()}x{app.winfo_screenheight()})")
 
 
 def main():
@@ -53,15 +53,33 @@ def main():
                 drain(app, lambda: app.tab_settings.winfo_ismapped() and populated(app.sidebar))
                 app._nav_buttons["play"].invoke()
                 drain(app, lambda: app.tab_play.winfo_ismapped() and populated(rank))
-                old_width = app.winfo_width()
-                app.geometry("1060x700+20+20")
-                drain(app, lambda: app.winfo_width() != old_width and wallpaper.cached_size[0] == app.winfo_width())
-                assert populated(app.sidebar) and populated(rank), "Resize lost wallpaper"
-                # Capture a desktop-size view for visual review. Individual
-                # widgets above are also verified directly, without OCR.
-                app.geometry("1180x760+20+20")
-                prior_width = app.winfo_width()
-                drain(app, lambda: wallpaper.cached_size[0] == app.winfo_width() and app.winfo_width() != prior_width)
+                def actual_size():
+                    return app.winfo_width(), app.winfo_height()
+
+                def resize(geometry):
+                    app.geometry(geometry)
+                    app.update_idletasks()
+                    drain(app, lambda: wallpaper.cached_size == actual_size(), stage=geometry)
+                    return actual_size()
+
+                # Windows hosted desktops may clamp both requested widths to
+                # the same screen width. Exercise an actual two-axis layout
+                # transition, so a change of height also tests repainting.
+                original_size = actual_size()
+                generation = wallpaper.generation
+                for geometry in ("1000x680+0+0", "1180x740+0+0", "1050x720+0+0"):
+                    if resize(geometry) != original_size:
+                        break
+                else:
+                    raise AssertionError(f"Host did not resize the launcher from {original_size}")
+                assert wallpaper.generation > generation, "Resize did not regenerate artwork"
+                for parent in (app.sidebar, rank):
+                    assert populated(parent), "Resize lost wallpaper"
+                    assert visible(parent).wallpaper_rect[0] == wallpaper.generation, "Resize left a stale crop"
+
+                # Capture a real desktop view and retain the navigation and
+                # actual repaint checks above, whether or not width is clamped.
+                resize("1180x740+0+0")
                 from PIL import ImageGrab
                 x, y = app.winfo_rootx(), app.winfo_rooty()
                 image = ImageGrab.grab(bbox=(x, y, x + app.winfo_width(), y + app.winfo_height()))
