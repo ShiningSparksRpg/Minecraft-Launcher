@@ -262,6 +262,11 @@ class FriendsContent:
         self.request_async("/messages?"+urlencode({"target":target}),None,lambda response:self.render_chat(target,response["data"]))
 
     def render_chat(self,target,rows):
+        if type(target) is not int or target < 1 or not isinstance(rows, list) or any(
+            not isinstance(item, dict) or type(item.get("sender")) is not int
+            or item["sender"] < 1 or not isinstance(item.get("phrase"), str) for item in rows
+        ):
+            raise InvalidApiResponse("Invalid chat history")
         self.reset_cards()
         phrases={"hello":"Привет!","play_together":"Поиграем вместе?","ready":"Готов!","thanks":"Спасибо!","good_game":"Хорошая игра!","later":"Позже"}
         self.buttons(self.card("Игровой чат","Только готовые фразы"),[("Обновить",lambda:self.chat(target))])
