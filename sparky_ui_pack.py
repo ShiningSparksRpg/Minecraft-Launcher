@@ -56,16 +56,7 @@ def _verify_legacy_entry(root, expected_digest):
         raise FileExistsError("Прежний ресурспак отличается от известной версии. Сохраните его отдельно или отключите вручную в Minecraft.")
 
 
-def set_pack_active(game_dir, enabled, *, expected_legacy_sha256=None):
-    if type(enabled) is not bool:
-        raise ValueError("Invalid pack state")
-    root = Path(game_dir)
-    options = root / "options.txt"
-    if _is_reparse(root) or _is_reparse(options):
-        raise ValueError("Unsafe options path")
-    original = _read_options(options)
-    if original is None and not enabled:
-        return
+def _parse_pack_options(original):
     # Minecraft uses CR/LF delimiters; Unicode separators may occur inside JSON strings.
     lines = re.findall(r"[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$", original.decode("utf-8")) if original is not None else []
     prefix = "resourcePacks:"
@@ -80,6 +71,32 @@ def set_pack_active(game_dir, enabled, *, expected_legacy_sha256=None):
     else:
         index = None
         packs = ["vanilla"]
+    return lines, index, packs
+
+
+def validate_legacy_activation(game_dir, expected_legacy_sha256=None):
+    """Read-only preflight before creating or removing managed client files."""
+    root = Path(game_dir)
+    options = root / "options.txt"
+    if _is_reparse(root) or _is_reparse(options):
+        raise ValueError("Unsafe options path")
+    _, _, packs = _parse_pack_options(_read_options(options))
+    if "file/" + LEGACY_PACK_NAME in packs:
+        _verify_legacy_entry(root, expected_legacy_sha256)
+
+
+def set_pack_active(game_dir, enabled, *, expected_legacy_sha256=None):
+    if type(enabled) is not bool:
+        raise ValueError("Invalid pack state")
+    root = Path(game_dir)
+    options = root / "options.txt"
+    if _is_reparse(root) or _is_reparse(options):
+        raise ValueError("Unsafe options path")
+    original = _read_options(options)
+    if original is None and not enabled:
+        return
+    lines, index, packs = _parse_pack_options(original)
+    prefix = "resourcePacks:"
     name = "file/" + PACK_NAME
     legacy_name = "file/" + LEGACY_PACK_NAME
     if legacy_name in packs:
