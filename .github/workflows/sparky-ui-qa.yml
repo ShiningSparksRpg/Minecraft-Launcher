@@ -132,3 +132,130 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
       - run: python -m unittest discover -s tests -v
+  windows-client-build:
+    name: Windows client build and install QA
+    needs: [fabric-build, launcher-tests]
+    runs-on: windows-latest
+    env:
+      SPARKY_UI_BUNDLE_REQUIRED: '1'
+    steps:
+      - name: Checkout client source
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12 x64
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $dir = "${env:ProgramFiles(x86)}\Inno Setup 6"
+          if (!(Test-Path "$dir\ISCC.exe")) { throw 'Inno Setup compiler missing' }
+          $dir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+
+      - name: Download exact game-tested bundle from this workflow
+        uses: actions/download-artifact@v4
+        with:
+          name: SparkyUI-client-bundle-QA
+          path: sparky-ui-bundle
+      - name: Verify bundle before packaging
+        shell: pwsh
+        run: |
+          $m = Get-Content sparky-ui-bundle/manifest.json -Raw | ConvertFrom-Json
+          if ($m.minecraft -ne '1.21.11') { throw 'Wrong game version' }
+          if ((Get-FileHash sparky-ui-bundle/sparky-ui.jar).Hash.ToLowerInvariant() -ne $m.mod_sha256) { throw 'Mod hash mismatch' }
+          if ((Get-FileHash sparky-ui-bundle/fabric-api.jar).Hash.ToLowerInvariant() -ne $m.fabric_api_sha256) { throw 'Fabric API hash mismatch' }
+      - name: Build, compile and run full Python test suite
+        shell: cmd
+        run: build_windows.bat
+
+      - name: Verify versioned build outputs and hashes
+        shell: pwsh
+        run: |
+          $version = (Get-Content app_version.txt -ErrorAction SilentlyContinue)
+          if (!(Test-Path 'dist/SparkyLauncher.exe')) { throw 'Launcher EXE missing' }
+          if (!(Test-Path 'installer/SparkyLauncher-Setup-1.0.24.exe')) { throw '1.0.24 installer missing' }
+          Get-FileHash 'dist/SparkyLauncher.exe' -Algorithm SHA256
+          Get-FileHash 'installer/SparkyLauncher-Setup-1.0.24.exe' -Algorithm SHA256
+
+      - name: Silent install and verify installed executable
+        shell: pwsh
+        run: |
+          $installer = Resolve-Path 'installer/SparkyLauncher-Setup-1.0.24.exe'
+          $p = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer failed with exit code $($p.ExitCode)" }
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          if (!(Test-Path $installed)) { throw 'Installed launcher executable missing' }
+
+      - name: Verify installed launcher embedded SparkyFriends
+        shell: pwsh
+        run: |
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          $p = Start-Process -FilePath $installed -ArgumentList '--qa-friends' -PassThru
+          if (!$p.WaitForExit(90000)) {
+            Stop-Process -Id $p.Id -Force
+            throw 'Embedded SparkyFriends QA timed out'
+          }
+          if ($p.ExitCode -ne 0) { throw "Embedded QA failed: $($p.ExitCode)" }
+
+      - name: Verify installed executable contains client UI and supports reversible setup
+        shell: pwsh
+        run: |
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          $p = Start-Process -FilePath $installed -ArgumentList '--qa-sparky-ui' -PassThru
+          if (!$p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw 'Embedded UI QA timed out' }
+          if ($p.ExitCode -ne 0) { throw 'Embedded client UI QA failed' }
+      - name: Test installer failure and rollback
+        shell: pwsh
+        run: |
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          $before = (Get-FileHash $installed -Algorithm SHA256).Hash
+          $qaDir = Join-Path $env:RUNNER_TEMP 'sparky-failure-installer'
+          New-Item -ItemType Directory -Force $qaDir | Out-Null
+          & ISCC '/DMyAppVersion=1.0.24' '/DSparkyQAFailInstall=1' "/O$qaDir" windows_installer.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Failure-injection installer compilation failed' }
+          $fault = Join-Path $qaDir 'SparkyLauncher-Setup-1.0.24.exe'
+          $p = Start-Process -FilePath $fault -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -eq 0) { throw 'Injected installer failure unexpectedly succeeded' }
+          if (!(Test-Path $installed)) { throw 'Previous launcher missing after rollback' }
+          if ((Get-FileHash $installed -Algorithm SHA256).Hash -ne $before) { throw 'Rollback hash mismatch' }
+          if (Test-Path "$installed.rollback") { throw 'Rollback backup remains after successful recovery' }
+
+      - name: Actual Windows update handoff and reinstall
+        shell: pwsh
+        run: |
+          try {
+            .venv/Scripts/python.exe -m ci.sparkyfriends_update_handoff installer/SparkyLauncher-Setup-1.0.24.exe dist/SparkyLauncher.exe
+            if ($LASTEXITCODE -ne 0) { throw 'Real updater handoff failed' }
+          } finally {
+            Get-Process -Name SparkyLauncher -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+      - name: Silent uninstall and verify removal
+        shell: pwsh
+        run: |
+          $uninstaller = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/unins000.exe'
+          if (!(Test-Path $uninstaller)) { throw 'Uninstaller missing' }
+          $p = Start-Process -FilePath $uninstaller -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstaller failed with exit code $($p.ExitCode)" }
+          if (Test-Path (Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe')) {
+            throw 'Launcher executable remains after uninstall'
+          }
+
+      - name: Upload Windows QA artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SparkyLauncher-1.0.24-Windows-QA
+          if-no-files-found: error
+          path: |
+            dist/SparkyLauncher.exe
+            installer/SparkyLauncher-Setup-1.0.24.exe
