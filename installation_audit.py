@@ -24,6 +24,15 @@ def _audit_path(root, relative):
     return path
 
 
+def _unique_json_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("Duplicate JSON metadata key")
+        result[key] = value
+    return result
+
+
 def _validate_metadata_depth(value, max_depth=64):
     """Bound nesting independently of Python's JSON parser recursion limit."""
     sentinel = object()
@@ -65,7 +74,7 @@ def audit_installation(game_dir, version_id, _seen=None):
             raw = stream.read(4 * 1024 * 1024 + 1)
         if len(raw) > 4 * 1024 * 1024:
             return ["JSON-файл версии слишком большой для проверки"]
-        metadata = json.loads(raw.decode("utf-8"))
+        metadata = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_json_object)
         _validate_metadata_depth(metadata)
     except (OSError, UnicodeError, ValueError, RecursionError):
         return ["JSON-файл версии повреждён или недоступен"]
