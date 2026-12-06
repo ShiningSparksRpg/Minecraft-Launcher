@@ -5,6 +5,9 @@ on:
       - feature/sparky-ui-1.21.11
 permissions:
   contents: read
+concurrency:
+  group: sparky-ui-qa-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   fabric-build:
     runs-on: ubuntu-latest
@@ -18,9 +21,16 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.2.1'
+          cache-read-only: false
       - name: Compile and remap client mod
         working-directory: sparky-ui
-        run: gradle --no-daemon build
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if gradle --no-daemon build 2>&1 | tee build.log; then exit 0; fi
+            if ! grep -Eq '429|Too Many Requests|Connection timed out' build.log || [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep "$((attempt * 45))"
+          done
       - name: Validate client-only JAR
         run: |
           python - <<'PY'
