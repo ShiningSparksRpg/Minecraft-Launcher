@@ -5,7 +5,8 @@ import re
 from pathlib import Path
 import tempfile
 
-from ice_pack import PACK_NAME
+from ice_pack import PACK_NAME, LEGACY_PACK_NAME, LEGACY_OFFICIAL_DIGESTS, read_existing_pack
+import hashlib
 from recovery_manager import _is_reparse
 
 
@@ -35,7 +36,27 @@ def _read_options(options):
     return data
 
 
-def set_pack_active(game_dir, enabled):
+def recorded_legacy_digest(game_dir, records):
+    """Retrieve only the selected instance's previously recorded pack identity."""
+    if not isinstance(records, dict):
+        return None
+    return records.get(str(Path(game_dir).resolve() / "resourcepacks" / LEGACY_PACK_NAME))
+
+
+def _verify_legacy_entry(root, expected_digest):
+    legacy = root / "resourcepacks" / LEGACY_PACK_NAME
+    if _is_reparse(legacy.parent) or _is_reparse(legacy):
+        raise ValueError("Небезопасный путь прежнего ресурспака.")
+    if not legacy.exists():
+        return
+    if not legacy.is_file():
+        raise FileExistsError("Прежний ресурспак не является файлом.")
+    actual = hashlib.sha256(read_existing_pack(legacy)).hexdigest()
+    if actual != expected_digest and actual not in LEGACY_OFFICIAL_DIGESTS:
+        raise FileExistsError("Прежний ресурспак отличается от известной версии. Сохраните его отдельно или отключите вручную в Minecraft.")
+
+
+def set_pack_active(game_dir, enabled, *, expected_legacy_sha256=None):
     if type(enabled) is not bool:
         raise ValueError("Invalid pack state")
     root = Path(game_dir)
@@ -60,15 +81,19 @@ def set_pack_active(game_dir, enabled):
         index = None
         packs = ["vanilla"]
     name = "file/" + PACK_NAME
+    legacy_name = "file/" + LEGACY_PACK_NAME
+    if legacy_name in packs:
+        _verify_legacy_entry(root, expected_legacy_sha256)
     # Keep the player's chosen pack priority on repeated launches.
     # Collapse only duplicate Sparky entries; never reorder third-party packs.
     updated = []
     seen_sparky = False
     for item in packs:
-        if item == name:
+        if item in (name, legacy_name):
             if not enabled or seen_sparky:
                 continue
             seen_sparky = True
+            item = name
         updated.append(item)
     if enabled and not seen_sparky:
         updated.append(name)
@@ -91,6 +116,8 @@ def set_pack_active(game_dir, enabled):
             os.fsync(stream.fileno())
         if _is_reparse(root) or _is_reparse(options) or _read_options(options) != original:
             raise RuntimeError("Options changed during update")
+        if legacy_name in packs:
+            _verify_legacy_entry(root, expected_legacy_sha256)
         if original is None:
             # Never overwrite options created by Minecraft after the last check.
             os.link(temp, options)
