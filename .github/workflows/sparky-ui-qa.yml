@@ -6,6 +6,7 @@ on:
       - feature/sparky-client-stability-next
       - integration/sparky-client-qa-47675962670
       - feature/sparky-client-validation-next
+      - feature/sparky-client-usability-next
 permissions:
   contents: read
 concurrency:
