@@ -6,15 +6,15 @@ from config import PUBLISHER_PUBLIC_KEY, RELEASE_MANIFEST_URL, TRUSTED_DOWNLOAD_
 from deployment.verify_public_release import fetch
 from update_manager import download_verified_package, verify_release_manifest
 
-BASELINE = "1.0.24"
-BASELINE_DIGEST = "2d14eb439668f6455699f3db5c4f505b9e51f8d9dfff14a1b09ad5f78c918c1d"
+BASELINE = "1.0.25"
+BASELINE_DIGEST = "d8cf8e487b02358a6fac454e869bc1e31957507cdc7331e9740b9653b47a1b16"
 
 
 def main() -> None:
     raw = fetch(RELEASE_MANIFEST_URL)
     payload = verify_release_manifest(raw, PUBLISHER_PUBLIC_KEY, TRUSTED_DOWNLOAD_HOSTS)
     if payload["version"] != BASELINE or payload["sha256"].lower() != BASELINE_DIGEST:
-        raise RuntimeError("The live signed manifest is not the expected public 1.0.23 baseline")
+        raise RuntimeError(f"The live signed manifest is not the expected public {BASELINE} baseline")
     expected = f"https://sparky-monitoring.ru/launcher/releases/{BASELINE}/SparkyLauncher-Setup-{BASELINE}.exe"
     if payload["url"] != expected:
         raise RuntimeError("Unexpected baseline installer URL")

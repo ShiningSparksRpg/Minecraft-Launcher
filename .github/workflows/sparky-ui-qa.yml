@@ -4,7 +4,7 @@ on:
     branches:
       - feature/sparky-ui-1.21.11
       - feature/sparky-client-stability-next
-      - qa/sparky-1.0.25-full-window
+      - qa/sparky-1.0.26-panel-polish
 permissions:
   contents: read
 concurrency:
@@ -188,14 +188,14 @@ jobs:
         run: |
           $version = (Get-Content app_version.txt -ErrorAction SilentlyContinue)
           if (!(Test-Path 'dist/SparkyLauncher.exe')) { throw 'Launcher EXE missing' }
-          if (!(Test-Path 'installer/SparkyLauncher-Setup-1.0.25.exe')) { throw '1.0.25 installer missing' }
+          if (!(Test-Path 'installer/SparkyLauncher-Setup-1.0.26.exe')) { throw '1.0.26 installer missing' }
           Get-FileHash 'dist/SparkyLauncher.exe' -Algorithm SHA256
-          Get-FileHash 'installer/SparkyLauncher-Setup-1.0.25.exe' -Algorithm SHA256
+          Get-FileHash 'installer/SparkyLauncher-Setup-1.0.26.exe' -Algorithm SHA256
 
       - name: Silent install and verify installed executable
         shell: pwsh
         run: |
-          $installer = Resolve-Path 'installer/SparkyLauncher-Setup-1.0.25.exe'
+          $installer = Resolve-Path 'installer/SparkyLauncher-Setup-1.0.26.exe'
           $p = Start-Process -FilePath $installer -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Installer failed with exit code $($p.ExitCode)" }
           $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
@@ -226,9 +226,9 @@ jobs:
           $before = (Get-FileHash $installed -Algorithm SHA256).Hash
           $qaDir = Join-Path $env:RUNNER_TEMP 'sparky-failure-installer'
           New-Item -ItemType Directory -Force $qaDir | Out-Null
-          & ISCC '/DMyAppVersion=1.0.25' '/DSparkyQAFailInstall=1' "/O$qaDir" windows_installer.iss
+          & ISCC '/DMyAppVersion=1.0.26' '/DSparkyQAFailInstall=1' "/O$qaDir" windows_installer.iss
           if ($LASTEXITCODE -ne 0) { throw 'Failure-injection installer compilation failed' }
-          $fault = Join-Path $qaDir 'SparkyLauncher-Setup-1.0.25.exe'
+          $fault = Join-Path $qaDir 'SparkyLauncher-Setup-1.0.26.exe'
           $p = Start-Process -FilePath $fault -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode -eq 0) { throw 'Injected installer failure unexpectedly succeeded' }
           if (!(Test-Path $installed)) { throw 'Previous launcher missing after rollback' }
@@ -239,7 +239,7 @@ jobs:
         shell: pwsh
         run: |
           try {
-            .venv/Scripts/python.exe -m ci.sparkyfriends_update_handoff installer/SparkyLauncher-Setup-1.0.25.exe dist/SparkyLauncher.exe
+            .venv/Scripts/python.exe -m ci.sparkyfriends_update_handoff installer/SparkyLauncher-Setup-1.0.26.exe dist/SparkyLauncher.exe
             if ($LASTEXITCODE -ne 0) { throw 'Real updater handoff failed' }
           } finally {
             Get-Process -Name SparkyLauncher -ErrorAction SilentlyContinue | Stop-Process -Force
@@ -255,20 +255,20 @@ jobs:
             throw 'Launcher executable remains after uninstall'
           }
 
-      - name: Upgrade signed public 1.0.24 to the exact 1.0.25 candidate
-        if: github.ref == 'refs/heads/qa/sparky-1.0.25-full-window'
+      - name: Upgrade signed public 1.0.25 to the exact 1.0.26 candidate
+        if: github.ref == 'refs/heads/qa/sparky-1.0.26-panel-polish'
         shell: pwsh
         run: |
-          $env:SPARKY_QA_BASELINE = Join-Path $env:RUNNER_TEMP 'SparkyLauncher-Setup-1.0.24.exe'
+          $env:SPARKY_QA_BASELINE = Join-Path $env:RUNNER_TEMP 'SparkyLauncher-Setup-1.0.25.exe'
           .venv/Scripts/python.exe -m ci.fetch_signed_launcher_baseline
           if ($LASTEXITCODE -ne 0) { throw 'Public signed baseline verification failed' }
           $p = Start-Process -FilePath $env:SPARKY_QA_BASELINE -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw 'Public baseline installation failed' }
           $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
           if (!(Test-Path $installed)) { throw 'Baseline executable missing' }
-          if ((Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne '0bb9278e5d639ec6786224f3b0f2baea98ca72d041bd129ea59f59b478bd16c1') { throw 'Baseline executable did not match the verified 1.0.24 release' }
+          if ((Get-FileHash $installed -Algorithm SHA256).Hash.ToLowerInvariant() -ne 'e43f86415e0f598a9d816bcfb192746e7892e9d9b17ebfe2b20bf7f75a9a0a73') { throw 'Baseline executable did not match the verified 1.0.25 release' }
           try {
-            .venv/Scripts/python.exe -m ci.sparkyfriends_update_handoff installer/SparkyLauncher-Setup-1.0.25.exe dist/SparkyLauncher.exe
+            .venv/Scripts/python.exe -m ci.sparkyfriends_update_handoff installer/SparkyLauncher-Setup-1.0.26.exe dist/SparkyLauncher.exe
             if ($LASTEXITCODE -ne 0) { throw 'Cross-version updater handoff failed' }
             $p = Start-Process -FilePath $installed -ArgumentList '--qa-sparky-ui' -PassThru
             if (!$p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw 'Upgraded launcher QA timed out' }
@@ -289,8 +289,8 @@ jobs:
       - name: Upload Windows QA artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: SparkyLauncher-1.0.25-Windows-QA
+          name: SparkyLauncher-1.0.26-Windows-QA
           if-no-files-found: error
           path: |
             dist/SparkyLauncher.exe
-            installer/SparkyLauncher-Setup-1.0.25.exe
+            installer/SparkyLauncher-Setup-1.0.26.exe

@@ -21,14 +21,21 @@ def main():
         with patch.dict(os.environ, {"APPDATA": tmp, "LOCALAPPDATA": tmp}):
             from main import SparkyLauncher
             from tab_main import MainAndAddonsTabs
-            import customtkinter as ctk
+            from PIL import Image, ImageDraw
 
             def fake_ranking(tabs):
                 tabs._clear_list(tabs.ranking_box)
-                for label in ("Тестовый сервер 1", "Тестовый сервер 2", "Тестовый сервер 3"):
-                    card = ctk.CTkFrame(tabs.ranking_box, fg_color="#FFFFFF")
-                    card.pack(fill="x", padx=12, pady=10)
-                    ctk.CTkLabel(card, text=label, height=48, text_color="#203D59").pack(fill="x")
+                tabs.ranking_status.configure(text="Sparky Monitoring · 3 сервера")
+                for index, name in enumerate(("Ледяная гавань", "Искристый мир", "Снежные острова"), 1):
+                    banner = Image.new("RGB", (602, 146), ("#337FAE", "#2763A5", "#3B8EAE")[index - 1])
+                    logo = Image.new("RGB", (96, 96), "#E5F5FF")
+                    ImageDraw.Draw(banner).polygon([(210, 146), (370, 18), (526, 146)], fill="#72C9F5")
+                    ImageDraw.Draw(logo).rounded_rectangle((16, 16, 80, 80), radius=20, fill="#176BA5")
+                    tabs._add_ranking_card({
+                        "rank": index, "id": index, "name": name, "rating_points": 12 - index,
+                        "online": index != 3, "players_online": 10, "players_max": 50,
+                        "address": "qa.example.invalid", "version": "1.21.11"
+                    }, logo, banner)
 
             with patch.object(MainAndAddonsTabs, "refresh_ranking", fake_ranking):
                 app = SparkyLauncher()
@@ -37,6 +44,7 @@ def main():
                 app.lift()
                 app.attributes("-topmost", True)
                 assert app.wallpaper is not None, "Windows must use full-window wallpaper"
+                assert app.brand_mark is not None, "Approved Sparky logo asset missing"
                 wallpaper = app.wallpaper
                 def visible(parent):
                     return next(label for frame,label,_,_ in wallpaper.layers if frame is parent)
@@ -49,9 +57,17 @@ def main():
                 assert rank_layer.winfo_exists(), "Ranking refresh removed its wallpaper"
                 fake_ranking(app.main_tabs)
                 assert not hasattr(app.main_tabs, "_hero_image"), "A separate art panel was rendered"
+                assert "🩵" not in app.page_title.cget("text"), "Unsupported glyph returned"
+                assert any(getattr(layer, "wallpaper_radius", 0) > 0 for _, layer, _, _ in wallpaper.layers)
+                app._allow_motion = True
                 app._nav_buttons["settings"].invoke()
-                drain(app, lambda: app.tab_settings.winfo_ismapped() and populated(app.sidebar))
+                assert app._tab_motion_job is not None, "No navigation transition"
+                app._nav_buttons["servers"].invoke()
+                drain(app, lambda: app._tab_motion_job is None and app.tab_servers.winfo_ismapped(), stage="rapid tab switch")
+                assert not app.tab_settings.winfo_ismapped(), "A cancelled transition reopened its page"
+                app._allow_motion = False
                 app._nav_buttons["play"].invoke()
+                assert app._tab_motion_job is None, "Reduced motion queued an animation"
                 drain(app, lambda: app.tab_play.winfo_ismapped() and populated(rank))
                 def actual_size():
                     return app.winfo_width(), app.winfo_height()

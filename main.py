@@ -17,6 +17,9 @@ from config import (load_config, save_config, resource_path, APP_VERSION,
 from tab_main import MainAndAddonsTabs
 from tab_profile_settings import ProfileAndSettingsTabs
 
+from launcher_motion import FRAME_COUNT, FRAME_MS, navigation_frame, system_allows_motion
+
+
 COLORS = {
     "window": "#EAF7FF",
     "sidebar": "#D9F0FF",
@@ -43,6 +46,9 @@ class SparkyLauncher(ctk.CTk):
         self._update_install_running = False
         self._page_frames: dict[str, ctk.CTkFrame] = {}
         self._nav_buttons: dict[str, ctk.CTkButton] = {}
+        self._active_tab = None
+        self._tab_motion_job = None
+        self._allow_motion = not self.config_data.get("reduce_motion", False) and system_allows_motion()
 
         ctk.set_appearance_mode("light")
         ctk.set_default_color_theme("blue")
@@ -77,9 +83,9 @@ class SparkyLauncher(ctk.CTk):
     def _uses_window_wallpaper(self):
         return sys.platform == "win32"
 
-    def add_wallpaper_surface(self, parent, tint="#EAF7FF", opacity=0.25):
+    def add_wallpaper_surface(self, parent, tint="#EAF7FF", opacity=0.25, *, radius=0):
         if self.wallpaper is not None:
-            return self.wallpaper.add(parent, tint, opacity)
+            return self.wallpaper.add(parent, tint, opacity, radius=radius)
         return None
 
     def _build_shell(self):
@@ -94,7 +100,13 @@ class SparkyLauncher(ctk.CTk):
         brand = ctk.CTkFrame(self.sidebar, fg_color="transparent")
         brand.pack(fill="x", padx=18, pady=(24, 28))
         self.add_wallpaper_surface(brand, "#EAF7FF", 0.64)
-        ctk.CTkLabel(brand, text="✦ SPARKY", text_color=COLORS["text"],
+        try:
+            with Image.open(resource_path("sparky-sparkles.png")) as mark:
+                self.brand_mark = ctk.CTkImage(light_image=mark.convert("RGBA"), size=(28, 28))
+        except OSError:
+            self.brand_mark = None
+        ctk.CTkLabel(brand, text=" SPARKY" if self.brand_mark else "SPARKY",
+                     image=self.brand_mark, compound="left", text_color=COLORS["text"],
                      font=ctk.CTkFont(family="Arial", size=25, weight="bold")).pack(anchor="w")
         ctk.CTkLabel(brand, text="LAUNCHER", text_color=COLORS["blue"],
                      font=ctk.CTkFont(family="Arial", size=12, weight="bold")).pack(anchor="w", padx=3, pady=(0, 3))
@@ -143,8 +155,8 @@ class SparkyLauncher(ctk.CTk):
         self.header = ctk.CTkFrame(self.workspace, fg_color="transparent", height=32)
         self.header.grid(row=0, column=0, sticky="ew", padx=20, pady=(4, 0))
         self.header.grid_columnconfigure(0, weight=1)
-        self.add_wallpaper_surface(self.header, "#EAF7FF", 0.50)
-        self.page_title = ctk.CTkLabel(self.header, text="Добро пожаловать на Sparky Launcher 🩵", text_color="#24577D",
+        self.add_wallpaper_surface(self.header, "#EAF7FF", 0.42, radius=14)
+        self.page_title = ctk.CTkLabel(self.header, text="Добро пожаловать в Sparky Launcher", text_color="#24577D",
                                        font=ctk.CTkFont(size=20, weight="bold"))
         self.page_title.grid(row=0, column=0, sticky="sw")
         self.page_subtitle = ctk.CTkLabel(self.header, text="Твоя игровая библиотека в одном месте",
@@ -441,11 +453,31 @@ class SparkyLauncher(ctk.CTk):
 
     def _on_close(self):
         self._closing = True
+        self._cancel_tab_motion()
         self.destroy()
+
+    def _cancel_tab_motion(self):
+        if self._tab_motion_job is not None:
+            self.after_cancel(self._tab_motion_job)
+            self._tab_motion_job = None
+
+    def _animate_tab(self, name, frame, step=0):
+        self._tab_motion_job = None
+        if self._closing or name != self._active_tab:
+            return
+        offset, color = navigation_frame(step, end=COLORS["panel_alt"])
+        if name != "play":
+            # Keep the wallpaper itself still when returning to the home page.
+            frame.pack(pady=(offset, 0))
+        button = self._nav_buttons.get(name)
+        if button is not None:
+            button.configure(fg_color=color)
+        if step < FRAME_COUNT:
+            self._tab_motion_job = self.after(FRAME_MS, self._animate_tab, name, frame, step + 1)
 
     def show_tab(self, name):
         titles = {
-            "play": ("Добро пожаловать на Sparky Launcher 🩵", ""),
+            "play": ("Добро пожаловать в Sparky Launcher", ""),
             "addons": ("Моды и дополнения", "Персонализируй Minecraft под себя"),
             "servers": ("Каталог серверов", "Находи миры и подключайся к друзьям"),
             "friends": ("SparkyFriends", "Найди своих. Играй вместе. · Локальный тест"),
@@ -454,9 +486,16 @@ class SparkyLauncher(ctk.CTk):
         }
         if name not in self._page_frames:
             return
+        if name == self._active_tab:
+            self.main_tabs.sync_launch_bar()
+            return
+        self._cancel_tab_motion()
+        animate = self._active_tab is not None and self._allow_motion
+        self._active_tab = name
         for frame in self._page_frames.values():
             frame.pack_forget()
-        self._page_frames[name].pack(fill="both", expand=True)
+        active_frame = self._page_frames[name]
+        active_frame.pack(fill="both", expand=True, pady=(8, 0) if animate and name != "play" else 0)
         for key, button in self._nav_buttons.items():
             active = key == name
             button.configure(
@@ -472,6 +511,8 @@ class SparkyLauncher(ctk.CTk):
         else:
             self.page_subtitle.grid_remove()
         self.main_tabs.sync_launch_bar()
+        if animate:
+            self._animate_tab(name, active_frame)
 
     def choose_background(self):
         path = filedialog.askopenfilename(filetypes=[("Images", "*.png *.jpg *.jpeg")])

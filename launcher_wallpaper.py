@@ -1,9 +1,22 @@
 """Paint aligned crops of one wallpaper behind native launcher widgets."""
 import tkinter as tk
 
-from PIL import Image, ImageTk
+from PIL import Image, ImageDraw, ImageTk
 
 from launcher_background import load_launcher_background, render_full_window_art
+
+
+def tint_surface(crop, color, opacity, radius=0, bounds=None):
+    """Composite a soft rounded panel without breaking the continuous wallpaper."""
+    tinted = Image.blend(crop, Image.new("RGB", crop.size, color), opacity)
+    if radius <= 0:
+        return tinted
+    background = Image.blend(crop, Image.new("RGB", crop.size, "#EAF7FF"), 0.25)
+    scale = 2
+    mask = Image.new("L", (crop.width * scale, crop.height * scale))
+    panel = bounds or (0, 0, crop.width - 1, crop.height - 1)
+    ImageDraw.Draw(mask).rounded_rectangle(tuple(v * scale for v in panel), radius=radius * scale, fill=255)
+    return Image.composite(tinted, background, mask.resize(crop.size, Image.Resampling.LANCZOS))
 
 
 class WindowWallpaper:
@@ -24,11 +37,12 @@ class WindowWallpaper:
         self.cached_size = None
         self.schedule()
 
-    def add(self, parent, tint, opacity):
+    def add(self, parent, tint, opacity, *, radius=0):
         # Created before foreground widgets so it stays behind them. "place"
         # does not consume any rows/columns or change a scroll frame's extent.
         label = tk.Label(parent, bg=tint, bd=0, highlightthickness=0, takefocus=0)
         label.place(x=0, y=0, relwidth=1, relheight=1)
+        label.wallpaper_radius = radius
         self.layers.append((parent, label, tint, opacity))
         parent.bind("<Configure>", self.schedule, add="+")
         parent.bind("<Map>", self.schedule, add="+")
@@ -68,7 +82,8 @@ class WindowWallpaper:
             if getattr(label, "wallpaper_rect", None) == key:
                 continue
             crop = self.rendered.crop((left, top, right, bottom))
-            crop = Image.blend(crop, Image.new("RGB", crop.size, tint), opacity)
+            crop = tint_surface(crop, tint, opacity, label.wallpaper_radius,
+                                (x - left, y - top, x + w - left - 1, y + h - top - 1))
             photo = ImageTk.PhotoImage(crop, master=label)
             label.place_configure(x=left-x, y=top-y, width=right-left,
                                   height=bottom-top, relwidth=0, relheight=0)

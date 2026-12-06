@@ -48,33 +48,42 @@ class MainAndAddonsTabs:
         layout = ctk.CTkFrame(parent, fg_color="transparent")
         layout.pack(fill="both", expand=True, padx=8, pady=8)
         layout.grid_propagate(False)
-        full_wallpaper = getattr(self.app,"wallpaper",None) is not None
+        full_wallpaper = getattr(self.app, "wallpaper", None) is not None
         if full_wallpaper:
             self.app.add_wallpaper_surface(layout)
         hero = ctk.CTkFrame(layout, fg_color="#D9F0FF", corner_radius=12)
-        ranking = ctk.CTkFrame(layout, fg_color="#F4FAFE", corner_radius=12)
+        ranking = ctk.CTkFrame(layout, fg_color="#F4FAFE", corner_radius=22,
+                               border_width=1, border_color="#D4E7F5")
         if full_wallpaper:
-            self.app.add_wallpaper_surface(hero)
-            self.app.add_wallpaper_surface(ranking, "#F3F8FC", 0.64)
-        ctk.CTkButton(hero, text="Найти сервер", command=lambda: self.app.show_tab("servers")).pack(side="bottom", anchor="e", padx=8, pady=6)
+            self.app.add_wallpaper_surface(hero, "#EAF7FF", 0.04)
+            self.app.add_wallpaper_surface(ranking, "#F3F9FE", 0.79, radius=22)
+        ctk.CTkButton(hero, text="Найти сервер", height=32, corner_radius=12,
+                      fg_color="#E7F4FC", hover_color="#D0E9F8", text_color="#24577D",
+                      command=lambda: self.app.show_tab("servers")).pack(side="bottom", anchor="e", padx=10, pady=8)
         canvas = None
         if not full_wallpaper:
             canvas = tk.Canvas(hero, width=1, height=1, bg="#D9F0FF", highlightthickness=0, borderwidth=0)
             canvas.pack(fill="both", expand=True, padx=4, pady=4)
             image_item = canvas.create_image(0, 0, anchor="center")
         rank_header = ctk.CTkFrame(ranking, fg_color="transparent")
-        rank_header.pack(fill="x", padx=8, pady=(5, 2))
+        rank_header.pack(fill="x", padx=12, pady=(9, 2))
         if full_wallpaper:
-            self.app.add_wallpaper_surface(rank_header, "#F3F8FC", 0.72)
-        ctk.CTkLabel(rank_header, text="ТОП серверов", text_color="#24577D", font=("Arial", 15, "bold")).pack(side="left")
-        ctk.CTkButton(rank_header, text="↻", width=30, height=25, command=self.refresh_ranking).pack(side="right")
-        ctk.CTkButton(rank_header, text="Все", width=46, height=25, command=lambda: self.app.show_tab("servers")).pack(side="right", padx=4)
+            self.app.add_wallpaper_surface(rank_header, "#F3F9FE", 0.79, radius=10)
+        ctk.CTkLabel(rank_header, text="ТОП серверов", text_color="#24577D", font=("Arial", 16, "bold")).pack(side="left")
+        rank_action = dict(height=27, corner_radius=9, fg_color="#E3F2FB",
+                           hover_color="#D0E9F8", text_color="#24577D")
+        ctk.CTkButton(rank_header, text="↻", width=30, command=self.refresh_ranking,
+                      **rank_action).pack(side="right")
+        ctk.CTkButton(rank_header, text="Все", width=46, command=lambda: self.app.show_tab("servers"),
+                      **rank_action).pack(side="right", padx=4)
         self.ranking_status = ctk.CTkLabel(ranking, text="Загрузка рейтинга…", text_color="#58788F", font=("Arial", 10), height=16)
-        self.ranking_status.pack(anchor="w", padx=9, pady=(0,2))
-        self.ranking_box = ctk.CTkScrollableFrame(ranking, width=1, height=1, fg_color="#F4FAFE")
-        self.ranking_box.pack(fill="both", expand=True, padx=5, pady=(0, 5))
+        self.ranking_status.pack(anchor="w", padx=12, pady=(0, 3))
+        self.ranking_box = ctk.CTkScrollableFrame(ranking, width=1, height=1, corner_radius=14,
+                                                  fg_color="#F3F9FE", scrollbar_button_color="#BBD8EB",
+                                                  scrollbar_button_hover_color="#91BDD9")
+        self.ranking_box.pack(fill="both", expand=True, padx=6, pady=(0, 8))
         if full_wallpaper:
-            self._ranking_wallpaper = self.app.add_wallpaper_surface(self.ranking_box, "#F3F8FC", 0.70)
+            self._ranking_wallpaper = self.app.add_wallpaper_surface(self.ranking_box, "#F3F9FE", 0.79, radius=14)
         self._hero_source = None
         self._hero_loaded = False
         self._hero_branded = False
@@ -95,10 +104,10 @@ class MainAndAddonsTabs:
                 for i in (0, 1):
                     layout.grid_columnconfigure(i, weight=0, uniform="")
                     layout.grid_rowconfigure(i, weight=0, uniform="")
-                layout.grid_columnconfigure(0, weight=3 if wide else 1, uniform="cols" if wide else "")
+                layout.grid_columnconfigure(0, weight=62 if wide else 1, uniform="cols" if wide else "")
                 layout.grid_rowconfigure(0, weight=1, uniform="rows" if not wide else "")
                 if wide:
-                    layout.grid_columnconfigure(1, weight=2, uniform="cols")
+                    layout.grid_columnconfigure(1, weight=38, uniform="cols")
                 else:
                     layout.grid_rowconfigure(1, weight=1, uniform="rows")
                 hero.grid(row=0, column=0, sticky="nsew", padx=4, pady=4)
@@ -147,12 +156,12 @@ class MainAndAddonsTabs:
         self.refresh_ranking()
 
     def build_launch_bar(self, parent):
-        bar = ctk.CTkFrame(parent, fg_color="#FFFFFF", corner_radius=14, border_width=1, border_color="#D4E7F2")
-        bar.grid(row=2, column=0, sticky="ew", padx=14, pady=(0, 8))
+        bar = ctk.CTkFrame(parent, fg_color="#FBFDFF", corner_radius=22, border_width=1, border_color="#CFE3F1")
+        bar.grid(row=2, column=0, sticky="ew", padx=16, pady=(0, 10))
         if getattr(self.app, "wallpaper", None) is not None:
-            self.app.add_wallpaper_surface(bar, "#F3F8FC", 0.88)
+            self.app.add_wallpaper_surface(bar, "#F5FAFE", 0.90, radius=22)
         row = ctk.CTkFrame(bar, fg_color="transparent")
-        row.pack(fill="x", padx=10, pady=(7, 3))
+        row.pack(fill="x", padx=12, pady=(7, 4))
         row.grid_columnconfigure(0, weight=1, minsize=112)
         row.grid_columnconfigure(1, weight=2, minsize=170)
         row.grid_columnconfigure(2, weight=2, minsize=170)
@@ -160,11 +169,14 @@ class MainAndAddonsTabs:
         for column, title in enumerate(("Аккаунт", "Версия Minecraft", "Сервер")):
             ctk.CTkLabel(row, text=title, text_color="#58788F",
                          font=("Arial", 11), anchor="w").grid(row=0, column=column, sticky="ew", padx=4)
-        self.account_choice = ctk.CTkOptionMenu(row, values=["Player"], width=112,
-                                                command=self.choose_account)
+        self.account_choice = ctk.CTkOptionMenu(
+            row, values=["Player"], width=112, height=39, corner_radius=12,
+            fg_color="#E7F3FB", button_color="#D4EAF8", button_hover_color="#BFDEF2",
+            text_color="#17364D", command=self.choose_account,
+        )
         self.account_choice.grid(row=1, column=0, sticky="ew", padx=4)
         style = dict(height=39, fg_color="#F4FAFE", hover_color="#C8E8FA",
-                     text_color="#17364D", anchor="w", corner_radius=9, border_width=1,
+                     text_color="#17364D", anchor="w", corner_radius=12, border_width=1,
                      border_color="#D4E7F2", font=("Arial", 13, "bold"))
         self.profile_choice = ctk.CTkButton(row, text="Версия 1.21.11  ▾", width=170,
                                             command=self.open_version_picker, **style)
@@ -172,8 +184,8 @@ class MainAndAddonsTabs:
         self.server_choice = ctk.CTkButton(row, text="Без сервера  ▾", width=170,
                                            command=self.open_server_picker, **style)
         self.server_choice.grid(row=1, column=2, sticky="ew", padx=4)
-        self.play_button = ctk.CTkButton(row, text="ИГРАТЬ", width=124, height=42,
-            fg_color="#287EAE", hover_color="#216C99", font=("Arial", 18, "bold"),
+        self.play_button = ctk.CTkButton(row, text="ИГРАТЬ", width=124, height=42, corner_radius=14,
+            fg_color="#287EAE", hover_color="#216C99", text_color="#FFFFFF", font=("Arial", 18, "bold"),
             command=self.start_launch)
         self.play_button.grid(row=0, column=3, rowspan=2, padx=(8, 4), sticky="ns")
         target = ctk.CTkFrame(bar, fg_color="transparent")
@@ -181,12 +193,14 @@ class MainAndAddonsTabs:
         self.target_label = ctk.CTkLabel(target, text="", text_color="#58788F",
                                          anchor="w", wraplength=420)
         self.target_label.pack(side="left", fill="x", expand=True)
-        ctk.CTkButton(target, text="Сборки", width=65, height=26,
-            command=lambda: self.app.show_tab("settings")).pack(side="right", padx=3)
-        ctk.CTkButton(target, text="Каталог", width=65, height=26,
-            command=lambda: self.app.show_tab("servers")).pack(side="right", padx=3)
-        ctk.CTkButton(target, text="История", width=65, height=26,
-            command=self.show_connection_history).pack(side="right", padx=3)
+        secondary = dict(width=65, height=26, corner_radius=9, fg_color="#E7F4FC",
+                         hover_color="#D0E9F8", text_color="#24577D")
+        ctk.CTkButton(target, text="Сборки", command=lambda: self.app.show_tab("settings"),
+                      **secondary).pack(side="right", padx=3)
+        ctk.CTkButton(target, text="Каталог", command=lambda: self.app.show_tab("servers"),
+                      **secondary).pack(side="right", padx=3)
+        ctk.CTkButton(target, text="История", command=self.show_connection_history,
+                      **secondary).pack(side="right", padx=3)
         status = ctk.CTkFrame(bar, fg_color="transparent")
         status.pack(fill="x", padx=14, pady=(3, 0))
         self.status_label = ctk.CTkLabel(status, text="Готов к запуску", text_color="#58788F",
@@ -383,53 +397,65 @@ class MainAndAddonsTabs:
         threading.Thread(target=worker, daemon=True).start()
 
     def _add_ranking_card(self, item, logo, banner=None):
-        card = ctk.CTkFrame(self.ranking_box, fg_color="#FFFFFF", corner_radius=9,
-                            border_width=1, border_color="#CFE4F2")
-        card.pack(fill="x", pady=2, padx=2)
-        # One 49px artwork row replaces the separate banner and logo sections.
+        card = ctk.CTkFrame(self.ranking_box, fg_color="#FFFFFF", corner_radius=15,
+                            border_width=1, border_color="#D8E9F4")
+        card.pack(fill="x", pady=3, padx=3)
+        # One compact rounded artwork row: banner and logo remain recognizable.
         art = compose_ranking_artwork(logo, banner)
-        header = ctk.CTkFrame(card, fg_color="#D9F0FF", corner_radius=6, height=49)
-        header.pack(fill="x", padx=4, pady=(4, 1))
+        header = ctk.CTkFrame(card, fg_color="#D9F0FF", corner_radius=10, height=44)
+        header.pack(fill="x", padx=5, pady=(5, 2))
         header.pack_propagate(False)
-        artwork = ctk.CTkLabel(header, text="", height=49)
+        artwork = ctk.CTkLabel(header, text="", height=44)
         artwork.pack(fill="both", expand=True)
-        from PIL import ImageOps, Image
+        from PIL import Image, ImageDraw, ImageOps
         last_size = None
+
         def fit_artwork(event=None):
             nonlocal last_size
             width = max(1, artwork.winfo_width())
             if width < 40 or width == last_size:
                 return
             last_size = width
-            # Fit to the actual card width; preserve the logo's square proportions.
-            height = 49
-            source = ImageOps.contain(art, (width * 2, height * 2), Image.Resampling.LANCZOS)
+            source = ImageOps.contain(art, (width * 2, 88), Image.Resampling.LANCZOS).convert("RGBA")
+            mask = Image.new("L", source.size, 0)
+            ImageDraw.Draw(mask).rounded_rectangle(
+                (0, 0, source.width - 1, source.height - 1), radius=16, fill=255,
+            )
+            source.putalpha(mask)
             image = ctk.CTkImage(light_image=source,
                                  size=(max(1, source.width // 2), max(1, source.height // 2)))
             artwork.configure(image=image)
             artwork.image = image
         artwork.bind("<Configure>", fit_artwork)
         artwork.after_idle(fit_artwork)
+
         line = ctk.CTkFrame(card, fg_color="transparent")
-        line.pack(fill="x", padx=6, pady=(0,0))
-        ctk.CTkLabel(line, text=f"#{item['rank']}  {short_label(item['name'], 28)}",
-                     font=("Arial", 12, "bold"), text_color="#24577D", anchor="w", height=18).pack(side="left", fill="x", expand=True)
-        points = item['rating_points'] if item['rating_points'] is not None else "—"
-        ctk.CTkLabel(line, text=f"{points} б.", font=("Arial", 10), text_color="#58788F", height=18).pack(side="right")
-        online = f"{item['players_online'] if item['players_online'] is not None else '?'}/{item['players_max'] if item['players_max'] is not None else '?'} онлайн" if item['online'] else "Оффлайн" if item['online'] is False else "Неизвестно"
-        color = "#21865C" if item['online'] else "#B85B65" if item['online'] is False else "#58788F"
+        line.pack(fill="x", padx=7)
+        rank = item["rank"]
+        ctk.CTkLabel(line, text=f"#{rank}", width=29, height=19, corner_radius=7,
+                     fg_color="#D7EDFC" if rank in (1, 2, 3) else "#ECF5FB",
+                     font=("Arial", 10, "bold"), text_color="#24577D").pack(side="left", padx=(0, 5))
+        points = item["rating_points"] if item["rating_points"] is not None else "—"
+        ctk.CTkLabel(line, text=f"{points} б.", font=("Arial", 10, "bold"), text_color="#356279",
+                     fg_color="#ECF5FB", corner_radius=7, height=19, padx=5).pack(side="right")
+        ctk.CTkLabel(line, text=short_label(item["name"], 26),
+                     font=("Arial", 12, "bold"), text_color="#24577D", anchor="w", height=19).pack(side="left", fill="x", expand=True)
+
+        online = f"{item['players_online'] if item['players_online'] is not None else '?'}/{item['players_max'] if item['players_max'] is not None else '?'} онлайн" if item["online"] else "Оффлайн" if item["online"] is False else "Неизвестно"
+        color = "#21865C" if item["online"] else "#873F50" if item["online"] is False else "#58788F"
         detail = ctk.CTkFrame(card, fg_color="transparent")
-        detail.pack(fill="x", padx=6, pady=(0,0))
+        detail.pack(fill="x", padx=7)
+        ctk.CTkLabel(detail, text=f"● {online}", font=("Arial", 10), text_color=color,
+                     height=15).pack(side="right")
         ctk.CTkLabel(detail, text=short_label(item.get("address", ""), 30),
-                     font=("Arial", 10), text_color="#58788F", anchor="w", height=16).pack(side="left", fill="x", expand=True)
-        ctk.CTkLabel(detail, text=f"● {online}", font=("Arial", 10), text_color=color, height=16).pack(side="right")
+                     font=("Arial", 10), text_color="#58788F", anchor="w", height=15).pack(side="left", fill="x", expand=True)
         buttons = ctk.CTkFrame(card, fg_color="transparent")
-        buttons.pack(fill="x", padx=4, pady=(1,4))
-        ctk.CTkButton(buttons, text="Играть", width=60, height=24, fg_color="#438FBE",
-                      hover_color="#287EAE", command=lambda: self.select_ranked_server(item)).pack(side="left", fill="x", expand=True, padx=2)
-        if item.get('id'):
-            ctk.CTkButton(buttons, text="Голосовать", width=74, height=24, fg_color="#D9F0FF",
-                          hover_color="#C8E8FA", text_color="#24577D",
+        buttons.pack(fill="x", padx=5, pady=(2, 5))
+        ctk.CTkButton(buttons, text="Играть", width=58, height=23, corner_radius=9, fg_color="#347DAA",
+                      hover_color="#266B96", command=lambda: self.select_ranked_server(item)).pack(side="left", fill="x", expand=True, padx=2)
+        if item.get("id"):
+            ctk.CTkButton(buttons, text="Голосовать", width=72, height=23, corner_radius=9, fg_color="#E6F3FB",
+                          hover_color="#D0E9F8", text_color="#24577D",
                           command=lambda: webbrowser.open(f"https://sparky-monitoring.ru/server/{item['id']}")).pack(side="left", padx=2)
         if item.get("version"):
             ctk.CTkLabel(buttons, text=short_label(item["version"], 12), font=("Arial", 10),
