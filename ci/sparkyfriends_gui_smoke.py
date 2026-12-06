@@ -114,6 +114,22 @@ class FriendsGuiSmoke(unittest.TestCase):
             window.destroy()
             self.close_root(root)
 
+    def test_local_api_rejects_oversized_or_non_object_response(self):
+        from io import BytesIO
+        root = ctk.CTk()
+        root.withdraw()
+        window = FriendsWindow(root)
+        try:
+            for body in (b"{}" + b" " * 262143, b"[]"):
+                with self.subTest(length=len(body)), patch.object(window.opener, "open", return_value=BytesIO(body)):
+                    with self.assertRaises(ValueError):
+                        window.api("/health")
+            with patch.object(window.opener, "open", return_value=BytesIO(b'{"data":"ok"}')):
+                self.assertEqual(window.api("/health"), {"data": "ok"})
+        finally:
+            window.destroy()
+            self.close_root(root)
+
     def test_window_and_cards(self):
         root=ctk.CTk()
         root.withdraw()
