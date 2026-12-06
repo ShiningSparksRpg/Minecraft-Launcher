@@ -50,6 +50,9 @@ def audit_installation(game_dir, version_id, _seen=None):
     if not isinstance(metadata, dict):
         return ["Некорректный JSON версии"]
     parent = metadata.get("inheritsFrom")
+    if "inheritsFrom" in metadata and (not isinstance(parent, str) or not parent):
+        issues.append("Некорректная родительская версия")
+        parent = None
     if parent:
         try:
             issues.extend(audit_installation(root, parent, seen))
@@ -61,7 +64,9 @@ def audit_installation(game_dir, version_id, _seen=None):
         downloads = metadata.get("downloads")
         client = downloads.get("client") if isinstance(downloads, dict) else None
         expected = client.get("sha1") if isinstance(client, dict) else None
-        if isinstance(expected, str) and re.fullmatch(r"[a-fA-F0-9]{40}", expected):
+        if isinstance(client, dict) and "sha1" in client and not (isinstance(expected, str) and re.fullmatch(r"[a-fA-F0-9]{40}", expected)):
+            issues.append("Некорректная контрольная сумма основного JAR-файла")
+        elif isinstance(expected, str) and re.fullmatch(r"[a-fA-F0-9]{40}", expected):
             try:
                 with jar_path.open("rb") as stream:
                     actual = hashlib.file_digest(stream, "sha1").hexdigest()
@@ -97,7 +102,9 @@ def audit_installation(game_dir, version_id, _seen=None):
             missing += 1
             continue
         expected = artifact.get("sha1")
-        if isinstance(expected, str) and re.fullmatch(r"[a-fA-F0-9]{40}", expected):
+        if "sha1" in artifact and not (isinstance(expected, str) and re.fullmatch(r"[a-fA-F0-9]{40}", expected)):
+            issues.append("Некорректная контрольная сумма библиотеки: " + candidate.name)
+        elif isinstance(expected, str) and re.fullmatch(r"[a-fA-F0-9]{40}", expected):
             try:
                 with candidate.open("rb") as stream:
                     actual = hashlib.file_digest(stream, "sha1").hexdigest()
