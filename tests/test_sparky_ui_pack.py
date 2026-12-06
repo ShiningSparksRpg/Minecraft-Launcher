@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from ice_pack import PACK_NAME
+from ice_pack import PACK_NAME, LEGACY_PACK_NAME
 from sparky_ui_pack import remember_pack_digest, set_pack_active
 
 
@@ -160,3 +160,60 @@ class SparkyUiPackTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 set_pack_active(d, True)
             self.assertEqual(options.read_bytes(), original)
+
+    def test_legacy_migration_preserves_file_priority_and_profile_records(self):
+        import hashlib
+        from unittest.mock import Mock, patch
+        import ice_pack
+        from sparky_ui_pack import recorded_legacy_digest
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d).resolve()
+            folder = root / "resourcepacks"
+            folder.mkdir()
+            legacy = folder / LEGACY_PACK_NAME
+            original = b"trusted legacy pack"
+            legacy.write_bytes(original)
+            old_hash = hashlib.sha256(original).hexdigest()
+            config = {"sparky_pack_digests": {str(legacy): old_hash, "other": "a" * 64}}
+            options = root / "options.txt"
+            packs = ["vanilla", "file/before.zip", "file/" + LEGACY_PACK_NAME, "file/after.zip"]
+            options.write_bytes(("gamma:0.5\\r\\nresourcePacks:" + json.dumps(packs) + "\\r\\n").encode("utf-8").replace(b"\\r\\n", b"\r\n"))
+            with patch.object(ice_pack, "build_pack", return_value=b"new visual pack"):
+                target, digest = ice_pack.install_pack_verified(root, ice_pack.GAME_VERSION)
+            remember_pack_digest(config, target, digest, Mock())
+            expected = recorded_legacy_digest(root, config["sparky_pack_digests"])
+            set_pack_active(root, True, expected_legacy_sha256=expected)
+            self.assertEqual(json.loads(options.read_text(encoding="utf-8").splitlines()[1].split(":", 1)[1]), ["vanilla", "file/before.zip", "file/" + PACK_NAME, "file/after.zip"])
+            self.assertEqual(legacy.read_bytes(), original)
+            self.assertEqual(config["sparky_pack_digests"][str(legacy)], old_hash)
+            self.assertEqual(config["sparky_pack_digests"]["other"], "a" * 64)
+            before = options.read_bytes()
+            set_pack_active(root, True, expected_legacy_sha256=expected)
+            self.assertEqual(options.read_bytes(), before)
+            set_pack_active(root, False, expected_legacy_sha256=expected)
+            self.assertEqual(json.loads(options.read_text(encoding="utf-8").splitlines()[1].split(":", 1)[1]), ["vanilla", "file/before.zip", "file/after.zip"])
+            self.assertEqual(legacy.read_bytes(), original)
+
+    def test_unknown_legacy_pack_keeps_options_and_file_unchanged(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "resourcepacks"
+            folder.mkdir()
+            legacy = folder / LEGACY_PACK_NAME
+            legacy.write_bytes(b"custom file")
+            options = root / "options.txt"
+            original = ("resourcePacks:" + json.dumps(["vanilla", "file/" + LEGACY_PACK_NAME])).encode("utf-8")
+            options.write_bytes(original)
+            for enabled in (True, False):
+                with self.assertRaises(FileExistsError):
+                    set_pack_active(root, enabled, expected_legacy_sha256="0" * 64)
+                self.assertEqual(options.read_bytes(), original)
+                self.assertEqual(legacy.read_bytes(), b"custom file")
+
+    def test_missing_legacy_entry_migrates_in_place_without_duplicates(self):
+        with tempfile.TemporaryDirectory() as d:
+            options = Path(d) / "options.txt"
+            packs = ["vanilla", "file/" + LEGACY_PACK_NAME, "file/custom.zip", "file/" + PACK_NAME]
+            options.write_text("resourcePacks:" + json.dumps(packs), encoding="utf-8")
+            set_pack_active(d, True)
+            self.assertEqual(json.loads(options.read_text(encoding="utf-8").split(":", 1)[1]), ["vanilla", "file/" + PACK_NAME, "file/custom.zip"])
