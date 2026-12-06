@@ -834,7 +834,7 @@ class ProfileAndSettingsTabs:
             window = ctk.CTkToplevel(self.app)
             window.title("Sparky resurspack — предпросмотр")
             window.geometry("760x650")
-            ctk.CTkLabel(window, text=f"GUI, настройки и HUD · {len(entries)} текстур · без изменения файлов игры").pack(pady=8)
+            ctk.CTkLabel(window, text=f"Логотип, загрузка, меню, GUI и HUD · {len(entries)} текстур · без изменения файлов игры", wraplength=700).pack(pady=8)
             grid = ctk.CTkScrollableFrame(window)
             grid.pack(fill="both", expand=True, padx=10, pady=10)
             window._preview_images = []
@@ -1297,7 +1297,19 @@ class ProfileAndSettingsTabs:
             if not ok:
                 messagebox.showerror("Sparky Repair", result, parent=self.app)
             elif result:
-                messagebox.showwarning("Sparky Repair", "\n".join(result[:30]) + f"\n\nВсего замечаний: {len(result)}. Файлы не изменялись.", parent=self.app)
+                report = f"Sparky Repair · Minecraft {version_id}\nВсего замечаний: {len(result)}\n\n" + "\n".join(result) + "\n\nФайлы не изменялись."
+                window = ctk.CTkToplevel(self.app)
+                window.title("Sparky Repair · результаты")
+                window.geometry("640x450")
+                window.transient(self.app)
+                details = ctk.CTkTextbox(window, wrap="word")
+                details.pack(fill="both", expand=True, padx=14, pady=14)
+                details.insert("1.0", report)
+                details.configure(state="disabled")
+                def copy_report():
+                    window.clipboard_clear()
+                    window.clipboard_append(report)
+                ctk.CTkButton(window, text="Копировать отчёт", command=copy_report).pack(pady=(0,12))
             else:
                 messagebox.showinfo("Sparky Repair", "Проверка основных файлов завершена. Замечаний нет. Файлы не изменялись.", parent=self.app)
         threading.Thread(target=worker, daemon=True).start()
