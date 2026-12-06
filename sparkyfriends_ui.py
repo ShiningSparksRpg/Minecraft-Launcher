@@ -33,6 +33,8 @@ class FriendsContent:
         self.login_view()
 
     def api(self,path,data=None):
+        if not isinstance(path, str) or not path.startswith("/") or path.startswith("//") or any(ch in path for ch in "\\#\r\n"):
+            raise ValueError("Invalid local API path")
         headers={"Accept":"application/json"}
         if self.token:
             headers["Authorization"]="Bearer "+self.token
@@ -106,8 +108,10 @@ class FriendsContent:
     def action(self,fn):
         try:
             fn()
+        except InvalidApiResponse as exc:
+            self.handle_request_failure(exc)
         except HTTPError as exc:
-            self.status.configure(text="Запрос отклонён ("+str(exc.code)+")")
+            self.handle_request_failure(exc)
         except Exception:
             self.status.configure(text="Локальный SparkyFriends API недоступен или запрос некорректен.")
 
@@ -131,7 +135,10 @@ class FriendsContent:
                 if register:
                     self.status.configure(text="Аккаунт создан. Теперь войдите.")
                 else:
-                    self.token=response["token"]
+                    token = response.get("token")
+                    if not isinstance(token, str) or not 1 <= len(token) <= 4096 or not token.isascii() or any(ch.isspace() or not ch.isprintable() for ch in token):
+                        raise InvalidApiResponse("Invalid login token")
+                    self.token=token
                     self.dashboard()
             self.request_async("/register" if register else "/login",data,complete)
         self.button(self.body,"Войти",lambda:auth(False)).pack(pady=6)
