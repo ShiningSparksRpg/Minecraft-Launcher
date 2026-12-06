@@ -64,7 +64,11 @@ def extended_boost_plan(available_mib, total_mib, logical_cpus):
     if isinstance(logical_cpus,bool) or not isinstance(logical_cpus,int) or logical_cpus < 1:
         raise ValueError("Invalid CPU count")
     reserve=1024 if total_mib <= 8192 else 1536
+    from memory_manager import memory_limits, MIB
+    _, launch_reserve = memory_limits(int(available_mib * MIB), int(total_mib * MIB))
+    reserve = max(reserve, launch_reserve)
     budget=min(8192, int(total_mib*.5), max(0,int(available_mib)-reserve))
+    plan["system_reserve_mib"] = reserve
     plan["recommended_ram_mib"]=(budget//512)*512 if budget >= 1536 else None
     if logical_cpus <= 4:
         plan["render_distance"]=min(8,plan["render_distance"])
@@ -95,6 +99,7 @@ def format_boost_report(available_mib, total_mib, logical_cpus, plan):
         f"Свободная память: {available_mib} / {total_mib} МиБ\n"
         f"Логических процессоров: {logical_cpus}\n"
         f"Память Minecraft: {ram_text}\n"
+        f"Резерв для системы: {plan.get('system_reserve_mib', 0)} МиБ\n"
         f"Дальность прорисовки: {plan['render_distance']} чанков\n"
         f"Дальность симуляции: {plan['simulation_distance']} чанков\n"
         f"Частицы: {particles[plan['particles']]}\n"
