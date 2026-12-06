@@ -162,5 +162,14 @@ class SparkyToolsTests(unittest.TestCase):
         self.assertTrue(plan["physical_memory_limited"])
         self.assertIn("Общий объём ОЗУ", format_boost_report(2560, 2560, 4, plan))
 
+    def test_boost_reports_actual_launch_memory_gate_separately(self):
+        from sparky_tools import extended_boost_plan, format_boost_report
+        plan = extended_boost_plan(2560, 16384, 4)
+        self.assertEqual(plan["launch_memory_shortfall_mib"], 0)
+        self.assertIsNone(plan["recommended_ram_mib"])
+        self.assertIn("Порог проверки памяти Launcher: пройден", format_boost_report(2560, 16384, 4, plan))
+        plan = extended_boost_plan(2500, 8192, 4)
+        self.assertEqual(plan["launch_memory_shortfall_mib"], 60)
+
 if __name__=="__main__":
     unittest.main()
