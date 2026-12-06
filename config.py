@@ -9,7 +9,7 @@ from pathlib import Path
 import psutil
 
 APP_NAME = "SparkyLauncher"
-APP_VERSION = "1.0.23"
+APP_VERSION = "1.0.24"
 GAME_VERSION = "1.21.11"
 MODLOADER = "fabric"
 SERVER_HOST = "shiningsparksrpg.millida.host"
