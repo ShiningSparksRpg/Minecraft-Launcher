@@ -2,11 +2,17 @@
 import hashlib
 import math
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
+
+def _valid_memory(value):
+    # Reject non-numeric and impossible telemetry before float/byte conversions.
+    return (not isinstance(value, bool) and isinstance(value, (int, float))
+            and 0 <= value <= 2**40 and math.isfinite(value))
+
 
 def boost_plan(available_mib):
     """Conservative suggestions, not guaranteed FPS or launch readiness."""
-    if isinstance(available_mib, bool) or not isinstance(available_mib, (int, float)) or not math.isfinite(available_mib) or available_mib < 0:
+    if not _valid_memory(available_mib):
         raise ValueError("Invalid available memory")
     if available_mib < 2560:
         return {"render_distance": 6, "simulation_distance": 4, "particles": "minimal", "warning": "low_memory"}
@@ -24,7 +30,10 @@ def inspect_file(root, relative, expected_sha1):
         raise ValueError("Unsafe root")
     root=root.resolve()
     rel=Path(relative)
-    if not rel.parts or rel.is_absolute() or rel.drive or ".." in rel.parts:
+    windows = PureWindowsPath(relative)
+    if (not rel.parts or rel.is_absolute() or rel.drive or ".." in rel.parts
+            or windows.drive or windows.root or ".." in windows.parts
+            or any(":" in part for part in windows.parts)):
         raise ValueError("Unsafe path")
     path=root
     for part in rel.parts:
@@ -51,7 +60,7 @@ def audit_manifest(root, entries):
     for relative, expected in entries.items():
         try:
             status = inspect_file(root, relative, expected)
-        except (ValueError, TypeError, OSError):
+        except (ValueError, TypeError, OSError, RuntimeError):
             status = "invalid"
         report[status].append(relative)
     return report
@@ -59,7 +68,7 @@ def audit_manifest(root, entries):
 def extended_boost_plan(available_mib, total_mib, logical_cpus):
     """Advisory settings only; reserve memory for the OS and other apps."""
     plan=boost_plan(available_mib)
-    if isinstance(total_mib, bool) or not isinstance(total_mib,(int,float)) or not math.isfinite(total_mib) or total_mib <= 0 or available_mib > total_mib:
+    if not _valid_memory(total_mib) or total_mib <= 0 or available_mib > total_mib:
         raise ValueError("Invalid total memory")
     if isinstance(logical_cpus,bool) or not isinstance(logical_cpus,int) or logical_cpus < 1:
         raise ValueError("Invalid CPU count")
