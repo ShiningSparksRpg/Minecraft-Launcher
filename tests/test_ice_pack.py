@@ -31,7 +31,7 @@ class IcePackTests(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            folder = root / "resourcepacks"
+            folder = root.resolve() / "resourcepacks"
             folder.mkdir()
             with patch.object(p, "_is_reparse", side_effect=lambda path: path == folder), \
                  patch.object(p, "build_pack") as build:
