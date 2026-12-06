@@ -475,7 +475,7 @@ if __name__ == "__main__":
         from pathlib import Path
         from sparky_ui_install import bundled_ui, disable_client_mod
         from sparky_ui_pack import set_pack_active
-        from ice_pack import install_pack, PACK_NAME
+        from ice_pack import install_pack, PACK_NAME, LEGACY_PACK_NAME
         with tempfile.TemporaryDirectory(prefix="sparky-ui-embedded-qa-") as tmp:
             root = Path(tmp)
             bundle = Path(resource_path("sparky-ui-bundle"))
@@ -483,8 +483,14 @@ if __name__ == "__main__":
             mod = bundled_ui(root, "1.21.11", "fabric", bundle)
             assert hashlib.sha256(mod.read_bytes()).hexdigest() == manifest["mod_sha256"]
             assert hashlib.sha256((root/"mods"/"sparky-fabric-api-managed.jar").read_bytes()).hexdigest() == manifest["fabric_api_sha256"]
-            install_pack(root, "1.21.11")
-            set_pack_active(root, True)
+            target = install_pack(root, "1.21.11")
+            legacy = target.with_name(LEGACY_PACK_NAME)
+            legacy.write_bytes(target.read_bytes())
+            legacy_digest = hashlib.sha256(legacy.read_bytes()).hexdigest()
+            (root/"options.txt").write_text("resourcePacks:" + json.dumps(["vanilla", "file/"+LEGACY_PACK_NAME, "file/custom.zip"]), encoding="utf-8")
+            set_pack_active(root, True, expected_legacy_sha256=legacy_digest)
+            assert json.loads((root/"options.txt").read_text(encoding="utf-8").split(":", 1)[1]) == ["vanilla", "file/"+PACK_NAME, "file/custom.zip"]
+            assert hashlib.sha256(legacy.read_bytes()).hexdigest() == legacy_digest
             assert "file/"+PACK_NAME in (root/"options.txt").read_text(encoding="utf-8")
             disable_client_mod(root, manifest["mod_sha256"])
             set_pack_active(root, False)
