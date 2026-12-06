@@ -108,3 +108,18 @@ class InstallationAuditTests(unittest.TestCase):
     def test_conditional_library(self):
         self.write_metadata({"libraries": [{"rules": [{"action": "allow", "os": {"name": "osx"}}], "downloads": {"artifact": {"path": "missing.jar"}}}]})
         self.assertEqual(audit_installation(self.root, self.version), [])
+
+    def test_invalid_parent_is_reported(self):
+        for parent in (False, 0, [], "", None):
+            with self.subTest(parent=parent):
+                self.write_metadata({"inheritsFrom": parent})
+                self.assertIn("Некорректная родительская версия", audit_installation(self.root, self.version))
+
+    def test_malformed_checksums_are_reported(self):
+        library = self.root / "libraries" / "test.jar"
+        library.parent.mkdir()
+        library.write_bytes(b"library")
+        self.write_metadata({"downloads": {"client": {"sha1": "invalid"}}, "libraries": [{"downloads": {"artifact": {"path": "test.jar", "sha1": None}}}]})
+        issues = audit_installation(self.root, self.version)
+        self.assertIn("Некорректная контрольная сумма основного JAR-файла", issues)
+        self.assertIn("Некорректная контрольная сумма библиотеки: test.jar", issues)
