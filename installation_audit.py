@@ -3,6 +3,22 @@ import json
 import hashlib
 import re
 from pathlib import Path
+from recovery_manager import _is_reparse
+
+
+def _audit_path(root, relative):
+    """Reject linked paths before reading any client files."""
+    relative = Path(relative)
+    if not relative.parts or relative.is_absolute() or relative.drive or ".." in relative.parts:
+        raise ValueError("Unsafe relative path")
+    path = root
+    for part in relative.parts:
+        path = path / part
+        if _is_reparse(path):
+            raise ValueError("Unsafe symlink or junction")
+    if not path.resolve().is_relative_to(root):
+        raise ValueError("Path escapes profile")
+    return path
 
 
 def audit_installation(game_dir, version_id, _seen=None):
@@ -12,17 +28,17 @@ def audit_installation(game_dir, version_id, _seen=None):
     if version_id in seen or len(seen) >= 16:
         return ["Циклическое или слишком глубокое наследование версии"]
     seen.add(version_id)
-    root = Path(game_dir).resolve()
-    if not isinstance(version_id, str) or not version_id or Path(version_id).name != version_id:
-        raise ValueError("Некорректный идентификатор версии Minecraft")
-    version_dir = (root / "versions" / version_id).resolve()
-    if root not in version_dir.parents:
-        raise ValueError("Путь версии выходит за пределы папки игры")
-    metadata_path = version_dir / (version_id + ".json")
-    jar_path = version_dir / (version_id + ".jar")
-    issues = []
-    if any(not p.resolve().is_relative_to(root) for p in (metadata_path, jar_path)):
+    selected = Path(game_dir)
+    if _is_reparse(selected):
+        return ["Небезопасный путь игровой папки"]
+    root = selected.resolve()
+    version_relative = Path("versions") / version_id
+    try:
+        metadata_path = _audit_path(root, version_relative / (version_id + ".json"))
+        jar_path = _audit_path(root, version_relative / (version_id + ".jar"))
+    except (ValueError, OSError, RuntimeError):
         return ["Небезопасный путь файла версии"]
+    issues = []
     if not metadata_path.is_file():
         return ["Отсутствует JSON-файл версии: " + metadata_path.name]
     try:
@@ -69,9 +85,12 @@ def audit_installation(game_dir, version_id, _seen=None):
         relative = artifact.get("path") if isinstance(artifact, dict) else None
         if not isinstance(relative, str) or not relative:
             continue
-        candidate = (root / "libraries" / relative).resolve()
-        library_root = (root / "libraries").resolve()
-        if library_root not in candidate.parents:
+        try:
+            relative_path = Path(relative)
+            if not relative_path.parts or relative_path.is_absolute() or relative_path.drive or ".." in relative_path.parts:
+                raise ValueError("Unsafe library path")
+            candidate = _audit_path(root, Path("libraries") / relative_path)
+        except (ValueError, OSError, RuntimeError):
             issues.append("Обнаружен небезопасный путь библиотеки")
             continue
         if not candidate.is_file():
