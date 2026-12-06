@@ -92,6 +92,7 @@ class IcePackTests(unittest.TestCase):
         expected=set(p.container_sprites()) | set(p.settings_sprites()) | set(p.hud_sprites())
         expected |= {"pack.png",p.TITLE_ROOT+"minecraft.png",p.TITLE_ROOT+"mojangstudios.png"}
         expected |= {p.WIDGET_ROOT+name for name in p.BUTTON_STATES}
+        expected |= {p.PANORAMA_ROOT+f"panorama_{face}.png" for face in range(6)}
         self.assertEqual(set(entries),expected)
         packed=p.pack_entries()
         for path in expected:
@@ -101,7 +102,7 @@ class IcePackTests(unittest.TestCase):
             with Image.open(io.BytesIO(data)) as image:
                 self.assertGreater(image.width,0,path)
                 self.assertGreater(image.height,0,path)
-                self.assertEqual(image.mode,"RGBA",path)
+                self.assertEqual(image.mode,"RGB" if path.startswith(p.PANORAMA_ROOT) else "RGBA",path)
 
     def test_preview_entries_includes_all_thirteen_local_workstations(self):
         with tempfile.TemporaryDirectory() as d:
