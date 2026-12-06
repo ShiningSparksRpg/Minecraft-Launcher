@@ -920,6 +920,8 @@ class ProfileAndSettingsTabs:
             root = str(Path(game_dir).resolve())
             if not messagebox.askyesno("Sparky UI", "Включить клиентское оформление для выбранной сборки Minecraft 1.21.11 Fabric? Другие сборки не изменятся.", parent=self.app):
                 return
+            from sparky_ui_pack import validate_legacy_activation, recorded_legacy_digest
+            validate_legacy_activation(game_dir, recorded_legacy_digest(game_dir, self.app.config_data.get("sparky_pack_digests")))
             bundled_ui(game_dir, version, loader, resource_path("sparky-ui-bundle"))
             profiles = self.app.config_data.get("sparky_ui_profiles", {})
             if not isinstance(profiles, dict):
