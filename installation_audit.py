@@ -24,6 +24,22 @@ def _audit_path(root, relative):
     return path
 
 
+def _validate_metadata_depth(value, max_depth=64):
+    """Bound nesting independently of Python's JSON parser recursion limit."""
+    sentinel = object()
+    stack = [(iter((value,)), 0)]
+    while stack:
+        items, depth = stack[-1]
+        item = next(items, sentinel)
+        if item is sentinel:
+            stack.pop()
+            continue
+        if isinstance(item, (dict, list)):
+            if depth >= max_depth:
+                raise ValueError("JSON metadata exceeds nesting limit")
+            stack.append((iter(item.values() if isinstance(item, dict) else item), depth + 1))
+
+
 def audit_installation(game_dir, version_id, _seen=None):
     seen = set() if _seen is None else _seen
     if not isinstance(version_id, str) or not re.fullmatch(r"[A-Za-z0-9_.+-]{1,200}", version_id) or version_id in {".", ".."}:
@@ -50,6 +66,7 @@ def audit_installation(game_dir, version_id, _seen=None):
         if len(raw) > 4 * 1024 * 1024:
             return ["JSON-файл версии слишком большой для проверки"]
         metadata = json.loads(raw.decode("utf-8"))
+        _validate_metadata_depth(metadata)
     except (OSError, UnicodeError, ValueError, RecursionError):
         return ["JSON-файл версии повреждён или недоступен"]
     if not isinstance(metadata, dict):
@@ -84,8 +101,10 @@ def audit_installation(game_dir, version_id, _seen=None):
         issues.append("Некорректный список библиотек в JSON версии")
         return issues
     missing = 0
+    malformed = 0
     for library in libraries:
         if not isinstance(library, dict):
+            malformed += 1
             continue
         # Conditional libraries may belong to another OS or feature set.
         if library.get("rules"):
@@ -120,6 +139,8 @@ def audit_installation(game_dir, version_id, _seen=None):
                     issues.append("Контрольная сумма библиотеки не совпадает: " + candidate.name)
             except OSError:
                 issues.append("Не удалось прочитать библиотеку: " + candidate.name)
+    if malformed:
+        issues.append(f"Некорректные записи библиотек: {malformed}")
     if missing:
         issues.append(f"Отсутствуют библиотеки: {missing}")
     return issues
