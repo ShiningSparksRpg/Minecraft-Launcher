@@ -376,16 +376,31 @@ def run_minecraft(config_data, callbacks, finish_callback):
                 clean_reason = str(reason).replace("\r", " ").replace("\n", " ")[:500]
                 game_log.write(f"Mod warning: {clean_filename}: {clean_reason}\n")
             game_log.flush()
-            proc = subprocess.Popen(
-                command,
-                executable=java_path,
-                cwd=game_dir,
-                stdout=game_log,
-                stderr=subprocess.STDOUT,
-                **popen_options
-            )
-            callbacks["setStatus"](f"Minecraft {minecraft_version} запущен. Приятной игры!")
-            return_code = proc.wait()
+            bridge = None
+            try:
+                env = os.environ.copy()
+                env.pop("SPARKY_FRIENDS_PORT", None)
+                env.pop("SPARKY_FRIENDS_TOKEN", None)
+                if (minecraft_version == "1.21.11" and loader == "fabric"
+                        and config_data.get("sparky_ui_enabled") is True
+                        and callable(callbacks.get("openFriends"))):
+                    from sparky_ui_bridge import FriendsBridge
+                    bridge = FriendsBridge(callbacks["openFriends"])
+                    env.update(bridge.environment())
+                proc = subprocess.Popen(
+                    command,
+                    executable=java_path,
+                    cwd=game_dir,
+                    stdout=game_log,
+                    stderr=subprocess.STDOUT,
+                    env=env,
+                    **popen_options
+                )
+                callbacks["setStatus"](f"Minecraft {minecraft_version} запущен. Приятной игры!")
+                return_code = proc.wait()
+            finally:
+                if bridge is not None:
+                    bridge.close()
         # A launched process is not proof of a successful multiplayer connection.
         # Save history only when the client log contains an explicit join marker.
         if target_server:
