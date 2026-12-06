@@ -35,6 +35,47 @@ jobs:
               assert "ru/sparky/client/SparkyHub.class" in z.namelist()
           PY
           sha256sum sparky-ui/build/libs/sparky-ui-0.1.0.jar
+      - name: Prepare real client render environment
+        run: sudo apt-get update && sudo apt-get install -y xvfb xauth imagemagick libgl1-mesa-dri libglx-mesa0
+      - name: Launch Minecraft and verify real title rendering
+        working-directory: sparky-ui
+        env:
+          SPARKY_UI_SMOKE: '1'
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: |
+          set -euo pipefail
+          mkdir -p run
+          printf 'onboardAccessibility:false\n' > run/options.txt
+          xvfb-run -a -s '-screen 0 1280x800x24' bash -c '
+            set -euo pipefail
+            setsid timeout 420s gradle --no-daemon runClient > client-smoke.log 2>&1 &
+            pid=$!
+            trap "kill -- -$pid 2>/dev/null || true" EXIT
+            for i in $(seq 1 200); do
+              if grep -F "SPARKY_UI_SMOKE_TITLE_RENDERED" client-smoke.log >/dev/null && kill -0 "$pid" 2>/dev/null; then
+                sleep 3
+                kill -0 "$pid"
+                import -window root title-smoke.png
+                echo "Sparky UI rendered inside running Minecraft"
+                exit 0
+              fi
+              if ! kill -0 "$pid" 2>/dev/null; then
+                tail -120 client-smoke.log
+                exit 1
+              fi
+              sleep 2
+            done
+            tail -120 client-smoke.log
+            exit 1
+          '
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: SparkyUI-client-runtime-evidence
+          path: |
+            sparky-ui/client-smoke.log
+            sparky-ui/title-smoke.png
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         with:
           name: SparkyUI-1.21.11-QA
