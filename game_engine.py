@@ -304,13 +304,17 @@ def run_minecraft(config_data, callbacks, finish_callback):
             stage = "Подготовка Sparky UI"
             from config import resource_path
             from sparky_ui_install import bundled_ui
-            from ice_pack import install_pack, PACK_NAME
+            from ice_pack import install_pack_verified, PACK_NAME
             from sparky_ui_pack import set_pack_active
             bundle = resource_path("sparky-ui-bundle")
             records = config_data.get("sparky_pack_digests", {})
             previous = records.get(str(Path(game_dir).resolve() / "resourcepacks" / PACK_NAME)) if isinstance(records, dict) else None
             bundled_ui(game_dir, minecraft_version, loader, bundle)
-            install_pack(game_dir, minecraft_version, expected_previous_sha256=previous)
+            target, digest = install_pack_verified(
+                game_dir, minecraft_version, expected_previous_sha256=previous)
+            remember = callbacks.get("rememberPack")
+            if callable(remember):
+                remember(str(target), digest)
             set_pack_active(game_dir, True)
         else:
             ui_enabled = False
