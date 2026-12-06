@@ -133,5 +133,20 @@ class SparkyToolsTests(unittest.TestCase):
         plan=extended_boost_plan(2400,4096,4)
         self.assertIn("Внимание:",format_boost_report(2400,4096,4,plan))
 
+    def test_boost_rejects_impossible_telemetry(self):
+        from sparky_tools import extended_boost_plan
+        for memory in (10**1000, 1e308):
+            with self.subTest(memory=type(memory)):
+                with self.assertRaises(ValueError):
+                    boost_plan(memory)
+                with self.assertRaises(ValueError):
+                    extended_boost_plan(4096, memory, 4)
+
+    def test_repair_rejects_windows_paths_on_all_platforms(self):
+        with tempfile.TemporaryDirectory() as d:
+            for relative in (r"C:\\outside.jar", r"..\\outside.jar", "file.jar:stream", r"\\outside.jar"):
+                with self.subTest(relative=relative), self.assertRaises(ValueError):
+                    inspect_file(d, relative, "0"*40)
+
 if __name__=="__main__":
     unittest.main()
