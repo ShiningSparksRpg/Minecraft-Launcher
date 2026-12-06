@@ -81,6 +81,10 @@ def set_pack_active(game_dir, enabled):
             os.fsync(stream.fileno())
         if _is_reparse(root) or _is_reparse(options) or (options.read_bytes() if options.exists() else None) != original:
             raise RuntimeError("Options changed during update")
-        os.replace(temp, options)
+        if original is None:
+            # Never overwrite options created by Minecraft after the last check.
+            os.link(temp, options)
+        else:
+            os.replace(temp, options)
     finally:
         Path(temp).unlink(missing_ok=True)
