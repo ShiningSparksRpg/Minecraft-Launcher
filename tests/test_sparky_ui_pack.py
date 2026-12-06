@@ -68,7 +68,7 @@ class SparkyUiPackTests(unittest.TestCase):
             original = b'gamma:0.5\r\nresourcePacks:["vanilla","file/custom.zip"]\r\n'
             options.write_bytes(original)
             set_pack_active(d, True)
-            self.assertEqual(json.loads(options.read_text().splitlines()[1].split(":",1)[1]),
+            self.assertEqual(json.loads(options.read_text(encoding="utf-8").splitlines()[1].split(":",1)[1]),
                              ["vanilla","file/custom.zip","file/"+PACK_NAME])
             before = options.read_bytes()
             set_pack_active(d, True)
@@ -105,10 +105,10 @@ class SparkyUiPackTests(unittest.TestCase):
             packs = ["vanilla", sparky, "file/custom.zip", sparky, "file/other.zip"]
             options.write_text("resourcePacks:" + json.dumps(packs), encoding="utf-8")
             set_pack_active(d, True)
-            self.assertEqual(json.loads(options.read_text().split(":", 1)[1]),
+            self.assertEqual(json.loads(options.read_text(encoding="utf-8").split(":", 1)[1]),
                              ["vanilla", sparky, "file/custom.zip", "file/other.zip"])
             set_pack_active(d, False)
-            self.assertEqual(json.loads(options.read_text().split(":", 1)[1]),
+            self.assertEqual(json.loads(options.read_text(encoding="utf-8").split(":", 1)[1]),
                              ["vanilla", "file/custom.zip", "file/other.zip"])
 
     def test_duplicate_resource_pack_lines_are_rejected_without_writing(self):
@@ -124,10 +124,10 @@ class SparkyUiPackTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             options = Path(d) / "options.txt"
             packs = ["vanilla", "file/custom\u2028name.zip"]
-            original = ("resourcePacks:" + json.dumps(packs, ensure_ascii=False, separators=(",", ":")) + "\r\n").encode()
+            original = ("resourcePacks:" + json.dumps(packs, ensure_ascii=False, separators=(",", ":")) + "\r\n").encode("utf-8")
             options.write_bytes(original)
             set_pack_active(d, True)
-            self.assertEqual(json.loads(options.read_text().split(":", 1)[1]), packs + ["file/" + PACK_NAME])
+            self.assertEqual(json.loads(options.read_text(encoding="utf-8").split(":", 1)[1]), packs + ["file/" + PACK_NAME])
             set_pack_active(d, False)
             self.assertEqual(options.read_bytes(), original)
 
