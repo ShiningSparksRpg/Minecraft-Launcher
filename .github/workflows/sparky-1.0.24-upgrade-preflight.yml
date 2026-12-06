@@ -1,0 +1,121 @@
+name: Sparky Launcher 1.0.24 read-only upgrade preflight
+on:
+  push:
+    branches:
+      - release-preparation/1.0.24
+    paths:
+      - deployment/requests/1.0.24-verified.json
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparky-1.0.24-preflight
+  cancel-in-progress: false
+jobs:
+  verify-candidate:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require exact successful candidate and visually reviewed evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          policy=deployment/requests/1.0.24-preflight.json
+          review=deployment/requests/1.0.24-verified.json
+          run=$(jq -er '.qa_run' "$policy")
+          sha=$(jq -er '.qa_commit' "$policy")
+          workflow=$(jq -er '.qa_workflow_id' "$policy")
+          branch=$(jq -er '.qa_branch' "$policy")
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > run.json
+          jq -e --arg sha "$sha" --arg branch "$branch" --argjson workflow "$workflow" '.status=="completed" and .conclusion=="success" and .event=="push" and .head_sha==$sha and .head_branch==$branch and .workflow_id==$workflow' run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" > jobs.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p=json.loads(Path("deployment/requests/1.0.24-preflight.json").read_text())
+          j=json.loads(Path("jobs.json").read_text())["jobs"]
+          for name in p["required_jobs"]:
+              matches=[x for x in j if x["name"]==name]
+              if len(matches)!=1 or matches[0]["conclusion"]!="success":
+                  raise SystemExit("Required job not successful: "+name)
+          PY
+          jq -e --argjson run "$run" --arg sha "$sha" '.qa_run==$run and .qa_commit==$sha and .visual_review_passed==true and (.artifact_id|type=="number") and (.evidence_id|type=="number") and (.archive_sha256|test("^[0-9a-f]{64}$")) and (.installer_sha256|test("^[0-9a-f]{64}$")) and (.exe_sha256|test("^[0-9a-f]{64}$"))' "$review"
+          id=$(jq -er '.artifact_id' "$review")
+          evidence=$(jq -er '.evidence_id' "$review")
+          name=$(jq -er '.required_artifact' "$policy")
+          evidence_name=$(jq -er '.visual_evidence' "$policy")
+          digest=$(jq -er '.archive_sha256' "$review")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --arg sha "$sha" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .name==$name and .digest==$digest and .workflow_run.id==$run and .workflow_run.head_sha==$sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$evidence" | jq -e --argjson run "$run" --arg sha "$sha" --arg name "$evidence_name" '.expired==false and .name==$name and .workflow_run.id==$run and .workflow_run.head_sha==$sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > candidate.zip
+          echo "$digest  candidate.zip" | sha256sum -c
+          mkdir stage
+          unzip -p candidate.zip dist/SparkyLauncher.exe > stage/SparkyLauncher.exe
+          unzip -p candidate.zip installer/SparkyLauncher-Setup-1.0.24.exe > stage/SparkyLauncher-Setup-1.0.24.exe
+          echo "$(jq -er '.exe_sha256' "$review")  stage/SparkyLauncher.exe" | sha256sum -c
+          echo "$(jq -er '.installer_sha256' "$review")  stage/SparkyLauncher-Setup-1.0.24.exe" | sha256sum -c
+          cp "$review" stage/verified.json
+          cp "$policy" stage/policy.json
+      - name: Verify signed public baseline (read-only)
+        run: |
+          python deployment/verify_public_release.py --version 1.0.23 --public-key BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg= --attempts 1 > baseline.json
+          jq -e --arg expected "$(jq -r '.baseline_installer_sha256' stage/policy.json)" '.sha256==$expected' baseline.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Verified-1.0.24-preflight-candidate
+          path: stage/
+          if-no-files-found: error
+  upgrade:
+    needs: verify-candidate
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 60b2d142c3e0eba0a0eb6a03b95ad8debadf9b00
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-1.0.24-preflight-candidate
+          path: candidate
+      - name: Verify installer files again and install actual public baseline
+        shell: pwsh
+        run: |
+          $review = Get-Content candidate/verified.json -Raw | ConvertFrom-Json
+          $policy = Get-Content candidate/policy.json -Raw | ConvertFrom-Json
+          if ((Get-FileHash candidate/SparkyLauncher.exe).Hash.ToLowerInvariant() -ne $review.exe_sha256) { throw 'Candidate EXE mismatch' }
+          if ((Get-FileHash candidate/SparkyLauncher-Setup-1.0.24.exe).Hash.ToLowerInvariant() -ne $review.installer_sha256) { throw 'Candidate installer mismatch' }
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Dependencies failed' }
+          python -c "from deployment.verify_public_release import fetch; from pathlib import Path; Path('baseline.exe').write_bytes(fetch('https://sparky-monitoring.ru/launcher/releases/1.0.23/SparkyLauncher-Setup-1.0.23.exe',90))"
+          if ($LASTEXITCODE -ne 0) { throw 'Public baseline download failed' }
+          if ((Get-FileHash baseline.exe).Hash.ToLowerInvariant() -ne $policy.baseline_installer_sha256) { throw 'Baseline installer mismatch' }
+          $p = Start-Process -FilePath (Resolve-Path baseline.exe) -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw 'Baseline install failed' }
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          if ((Get-FileHash $installed).Hash.ToLowerInvariant() -ne $policy.baseline_exe_sha256) { throw 'Baseline EXE mismatch' }
+      - name: Verify actual update handoff and installed UI
+        shell: pwsh
+        run: |
+          try {
+            python -m ci.sparkyfriends_update_handoff candidate/SparkyLauncher-Setup-1.0.24.exe candidate/SparkyLauncher.exe
+            if ($LASTEXITCODE -ne 0) { throw 'Cross-version update failed' }
+          } finally {
+            Get-Process -Name SparkyLauncher -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+          $review = Get-Content candidate/verified.json -Raw | ConvertFrom-Json
+          $installed = Join-Path $env:LOCALAPPDATA 'Programs/SparkyLauncher/SparkyLauncher.exe'
+          if ((Get-FileHash $installed).Hash.ToLowerInvariant() -ne $review.exe_sha256) { throw 'Updated EXE mismatch' }
+          foreach ($flag in @('--qa-friends','--qa-sparky-ui')) {
+            $p = Start-Process -FilePath $installed -ArgumentList $flag -PassThru
+            if (!$p.WaitForExit(90000)) { Stop-Process -Id $p.Id -Force; throw "QA timed out: $flag" }
+            if ($p.ExitCode -ne 0) { throw "QA failed: $flag" }
+          }
