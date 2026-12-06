@@ -155,5 +155,12 @@ class SparkyToolsTests(unittest.TestCase):
         self.assertIn("760 МиБ", format_boost_report(1800, 4096, 4, plan))
         self.assertEqual(extended_boost_plan(6144, 8192, 4)["free_memory_shortfall_mib"], 0)
 
+    def test_boost_distinguishes_physical_memory_limit(self):
+        from sparky_tools import extended_boost_plan, format_boost_report
+        plan = extended_boost_plan(2560, 2560, 4)
+        self.assertIsNone(plan["recommended_ram_mib"])
+        self.assertTrue(plan["physical_memory_limited"])
+        self.assertIn("Общий объём ОЗУ", format_boost_report(2560, 2560, 4, plan))
+
 if __name__=="__main__":
     unittest.main()
