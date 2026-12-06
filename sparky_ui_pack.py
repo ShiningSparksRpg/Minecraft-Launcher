@@ -25,6 +25,16 @@ def remember_pack_digest(config_data, target, digest, save):
     config_data["sparky_pack_digests"] = records
 
 
+def _read_options(options):
+    if not options.exists():
+        return None
+    with options.open("rb") as stream:
+        data = stream.read(4 * 1024 * 1024 + 1)
+    if len(data) > 4 * 1024 * 1024:
+        raise ValueError("Options file is too large")
+    return data
+
+
 def set_pack_active(game_dir, enabled):
     if type(enabled) is not bool:
         raise ValueError("Invalid pack state")
@@ -32,7 +42,7 @@ def set_pack_active(game_dir, enabled):
     options = root / "options.txt"
     if _is_reparse(root) or _is_reparse(options):
         raise ValueError("Unsafe options path")
-    original = options.read_bytes() if options.exists() else None
+    original = _read_options(options)
     if original is None and not enabled:
         return
     # Minecraft uses CR/LF delimiters; Unicode separators may occur inside JSON strings.
@@ -79,7 +89,7 @@ def set_pack_active(game_dir, enabled):
             stream.write("".join(lines).encode("utf-8"))
             stream.flush()
             os.fsync(stream.fileno())
-        if _is_reparse(root) or _is_reparse(options) or (options.read_bytes() if options.exists() else None) != original:
+        if _is_reparse(root) or _is_reparse(options) or _read_options(options) != original:
             raise RuntimeError("Options changed during update")
         if original is None:
             # Never overwrite options created by Minecraft after the last check.
