@@ -10,7 +10,7 @@ class ReleaseMetadataTests(unittest.TestCase):
         installer = (Path(__file__).resolve().parents[1] / "windows_installer.iss").read_text(encoding="utf-8")
         match = re.search(r'^\s*#define\s+MyAppVersion\s+"([^"]+)"', installer, re.MULTILINE)
         self.assertIsNotNone(match, "Inno Setup version macro is missing")
-        self.assertEqual(config.APP_VERSION, "1.0.24")
+        self.assertEqual(config.APP_VERSION, "1.0.25")
         self.assertEqual(match.group(1), config.APP_VERSION)
 
     def test_game_target_is_pinned(self):
