@@ -134,3 +134,16 @@ class InstallationAuditTests(unittest.TestCase):
         metadata = self.directory / (self.version + ".json")
         metadata.write_text('{"libraries":' + '[' * 2000 + '0' + ']' * 2000 + '}', encoding="utf-8")
         self.assertEqual(audit_installation(self.root, self.version), ["JSON-файл версии повреждён или недоступен"])
+
+    def test_depth_limit_is_independent_of_json_parser(self):
+        from installation_audit import _validate_metadata_depth
+        _validate_metadata_depth({"libraries": [], "extra": [None, {"ok": True}]})
+        nested = {}
+        for _ in range(65):
+            nested = {"child": nested}
+        with self.assertRaises(ValueError):
+            _validate_metadata_depth(nested)
+
+    def test_malformed_library_entries_are_not_silently_ignored(self):
+        self.write_metadata({"libraries": [None, [], "not-an-object"]})
+        self.assertIn("Некорректные записи библиотек: 3", audit_installation(self.root, self.version))
