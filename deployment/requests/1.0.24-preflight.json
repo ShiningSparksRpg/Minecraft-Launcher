@@ -1,10 +1,10 @@
 {
   "version": "1.0.24",
   "baseline": "1.0.23",
-  "qa_run": 47649876403,
+  "qa_run": 47650366783,
   "qa_workflow_id": 442960336,
-  "qa_commit": "60b2d142c3e0eba0a0eb6a03b95ad8debadf9b00",
-  "qa_branch": "feature/sparky-ui-1.21.11",
+  "qa_commit": "9e82f602947a1934aeb2839adb74f010161e5ab7",
+  "qa_branch": "feature/sparky-ui-polish-1.0.24",
   "required_jobs": [
     "fabric-build",
     "launcher-tests",
