@@ -8,6 +8,7 @@ on:
       - feature/sparky-client-validation-next
       - feature/sparky-client-usability-next
       - feature/sparky-visual-migration
+      - feature/sparky-visual-client-polish
 permissions:
   contents: read
 concurrency:
