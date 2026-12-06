@@ -137,3 +137,17 @@ class SparkyUiPackTests(unittest.TestCase):
             options.write_bytes(b"gamma:0.5\r\n")
             set_pack_active(d, True)
             self.assertEqual(options.read_bytes().count(b"\r\n"), 2)
+
+    def test_first_activation_does_not_overwrite_concurrent_options(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            options = root / "options.txt"
+            def concurrent_creation(source, target):
+                options.write_bytes(b"gamma:0.9\\n")
+                raise FileExistsError("Concurrent Minecraft options creation")
+            with patch("sparky_ui_pack.os.link", side_effect=concurrent_creation):
+                with self.assertRaises(FileExistsError):
+                    set_pack_active(root, True)
+            self.assertEqual(options.read_bytes(), b"gamma:0.9\\n")
+            self.assertFalse(list(root.glob(".sparky-options-*")))
