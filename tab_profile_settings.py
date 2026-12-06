@@ -834,7 +834,9 @@ class ProfileAndSettingsTabs:
             window = ctk.CTkToplevel(self.app)
             window.title("Sparky resurspack — предпросмотр")
             window.geometry("760x650")
-            ctk.CTkLabel(window, text=f"Логотип, загрузка, меню, GUI и HUD · {len(entries)} текстур · без изменения файлов игры", wraplength=700).pack(pady=8)
+            ctk.CTkLabel(window, text=f"Логотип, загрузка, меню, панорама, GUI и HUD · {len(entries)} текстур · без изменения файлов игры", wraplength=700).pack(pady=8)
+            if version != GAME_VERSION:
+                ctk.CTkLabel(window, text=f"Демонстрация для Minecraft {GAME_VERSION}. Выбранная версия: {version}", text_color="#58788F", wraplength=700).pack(pady=(0, 6))
             grid = ctk.CTkScrollableFrame(window)
             grid.pack(fill="both", expand=True, padx=10, pady=10)
             window._preview_images = []
@@ -847,7 +849,10 @@ class ProfileAndSettingsTabs:
                 preview = ctk.CTkImage(light_image=image, dark_image=image, size=image.size)
                 window._preview_images.append(preview)
                 ctk.CTkLabel(tile, text="", image=preview).pack(padx=4, pady=4)
-                ctk.CTkLabel(tile, text=path.rsplit("/",1)[-1]).pack(pady=4)
+                name = path.rsplit("/", 1)[-1]
+                category = path.rsplit("/", 2)[-2] if "/" in path else "pack"
+                ctk.CTkLabel(tile, text=name, wraplength=210).pack(pady=(4, 0))
+                ctk.CTkLabel(tile, text=category, text_color="#58788F").pack(pady=(0, 4))
         except Exception as exc:
             messagebox.showerror("Sparky resurspack", str(exc), parent=self.app)
 
