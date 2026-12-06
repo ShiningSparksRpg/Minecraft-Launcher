@@ -32,8 +32,17 @@ def set_pack_active(game_dir, enabled):
         index = None
         packs = ["vanilla"]
     name = "file/" + PACK_NAME
-    updated = [item for item in packs if item != name]
-    if enabled:
+    # Keep the player's chosen pack priority on repeated launches.
+    # Collapse only duplicate Sparky entries; never reorder third-party packs.
+    updated = []
+    seen_sparky = False
+    for item in packs:
+        if item == name:
+            if not enabled or seen_sparky:
+                continue
+            seen_sparky = True
+        updated.append(item)
+    if enabled and not seen_sparky:
         updated.append(name)
     if updated == packs:
         return
