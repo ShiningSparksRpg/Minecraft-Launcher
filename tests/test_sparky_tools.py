@@ -148,5 +148,12 @@ class SparkyToolsTests(unittest.TestCase):
                 with self.subTest(relative=relative), self.assertRaises(ValueError):
                     inspect_file(d, relative, "0"*40)
 
+    def test_boost_reports_free_memory_shortfall(self):
+        from sparky_tools import extended_boost_plan, format_boost_report
+        plan = extended_boost_plan(1800, 4096, 4)
+        self.assertEqual(plan["free_memory_shortfall_mib"], 760)
+        self.assertIn("760 МиБ", format_boost_report(1800, 4096, 4, plan))
+        self.assertEqual(extended_boost_plan(6144, 8192, 4)["free_memory_shortfall_mib"], 0)
+
 if __name__=="__main__":
     unittest.main()
