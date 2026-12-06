@@ -52,7 +52,7 @@ jobs:
           python-version: '3.12'
       - name: Prepare real Sparky resource pack
         run: |
-          python -m pip install Pillow
+          python -m pip install -r requirements.txt
           python -c "from pathlib import Path; from ice_pack import install_pack; from sparky_ui_pack import set_pack_active; root=Path('sparky-ui/run'); root.mkdir(parents=True,exist_ok=True); (root/'options.txt').write_text('onboardAccessibility:false\\n',encoding='utf-8'); install_pack(root,'1.21.11'); set_pack_active(root,True)"
       - name: Launch Minecraft and verify real title rendering
         working-directory: sparky-ui
