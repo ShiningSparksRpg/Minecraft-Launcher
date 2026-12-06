@@ -282,4 +282,18 @@ class IcePackTests(unittest.TestCase):
                     archive.writestr(second, raw)
             self.assertEqual(set(p.local_container_sprites(root)), {second})
 
+    def test_oversized_existing_pack_is_preserved(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "resourcepacks"
+            folder.mkdir()
+            target = folder / p.PACK_NAME
+            target.write_bytes(b"custom resource pack")
+            with patch.object(p, "MAX_PACK_BYTES", 8), patch.object(p, "build_pack", return_value=b"new"):
+                with self.assertRaises(ValueError):
+                    p.install_pack(root, p.GAME_VERSION)
+            self.assertEqual(target.read_bytes(), b"custom resource pack")
+            self.assertEqual(list(folder.iterdir()), [target])
+
 if __name__=="__main__":unittest.main()
