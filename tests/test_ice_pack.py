@@ -9,6 +9,36 @@ from PIL import Image
 import ice_pack as p
 
 class IcePackTests(unittest.TestCase):
+    def test_resourcepacks_link_is_rejected_without_writing_outside_profile(self):
+        with tempfile.TemporaryDirectory() as d:
+            base = Path(d)
+            root = base / "profile"
+            outside = base / "outside"
+            root.mkdir()
+            outside.mkdir()
+            sentinel = outside / p.PACK_NAME
+            sentinel.write_bytes(b"untouched")
+            try:
+                (root / "resourcepacks").symlink_to(outside, target_is_directory=True)
+            except OSError as exc:
+                self.skipTest(f"Directory symlink unavailable: {exc}")
+            with self.assertRaises(ValueError):
+                p.install_pack(root, p.GAME_VERSION)
+            self.assertEqual(sentinel.read_bytes(), b"untouched")
+            self.assertEqual(list(outside.iterdir()), [sentinel])
+
+    def test_windows_reparse_folder_is_rejected_before_pack_generation(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            folder = root / "resourcepacks"
+            folder.mkdir()
+            with patch.object(p, "_is_reparse", side_effect=lambda path: path == folder), \
+                 patch.object(p, "build_pack") as build:
+                with self.assertRaises(ValueError):
+                    p.install_pack(root, p.GAME_VERSION)
+                build.assert_not_called()
+            self.assertEqual(list(folder.iterdir()), [])
     def test_archive(self):
         data=p.build_pack()
         self.assertEqual(data,p.build_pack())
