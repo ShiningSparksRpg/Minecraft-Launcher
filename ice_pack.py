@@ -351,6 +351,7 @@ def preview_entries(game_dir=None):
     entries.update(container_sprites())
     if game_dir is not None:
         entries.update(local_container_sprites(game_dir))
+    entries.update(panorama_faces())
     return dict(sorted(entries.items()))
 
 
