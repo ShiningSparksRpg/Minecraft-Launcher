@@ -171,5 +171,14 @@ class SparkyToolsTests(unittest.TestCase):
         plan = extended_boost_plan(2500, 8192, 4)
         self.assertEqual(plan["launch_memory_shortfall_mib"], 60)
 
+    def test_boost_launch_ceiling_matches_allocator(self):
+        from memory_manager import calculate_ram, MIB
+        from sparky_tools import extended_boost_plan, format_boost_report
+        for free, total in ((2560, 16384), (6144, 8192), (32768, 65536)):
+            plan = extended_boost_plan(free, total, 4)
+            self.assertEqual(plan["launch_heap_ceiling_mib"], calculate_ram(16, free * MIB, total * MIB)[1])
+            self.assertIn("Верхняя граница памяти Java", format_boost_report(free, total, 4, plan))
+        self.assertIsNone(extended_boost_plan(2400, 8192, 4)["launch_heap_ceiling_mib"])
+
 if __name__=="__main__":
     unittest.main()
