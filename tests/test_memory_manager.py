@@ -105,5 +105,16 @@ class MemoryTests(unittest.TestCase):
         self.assertEqual(calculate_ram(4, (1536 + reserve) * 1024**2, 8 * GIB), (4096, 1536))
 
 
+    def test_invalid_available_telemetry_blocks_launch(self):
+        for value in (None, True, float("nan"), float("inf"), -1, 10**1000):
+            with self.subTest(value=type(value)):
+                self.assertEqual(memory_status(value)["available_mib"], 0)
+                with self.assertRaises(InsufficientMemoryError):
+                    calculate_ram(4, value)
+
+    def test_available_memory_is_capped_by_physical_total(self):
+        self.assertEqual(memory_status(12 * GIB, 4 * GIB)["available_mib"], 4096)
+        self.assertEqual(calculate_ram(8, 12 * GIB, 4 * GIB), (8192, 3072))
+
 if __name__ == "__main__":
     unittest.main()
