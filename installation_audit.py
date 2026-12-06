@@ -2,14 +2,17 @@
 import json
 import hashlib
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from recovery_manager import _is_reparse
 
 
 def _audit_path(root, relative):
     """Reject linked paths before reading any client files."""
+    windows = PureWindowsPath(relative)
     relative = Path(relative)
-    if not relative.parts or relative.is_absolute() or relative.drive or ".." in relative.parts:
+    if (not relative.parts or relative.is_absolute() or relative.drive or ".." in relative.parts
+            or windows.drive or windows.root or ".." in windows.parts
+            or any(":" in part for part in windows.parts)):
         raise ValueError("Unsafe relative path")
     path = root
     for part in relative.parts:
@@ -92,7 +95,10 @@ def audit_installation(game_dir, version_id, _seen=None):
             continue
         try:
             relative_path = Path(relative)
-            if not relative_path.parts or relative_path.is_absolute() or relative_path.drive or ".." in relative_path.parts:
+            windows = PureWindowsPath(relative)
+            if (not relative_path.parts or relative_path.is_absolute() or relative_path.drive or ".." in relative_path.parts
+                    or windows.drive or windows.root or ".." in windows.parts
+                    or any(":" in part for part in windows.parts)):
                 raise ValueError("Unsafe library path")
             candidate = _audit_path(root, Path("libraries") / relative_path)
         except (ValueError, OSError, RuntimeError):
