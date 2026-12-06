@@ -237,6 +237,12 @@ class FriendsContent:
         self.request_async("/friends",None,lambda response:self.render_friends(response["data"]))
 
     def render_friends(self,rows):
+        if not isinstance(rows, list) or any(
+            not isinstance(player, dict) or type(player.get("id")) is not int
+            or player["id"] < 1 or not isinstance(player.get("nick"), str)
+            or not player["nick"].strip() for player in rows
+        ):
+            raise InvalidApiResponse("Invalid friend list")
         self.reset_cards()
         if not rows:
             self.card("Пока нет друзей")
