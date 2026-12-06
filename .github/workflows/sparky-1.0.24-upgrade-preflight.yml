@@ -50,7 +50,13 @@ jobs:
           evidence_name=$(jq -er '.visual_evidence' "$policy")
           digest=$(jq -er '.archive_sha256' "$review")
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --arg sha "$sha" --arg name "$name" --arg digest "sha256:$digest" '.expired==false and .name==$name and .digest==$digest and .workflow_run.id==$run and .workflow_run.head_sha==$sha'
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$evidence" | jq -e --argjson run "$run" --arg sha "$sha" --arg name "$evidence_name" '.expired==false and .name==$name and .workflow_run.id==$run and .workflow_run.head_sha==$sha'
+          test "$evidence" = "$(jq -er '.evidence_id' "$policy")"
+          evidence_digest=$(jq -er '.evidence_archive_sha256' "$policy")
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$evidence" | jq -e --argjson run "$run" --arg sha "$sha" --arg name "$evidence_name" --arg digest "sha256:$evidence_digest" '.expired==false and .name==$name and .digest==$digest and .workflow_run.id==$run and .workflow_run.head_sha==$sha'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$evidence/zip" > evidence.zip
+          echo "$evidence_digest  evidence.zip" | sha256sum -c
+          unzip -p evidence.zip title-smoke.png > title-smoke.png
+          echo "$(jq -er '.title_screenshot_sha256' "$policy")  title-smoke.png" | sha256sum -c
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > candidate.zip
           echo "$digest  candidate.zip" | sha256sum -c
           mkdir stage
