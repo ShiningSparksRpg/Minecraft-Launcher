@@ -85,6 +85,27 @@ def validate_legacy_activation(game_dir, expected_legacy_sha256=None):
         _verify_legacy_entry(root, expected_legacy_sha256)
 
 
+def _backup_legacy_options(root, original):
+    """Keep the original settings intact in a content-addressed local backup."""
+    digest = hashlib.sha256(original).hexdigest()
+    backup = root / ("options.txt.sparky-visual-" + digest + ".bak")
+    if _is_reparse(backup):
+        raise ValueError("Unsafe options backup path")
+    fd, temp = tempfile.mkstemp(prefix=".sparky-options-backup-", dir=root)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(original)
+            stream.flush()
+            os.fsync(stream.fileno())
+        try:
+            os.link(temp, backup)
+        except FileExistsError:
+            if _is_reparse(backup) or not backup.is_file() or _read_options(backup) != original:
+                raise
+    finally:
+        Path(temp).unlink(missing_ok=True)
+
+
 def set_pack_active(game_dir, enabled, *, expected_legacy_sha256=None):
     if type(enabled) is not bool:
         raise ValueError("Invalid pack state")
@@ -135,6 +156,9 @@ def set_pack_active(game_dir, enabled, *, expected_legacy_sha256=None):
             raise RuntimeError("Options changed during update")
         if legacy_name in packs:
             _verify_legacy_entry(root, expected_legacy_sha256)
+            _backup_legacy_options(root, original)
+            if _is_reparse(root) or _is_reparse(options) or _read_options(options) != original:
+                raise RuntimeError("Options changed during migration backup")
         if original is None:
             # Never overwrite options created by Minecraft after the last check.
             os.link(temp, options)
