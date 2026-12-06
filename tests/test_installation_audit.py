@@ -55,6 +55,38 @@ class InstallationAuditTests(unittest.TestCase):
             self.skipTest("Symlinks unavailable")
         self.assertIn("Небезопасный путь", audit_installation(self.root, self.version)[0])
 
+    def test_rejects_linked_library_root(self):
+        external = tempfile.TemporaryDirectory()
+        self.addCleanup(external.cleanup)
+        outside = Path(external.name)
+        (outside / "test.jar").write_bytes(b"external")
+        try:
+            (self.root / "libraries").symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Directory symlinks unavailable")
+        self.write_metadata({"libraries": [{"downloads": {"artifact": {"path": "test.jar"}}}]})
+        self.assertIn("небезопасный путь", audit_installation(self.root, self.version)[0])
+
+    def test_rejects_intermediate_library_link_even_inside_profile(self):
+        real = self.root / "other"
+        real.mkdir()
+        (real / "test.jar").write_bytes(b"data")
+        libraries = self.root / "libraries"
+        libraries.mkdir()
+        try:
+            (libraries / "redirect").symlink_to(real, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("Directory symlinks unavailable")
+        self.write_metadata({"libraries": [{"downloads": {"artifact": {"path": "redirect/test.jar"}}}]})
+        self.assertIn("небезопасный путь", audit_installation(self.root, self.version)[0])
+
+    def test_reparse_version_folder_is_rejected(self):
+        from unittest.mock import patch
+        self.write_metadata({"libraries": []})
+        folder = self.directory.resolve()
+        with patch("installation_audit._is_reparse", side_effect=lambda path: path == folder):
+            self.assertIn("Небезопасный путь", audit_installation(self.root, self.version)[0])
+
     def test_inherited_version_without_own_jar(self):
         self.write_metadata({"libraries": []})
         child = self.root / "versions" / "fabric-test"
