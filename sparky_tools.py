@@ -73,8 +73,9 @@ def extended_boost_plan(available_mib, total_mib, logical_cpus):
     if isinstance(logical_cpus,bool) or not isinstance(logical_cpus,int) or logical_cpus < 1:
         raise ValueError("Invalid CPU count")
     reserve=1024 if total_mib <= 8192 else 1536
-    from memory_manager import memory_limits, MIB
-    _, launch_reserve = memory_limits(int(available_mib * MIB), int(total_mib * MIB))
+    from memory_manager import memory_limits, MIB, MINIMUM_HEAP_MIB
+    launch_available, launch_reserve = memory_limits(int(available_mib * MIB), int(total_mib * MIB))
+    plan["launch_memory_shortfall_mib"] = max(0, MINIMUM_HEAP_MIB + launch_reserve - launch_available)
     reserve = max(reserve, launch_reserve)
     budget=min(8192, int(total_mib*.5), max(0,int(available_mib)-reserve))
     plan["system_reserve_mib"] = reserve
@@ -110,6 +111,10 @@ def format_boost_report(available_mib, total_mib, logical_cpus, plan):
         warning += "Общий объём ОЗУ слишком мал для рекомендации Boost при лимите 50% памяти.\n"
     elif ram is None and isinstance(shortfall, int) and shortfall > 0:
         warning += f"Освободите ещё не менее {shortfall} МиБ и повторите диагностику.\n"
+    launch_shortfall = plan.get("launch_memory_shortfall_mib")
+    if type(launch_shortfall) is int and launch_shortfall >= 0:
+        warning += ("Порог проверки памяти Launcher: пройден.\n" if launch_shortfall == 0 else
+                    f"Порог проверки памяти Launcher: не хватает {launch_shortfall} МиБ.\n")
     return (
         "Sparky Boost — рекомендации (без автоматического изменения настроек)\n"
         f"Свободная память: {available_mib} / {total_mib} МиБ\n"
