@@ -1,0 +1,10 @@
+{
+  "version": "1.0.25",
+  "artifact_id": 16008712572,
+  "installer_sha256": "d8cf8e487b02358a6fac454e869bc1e31957507cdc7331e9740b9653b47a1b16",
+  "qa_run": 47699059688,
+  "upgrade_run": 47699059688,
+  "qa_commit": "d96e6649dfbaad1472cb62db0b1863a9e688095a",
+  "archive_sha256": "4d3813b8c2f9aeb46d3df32a682e41d39b9d7e616bd313b63ae86bf96e1523e5",
+  "exe_sha256": "e43f86415e0f598a9d816bcfb192746e7892e9d9b17ebfe2b20bf7f75a9a0a73"
+}
