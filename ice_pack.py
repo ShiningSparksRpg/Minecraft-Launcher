@@ -338,8 +338,14 @@ def pack_entries(game_dir=None):
 
 
 def preview_entries(game_dir=None):
-    """Return generated GUI textures for a read-only launcher preview."""
-    entries = {}
+    """Return branded artwork and generated GUI textures for a read-only launcher preview."""
+    entries = {
+        "pack.png": png(mascot_badge(64)),
+        TITLE_ROOT+"minecraft.png": branded_title(),
+        TITLE_ROOT+"mojangstudios.png": loading_logo(),
+    }
+    for name,palette in BUTTON_STATES.items():
+        entries[WIDGET_ROOT+name]=button_texture(*palette)
     entries.update(settings_sprites())
     entries.update(hud_sprites())
     entries.update(container_sprites())
