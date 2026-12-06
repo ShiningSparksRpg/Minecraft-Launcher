@@ -198,6 +198,25 @@ class FriendsGuiSmoke(unittest.TestCase):
             window.destroy()
             self.close_root(root)
 
+    def test_invalid_chat_history_preserves_current_view(self):
+        from sparkyfriends_ui import InvalidApiResponse
+        root = ctk.CTk()
+        root.withdraw()
+        window = FriendsWindow(root)
+        try:
+            with patch.object(window, "api", return_value={"data": {"nick": "TestFox"}}):
+                window.dashboard()
+                self.drain(root, window)
+            window.render_chat(2, [{"sender": 2, "phrase": "hello"}])
+            before = list(window.cards.winfo_children())
+            for rows in (None, {}, [{"sender": True, "phrase": "hello"}], [{"sender": 2, "phrase": []}]):
+                with self.subTest(rows=rows), self.assertRaises(InvalidApiResponse):
+                    window.render_chat(2, rows)
+                self.assertEqual(window.cards.winfo_children(), before)
+        finally:
+            window.destroy()
+            self.close_root(root)
+
     def test_window_and_cards(self):
         root=ctk.CTk()
         root.withdraw()
