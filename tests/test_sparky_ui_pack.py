@@ -119,3 +119,21 @@ class SparkyUiPackTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 set_pack_active(d, True)
             self.assertEqual(options.read_bytes(), original)
+
+    def test_unicode_separator_in_pack_name_is_preserved(self):
+        with tempfile.TemporaryDirectory() as d:
+            options = Path(d) / "options.txt"
+            packs = ["vanilla", "file/custom\u2028name.zip"]
+            original = ("resourcePacks:" + json.dumps(packs, ensure_ascii=False, separators=(",", ":")) + "\r\n").encode()
+            options.write_bytes(original)
+            set_pack_active(d, True)
+            self.assertEqual(json.loads(options.read_text().split(":", 1)[1]), packs + ["file/" + PACK_NAME])
+            set_pack_active(d, False)
+            self.assertEqual(options.read_bytes(), original)
+
+    def test_new_entry_preserves_crlf_style(self):
+        with tempfile.TemporaryDirectory() as d:
+            options = Path(d) / "options.txt"
+            options.write_bytes(b"gamma:0.5\r\n")
+            set_pack_active(d, True)
+            self.assertEqual(options.read_bytes().count(b"\r\n"), 2)
