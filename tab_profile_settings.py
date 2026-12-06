@@ -878,6 +878,9 @@ class ProfileAndSettingsTabs:
             records = self.app.config_data.get("sparky_pack_digests", {})
             if not isinstance(records, dict):
                 records = {}
+            from sparky_ui_pack import remember_pack_digest, set_pack_active, recorded_legacy_digest, validate_legacy_activation
+            legacy_digest = recorded_legacy_digest(game_dir, records)
+            validate_legacy_activation(game_dir, legacy_digest)
             previous = records.get(key)
             if not previous and target.is_file() and not target.is_symlink() and not target.parent.is_symlink():
                 digest = hashlib.sha256(read_existing_pack(target)).hexdigest()
@@ -888,9 +891,8 @@ class ProfileAndSettingsTabs:
                 }:
                     previous = digest
             result, digest = install_pack_verified(game_dir, version, expected_previous_sha256=previous)
-            from sparky_ui_pack import remember_pack_digest, set_pack_active, recorded_legacy_digest
             remember_pack_digest(self.app.config_data, result, digest, save_config)
-            set_pack_active(game_dir, True, expected_legacy_sha256=recorded_legacy_digest(game_dir, records))
+            set_pack_active(game_dir, True, expected_legacy_sha256=legacy_digest)
             messagebox.showinfo("Sparky Visual",
                 "Ресурспак установлен и включён для выбранной сборки. "
                 "Для отключения используйте кнопку отключения оформления.",
@@ -936,14 +938,16 @@ class ProfileAndSettingsTabs:
             from pathlib import Path
             from config import resource_path
             from sparky_ui_install import disable_client_mod, MOD_FILENAME
-            from sparky_ui_pack import set_pack_active
+            from sparky_ui_pack import set_pack_active, recorded_legacy_digest, validate_legacy_activation
             game_dir, loader, version = self._active_mod_context()
             root = Path(game_dir).resolve()
+            legacy_digest = recorded_legacy_digest(root, self.app.config_data.get("sparky_pack_digests"))
+            validate_legacy_activation(root, legacy_digest)
             if (root / "mods" / MOD_FILENAME).exists():
                 bundle = Path(resource_path("sparky-ui-bundle"))
                 manifest = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))
                 disable_client_mod(root, manifest["mod_sha256"])
-            set_pack_active(root, False, expected_legacy_sha256=recorded_legacy_digest(root, self.app.config_data.get("sparky_pack_digests")))
+            set_pack_active(root, False, expected_legacy_sha256=legacy_digest)
             profiles = self.app.config_data.get("sparky_ui_profiles", {})
             if isinstance(profiles, dict):
                 profiles.pop(str(root), None)
