@@ -4,10 +4,64 @@ import tempfile
 import unittest
 
 from ice_pack import PACK_NAME
-from sparky_ui_pack import set_pack_active
+from sparky_ui_pack import remember_pack_digest, set_pack_active
 
 
 class SparkyUiPackTests(unittest.TestCase):
+    def test_digest_records_preserve_other_profiles_and_current_config(self):
+        from unittest.mock import Mock
+        target = Path("profile-a") / "resourcepacks" / PACK_NAME
+        config = {"active_nick": "Player", "sparky_pack_digests": {"other": "a" * 64}}
+        save = Mock()
+        remember_pack_digest(config, target, "b" * 64, save)
+        self.assertEqual(config["sparky_pack_digests"], {"other": "a" * 64, str(target): "b" * 64})
+        self.assertEqual(save.call_args.args[0], config)
+        remember_pack_digest(config, target, "b" * 64, save)
+        save.assert_called_once()
+
+    def test_failed_config_write_leaves_previous_digest_unchanged(self):
+        from unittest.mock import Mock
+        target = Path("profile-a") / "resourcepacks" / PACK_NAME
+        config = {"sparky_pack_digests": {str(target): "a" * 64}}
+        with self.assertRaises(OSError):
+            remember_pack_digest(config, target, "b" * 64, Mock(side_effect=OSError("disk full")))
+        self.assertEqual(config["sparky_pack_digests"], {str(target): "a" * 64})
+
+    def test_invalid_digest_is_not_recorded(self):
+        from unittest.mock import Mock
+        config = {}
+        save = Mock()
+        with self.assertRaises(ValueError):
+            remember_pack_digest(config, Path(PACK_NAME), "invalid", save)
+        self.assertEqual(config, {})
+        save.assert_not_called()
+
+    def test_generated_pack_identity_supports_next_update_and_preserves_backup(self):
+        import hashlib
+        from unittest.mock import patch, Mock
+        import ice_pack
+        with tempfile.TemporaryDirectory() as d:
+            config = {}
+            save = Mock()
+            with patch.object(ice_pack, "build_pack", return_value=b"first generated pack"):
+                target, digest = ice_pack.install_pack_verified(d, ice_pack.GAME_VERSION)
+                remember_pack_digest(config, target, digest, save)
+                self.assertEqual(digest, hashlib.sha256(b"first generated pack").hexdigest())
+                self.assertEqual(ice_pack.install_pack_verified(d, ice_pack.GAME_VERSION), (target, digest))
+            with patch.object(ice_pack, "build_pack", return_value=b"second generated pack"):
+                new_target, new_digest = ice_pack.install_pack_verified(
+                    d, ice_pack.GAME_VERSION,
+                    expected_previous_sha256=config["sparky_pack_digests"][str(target)])
+                remember_pack_digest(config, new_target, new_digest, save)
+            self.assertEqual(new_target.read_bytes(), b"second generated pack")
+            self.assertEqual((target.parent / (PACK_NAME + "." + digest + ".bak")).read_bytes(), b"first generated pack")
+            self.assertEqual(config["sparky_pack_digests"][str(target)], hashlib.sha256(b"second generated pack").hexdigest())
+            new_target.write_bytes(b"custom user pack")
+            with patch.object(ice_pack, "build_pack", return_value=b"third generated pack"):
+                with self.assertRaises(FileExistsError):
+                    ice_pack.install_pack_verified(d, ice_pack.GAME_VERSION, expected_previous_sha256=new_digest)
+            self.assertEqual(new_target.read_bytes(), b"custom user pack")
+
     def test_preserve_other_packs_and_settings(self):
         with tempfile.TemporaryDirectory() as d:
             options = Path(d) / "options.txt"
