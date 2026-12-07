@@ -16,6 +16,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 EXPECTED_HOST = "sparky-monitoring.ru"
 ALLOWED_HOSTS = (EXPECTED_HOST, "sparky-project.online")
+# Backwards-compatible imports used by protected verification workflows.
+BASE = f"https://{EXPECTED_HOST}/launcher/"
+MANIFEST_URL = BASE + "manifests/release.json"
 
 
 class NoRedirect(HTTPRedirectHandler):

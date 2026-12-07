@@ -5,15 +5,15 @@ from PIL import Image
 from sparky_api import fetch_public_catalog, server_image_url
 from ranking_service import load_banner, load_ranking_images
 
-BASE = "https://sparky-project.online/uploads/servers/"
+BASE = "https://sparky-monitoring.ru/uploads/servers/"
 
 
 def test_catalog_artwork():
     response = Mock(status_code=200, headers={"Content-Type": "application/json"})
-    response.iter_content.return_value = [json.dumps({"servers": [{"name": "Test", "host": "example.org", "logo": "/uploads/servers/logo.webp", "banner_url": "https://sparky-monitoring.ru/uploads/servers/banner.png"}]}).encode()]
+    response.iter_content.return_value = [json.dumps({"servers": [{"name": "Test", "host": "example.org", "logo": "/uploads/servers/logo.webp", "banner_url": BASE + "banner.png"}]}).encode()]
     session = MagicMock()
     session.get.return_value.__enter__.return_value = response
-    row = fetch_public_catalog("https://sparky-project.online/api/public/servers", session)[0]
+    row = fetch_public_catalog("https://sparky-monitoring.ru/api/public/servers", session)[0]
     assert row["logo"] == BASE + "logo.webp"
     assert row["banner"] == BASE + "banner.png"
 

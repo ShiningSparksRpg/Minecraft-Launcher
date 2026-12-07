@@ -21,7 +21,7 @@ RESOURCEPACK_NAME = "shiningsparksrpg_pack.zip"
 SOCIAL_LINKS = {
     "Telegram": "https://t.me/ShiningSparksRpg",
     "Discord": "https://discord.gg/ErcbY6jq2",
-    "Sparky Monitoring": "https://sparky-project.online",
+    "Sparky Monitoring": "https://sparky-monitoring.ru",
 }
 
 _roaming = os.getenv("APPDATA") or str(Path.home())
@@ -126,7 +126,7 @@ def save_config(data):
             os.remove(temporary)
 
 # Publisher settings: configure before distribution; empty values disable downloads.
-RELEASE_MANIFEST_URL = "https://sparky-project.online/launcher/manifests/release.json"
-MODS_MANIFEST_URL = "https://sparky-project.online/launcher/manifests/mods.json"
+RELEASE_MANIFEST_URL = "https://sparky-monitoring.ru/launcher/manifests/release.json"
+MODS_MANIFEST_URL = "https://sparky-monitoring.ru/launcher/manifests/mods.json"
 PUBLISHER_PUBLIC_KEY = "BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg="
-TRUSTED_DOWNLOAD_HOSTS = {"sparky-project.online"}
+TRUSTED_DOWNLOAD_HOSTS = {"sparky-monitoring.ru"}
