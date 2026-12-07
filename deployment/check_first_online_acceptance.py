@@ -57,9 +57,27 @@ def main():
             and files[0].get("status") in {"added","modified"},"Expected a merged PR containing only the pinned first release request")
     checks=[row for row in get("checks.json")["check_runs"] if row.get("name")=="launcher-release-checks"
             and row.get("head_sha")==head and row.get("app",{}).get("id")==15368]
-    require(len(checks)==1 and checks[0].get("status")=="completed" and checks[0].get("conclusion")=="success"
-            and any(ref.get("number")==pr.get("number") for ref in checks[0].get("pull_requests",[])),
+    require(len(checks)==1 and checks[0].get("status")=="completed" and checks[0].get("conclusion")=="success",
             "No exact successful GitHub Actions check for the release PR")
+    linked=checks[0].get("pull_requests") or []
+    require(not linked or any(ref.get("number")==pr.get("number") for ref in linked),
+            "The check points to a different PR")
+    # GitHub can clear the PR links of a check after a squash merge. Validate
+    # the exact source workflow and the actual release verification step.
+    ci=get("approval-run.json")
+    jobs=get("approval-jobs.json")["jobs"]
+    pattern=r"https://github\.com/ShiningSparksRpg/Minecraft-Launcher/actions/runs/([0-9]+)/job/([0-9]+)"
+    url=re.fullmatch(pattern,checks[0].get("details_url",""))
+    require(url is not None and ci.get("id")==int(url[1]) and ci.get("workflow_id")==444013950
+            and ci.get("event")=="pull_request" and ci.get("head_sha")==head
+            and (ci.get("head_repository") or {}).get("full_name")=="ShiningSparksRpg/Minecraft-Launcher"
+            and ci.get("status")=="completed" and ci.get("conclusion")=="success",
+            "Release pull request did not pass the expected source workflow")
+    validated=[j for j in jobs if j.get("id")==int(url[2]) and j.get("id")==checks[0].get("id")
+               and j.get("name")=="launcher-release-checks" and j.get("conclusion")=="success"]
+    require(len(validated)==1 and any(step.get("name")=="Validate release request and the exact installed Windows QA build"
+                                     and step.get("conclusion")=="success" for step in validated[0].get("steps",[])),
+            "The exact candidate validation step did not run successfully")
     require(REQUEST.stat().st_size<=4096 and json.loads(REQUEST.read_text())==PIN,"Only the exact first .online release is in scope")
     if args.artifact:
         digest=check_candidate(PIN,get("run.json"),get("artifact.json"),get("jobs.json")["jobs"])

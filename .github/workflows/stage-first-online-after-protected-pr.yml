@@ -39,6 +39,9 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/files?per_page=100" > evidence/files.json
           head="$(jq -er '.head.sha | select(test("^[a-f0-9]{40}$"))' evidence/pr.json)"
           gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?check_name=launcher-release-checks" > evidence/checks.json
+          check_run="$(jq -er --arg sha "$head" '[.check_runs[] | select(.name=="launcher-release-checks" and .head_sha==$sha and .app.id==15368 and .conclusion=="success")] | if length==1 then .[0].details_url else error("Expected one exact check") end | capture("^https://github[.]com/ShiningSparksRpg/Minecraft-Launcher/actions/runs/(?<run>[0-9]+)/job/[0-9]+$").run' evidence/checks.json)"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$check_run" > evidence/approval-run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$check_run/jobs" > evidence/approval-jobs.json
           python3 deployment/check_first_online_acceptance.py evidence "$GITHUB_SHA"
       - name: Repackage the exact pinned QA artifact without executing it
         if: github.event_name == 'push'
