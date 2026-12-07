@@ -252,8 +252,11 @@ def main():
     if mode not in {"0","1","only"}:
         raise SystemExit("Invalid SPARKY_STAGE_PROJECT_RELEASE")
     INCOMING.mkdir(mode=0o700,parents=True,exist_ok=True)
-    for archive in sorted(INCOMING.glob("release-*.zip"),key=lambda p:p.stat().st_mtime):
+    archives=[*INCOMING.glob("release-*.zip"),*INCOMING.glob("project-release-*.zip")]
+    for archive in sorted(archives,key=lambda p:p.stat().st_mtime):
         try:
+            if archive.name.startswith("project-release-")!=(mode=="only"):
+                raise ValueError("Release archive prefix does not match publisher mode")
             process(archive,stage_project=mode in {"1","only"},publish_legacy=mode!="only")
             shutil.move(str(archive),str(PROCESSED/archive.name))
             print(f"Published {archive.name}")

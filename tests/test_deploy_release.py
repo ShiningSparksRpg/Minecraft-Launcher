@@ -200,6 +200,27 @@ class ReleaseBundleTests(unittest.TestCase):
                 for path, data in legacy.items():
                     self.assertEqual(path.read_bytes(), data)
 
+    def test_archive_prefix_isolation(self):
+        for mode, accepted, rejected in (("0", "release-1.0.26.zip", "project-release-1.0.26.zip"),
+                                           ("1", "release-1.0.26.zip", "project-release-1.0.26.zip"),
+                                           ("only", "project-release-1.0.26.zip", "release-1.0.26.zip")):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                incoming, processed, failed = (root / part for part in ("incoming", "processed", "failed"))
+                incoming.mkdir()
+                processed.mkdir()
+                for name in (accepted, rejected, "project-release-other.zip.part"):
+                    (incoming / name).write_bytes(b"fixture")
+                with mock.patch.dict(os.environ, {"SPARKY_STAGE_PROJECT_RELEASE": mode}), mock.patch.multiple(
+                    deploy_release, INCOMING=incoming, PROCESSED=processed, FAILED=failed, process=mock.DEFAULT
+                ) as mocked:
+                    self.assertEqual(deploy_release.main(), 0)
+                    mocked["process"].assert_called_once_with(incoming / accepted, stage_project=mode!="0",
+                        publish_legacy=mode!="only")
+                self.assertTrue((processed / accepted).is_file())
+                self.assertIn("prefix does not match", (failed / (rejected + ".error")).read_text())
+                self.assertTrue((incoming / "project-release-other.zip.part").is_file())
+
     def test_project_output_rejects_symlink_before_writing(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
