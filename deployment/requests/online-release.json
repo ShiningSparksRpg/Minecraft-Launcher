@@ -1,7 +1,1 @@
-{
-  "version": "1.0.26",
-  "commit": "5b9b37487bc61ba1a78f3da0e3668387379c2ace",
-  "digest": "32fe5015da8ce891debf842e8a420a513bdaa6e8c6622cd6e5d1b2c3d83b40f9",
-  "run_id": 47772154075,
-  "artifact_id": 16039365514
-}
+{"version":"1.0.26","commit":"5b9b37487bc61ba1a78f3da0e3668387379c2ace","digest":"32fe5015da8ce891debf842e8a420a513bdaa6e8c6622cd6e5d1b2c3d83b40f9","run_id":47772154075,"artifact_id":16039365514}
