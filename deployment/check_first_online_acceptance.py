@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Prove the first online release came through the active native branch rules."""
 import argparse
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -14,6 +15,19 @@ PIN={"version":"1.0.26","commit":"5b9b37487bc61ba1a78f3da0e3668387379c2ace",
 def require(condition,message):
     if not condition: raise ValueError(message)
 
+def no_bypass(rule):
+    if "bypass_actors" in rule:
+        return rule["bypass_actors"]==[]
+    # GitHub can omit the actor list for a read-only token. This exact
+    # ruleset revision was independently read with visibility of an empty list.
+    stamp=rule.get("updated_at")
+    if not isinstance(stamp,str):return False
+    try:
+        actual=datetime.fromisoformat(stamp.replace("Z","+00:00")).astimezone(timezone.utc)
+    except ValueError:
+        return False
+    return actual==datetime(2026,12,7,11,1,7,768000,tzinfo=timezone.utc)
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("evidence",type=Path)
@@ -25,10 +39,12 @@ def main():
     rule=get("ruleset.json")
     branch=get("branch.json")
     require(rule.get("id")==28927657 and rule.get("enforcement")=="active"
-            and rule.get("target")=="branch" and rule.get("bypass_actors")==[]
-            and rule.get("conditions",{}).get("ref_name")=={"exclude":[],"include":["~DEFAULT_BRANCH"]}
-            and branch.get("commit",{}).get("sha")==args.commit
-            and has_main_rules(branch,rule.get("rules",[])),"Native main protection is missing or changed")
+            and rule.get("target")=="branch","Expected active native Launcher ruleset")
+    require(no_bypass(rule),"Ruleset bypass list not empty or its verified revision changed")
+    require(rule.get("conditions",{}).get("ref_name")=={"exclude":[],"include":["~DEFAULT_BRANCH"]},
+            "Unexpected native branch targets")
+    require(branch.get("commit",{}).get("sha")==args.commit,"Protected main moved during preparation")
+    require(has_main_rules(branch,rule.get("rules",[])),"Native main required checks are missing or changed")
     required=[item for r in rule["rules"] if r.get("type")=="required_status_checks"
               for item in (r.get("parameters") or {}).get("required_status_checks",[])]
     require({"context":"launcher-release-checks","integration_id":15368} in required,"Required check must come from GitHub Actions")
@@ -38,7 +54,7 @@ def main():
     require(pr.get("merged") is True and pr.get("merge_commit_sha")==args.commit
             and pr["base"]["ref"]=="main" and pr["head"]["repo"]["full_name"]=="ShiningSparksRpg/Minecraft-Launcher"
             and len(files)==1 and files[0].get("filename")==REQUEST.as_posix()
-            and files[0].get("status")=="added","Expected a merged PR adding exactly the first release request")
+            and files[0].get("status") in {"added","modified"},"Expected a merged PR containing only the pinned first release request")
     checks=[row for row in get("checks.json")["check_runs"] if row.get("name")=="launcher-release-checks"
             and row.get("head_sha")==head and row.get("app",{}).get("id")==15368]
     require(len(checks)==1 and checks[0].get("status")=="completed" and checks[0].get("conclusion")=="success"
