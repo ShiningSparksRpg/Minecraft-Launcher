@@ -1,0 +1,94 @@
+name: Stage the first .online release after protected PR validation
+"on":
+  push:
+    branches: [main]
+    paths: ['deployment/requests/online-release.json']
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/stage-first-online-after-protected-pr.yml', 'deployment/check_first_online_acceptance.py']
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+  checks: read
+concurrency:
+  group: sparky-launcher-promotion
+  cancel-in-progress: false
+jobs:
+  policy:
+    if: github.repository == 'ShiningSparksRpg/Minecraft-Launcher'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 deployment/test_automatic_release_gate.py && python3 -m py_compile deployment/check_first_online_acceptance.py
+      - name: Confirm protected main and the independently checked single-file request
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          gh api "repos/$GITHUB_REPOSITORY/rulesets/28927657" > evidence/ruleset.json
+          gh api "repos/$GITHUB_REPOSITORY/branches/main" > evidence/branch.json
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" > evidence/pulls.json
+          pr="$(jq -er --arg sha "$GITHUB_SHA" '[.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main")] | if length==1 then .[0].number else error("Expected one protected release PR") end' evidence/pulls.json)"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" > evidence/pr.json
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$pr/files?per_page=100" > evidence/files.json
+          head="$(jq -er '.head.sha | select(test("^[a-f0-9]{40}$"))' evidence/pr.json)"
+          gh api "repos/$GITHUB_REPOSITORY/commits/$head/check-runs?check_name=launcher-release-checks" > evidence/checks.json
+          python3 deployment/check_first_online_acceptance.py evidence "$GITHUB_SHA"
+      - name: Repackage the exact pinned QA artifact without executing it
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47772154075" > evidence/run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47772154075/jobs" > evidence/jobs.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16039365514" > evidence/artifact.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16039365514/zip" > evidence/candidate.zip
+          python3 deployment/check_first_online_acceptance.py evidence "$GITHUB_SHA" --artifact
+          python3 deployment/prepare_online_launcher_bundle.py evidence/candidate.zip release.zip
+          sha256sum release.zip > bundle.sha256
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: Verified-first-online-bundle
+          path: |
+            release.zip
+            bundle.sha256
+          if-no-files-found: error
+  stage:
+    needs: policy
+    if: github.repository == 'ShiningSparksRpg/Minecraft-Launcher' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: launcher-production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-first-online-bundle
+      - name: Send only to the existing isolated publisher; do not activate routes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/launcher-production" | jq -e \
+            '.name == "launcher-production" and (.protection_rules | type=="array") and .deployment_branch_policy.custom_branch_policies == true' >/dev/null
+          sha256sum -c bundle.sha256
+          test -n "$DEPLOY_KEY"
+          test -n "$KNOWN_HOSTS"
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          archive="project-release-1.0.26-${GITHUB_RUN_ID}.zip"
+          printf 'put release.zip /incoming/%s.part\nrename /incoming/%s.part /incoming/%s\n' "$archive" "$archive" "$archive" | sftp -b - -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" sparky-deploy@193.232.53.40
+          echo 'Project-only bundle transferred; signing and public routing not yet verified.'
