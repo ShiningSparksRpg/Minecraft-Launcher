@@ -5,6 +5,11 @@ name: Stage verified Sparky Launcher 1.0.26 for the new domain
     paths:
       - 'deployment/requests/stage-online-1.0.26.json'
       - '.github/workflows/stage-verified-launcher-online-1.0.26.yml' # Exercise changes on the candidate branch; main still requires an exact request.
+  pull_request:
+    branches: [main]
+    paths:
+      - 'deployment/requests/stage-online-1.0.26.json'
+      - '.github/workflows/stage-verified-launcher-online-1.0.26.yml'
   workflow_dispatch:
     inputs:
       stage_artifact:
