@@ -1,0 +1,47 @@
+name: Launcher domain transition QA
+"on":
+  push:
+    branches: [qa/launcher-1.0.26-domain-transition]
+permissions:
+  contents: read
+jobs:
+  windows-no-publish:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install test dependencies and Inno Setup
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements.txt pytest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          choco install innosetup -y --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "${env:ProgramFiles(x86)}\Inno Setup 6" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "$env:ProgramFiles\Git\usr\bin" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Verify signed-update and catalog behavior
+        run: python -m pytest -q tests/test_release_domain_transition.py tests/test_update_manager.py tests/test_self_updater.py tests/test_background_update_ui.py tests/test_sparky_api.py tests/test_ranking.py tests/test_ranking_artwork_118.py
+      - name: Build candidate
+        run: cmd /c build_windows.bat
+      - name: Install and verify the exact candidate
+        shell: pwsh
+        run: |
+          $setup = (Resolve-Path "installer/SparkyLauncher-Setup-1.0.26.exe").Path
+          $target = Join-Path $env:RUNNER_TEMP "SparkyLauncher-Domain-QA"
+          $p = Start-Process -FilePath $setup -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$target") -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer failed: $($p.ExitCode)" }
+          if ((Get-FileHash "$target/SparkyLauncher.exe").Hash -ne (Get-FileHash "dist/SparkyLauncher.exe").Hash) {
+            throw "Installed EXE hash mismatch"
+          }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SparkyLauncher-1.0.26-domain-QA
+          path: |
+            installer/SparkyLauncher-Setup-1.0.26.exe
+            dist/SparkyLauncher.exe
+          if-no-files-found: error
+          retention-days: 7

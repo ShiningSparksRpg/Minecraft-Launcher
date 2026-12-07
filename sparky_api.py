@@ -18,8 +18,8 @@ def validate_catalog_url(url: str) -> str:
     if not isinstance(url, str) or len(url) > 2048:
         raise ValueError('Неверный URL каталога')
     parts = urlsplit(url)
-    if parts.scheme != 'https' or parts.hostname not in {'sparky-monitoring.ru', 'www.sparky-monitoring.ru'}:
-        raise ValueError('Каталог разрешён только по HTTPS на sparky-monitoring.ru')
+    if parts.scheme != 'https' or parts.hostname not in {'sparky-project.online'}:
+        raise ValueError('Каталог разрешён только по HTTPS на sparky-project.online')
     if parts.username or parts.password or parts.fragment or parts.port not in (None, 443):
         raise ValueError('URL содержит недопустимые параметры')
     return url
@@ -83,9 +83,13 @@ def server_image_url(value):
     """Allow only first-party uploaded static images."""
     if not isinstance(value, str):
         return None
-    prefix = 'https://sparky-monitoring.ru'
-    if value.startswith(prefix + '/'):
-        value = value[len(prefix):]
+    prefix = 'https://sparky-project.online'
+    # Production may still emit historical absolute media URLs. Rebase only
+    # their validated path; never request anything from the retiring host.
+    for original in (prefix, 'https://sparky-monitoring.ru'):
+        if value.startswith(original + '/'):
+            value = value[len(original):]
+            break
     if re.fullmatch(r'/uploads/servers/[A-Za-z0-9_.-]+\.(?:webp|png|jpg|jpeg)', value, re.I):
         return prefix + value
     return None
@@ -100,5 +104,5 @@ def nonnegative(value):
 
 
 def configured_catalog_url() -> str | None:
-    url = os.environ.get('SPARKY_PUBLIC_CATALOG_URL', 'https://sparky-monitoring.ru/api/public/servers').strip()
+    url = os.environ.get('SPARKY_PUBLIC_CATALOG_URL', 'https://sparky-project.online/api/public/servers').strip()
     return validate_catalog_url(url) if url else None

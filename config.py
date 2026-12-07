@@ -9,7 +9,7 @@ from pathlib import Path
 import psutil
 
 APP_NAME = "SparkyLauncher"
-APP_VERSION = "1.0.25"
+APP_VERSION = "1.0.26"
 GAME_VERSION = "1.21.11"
 MODLOADER = "fabric"
 SERVER_HOST = "shiningsparksrpg.millida.host"
@@ -21,7 +21,7 @@ RESOURCEPACK_NAME = "shiningsparksrpg_pack.zip"
 SOCIAL_LINKS = {
     "Telegram": "https://t.me/ShiningSparksRpg",
     "Discord": "https://discord.gg/ErcbY6jq2",
-    "Sparky Monitoring": "https://sparky-monitoring.ru",
+    "Sparky Monitoring": "https://sparky-project.online",
 }
 
 _roaming = os.getenv("APPDATA") or str(Path.home())
@@ -126,7 +126,7 @@ def save_config(data):
             os.remove(temporary)
 
 # Publisher settings: configure before distribution; empty values disable downloads.
-RELEASE_MANIFEST_URL = "https://sparky-monitoring.ru/launcher/manifests/release.json"
-MODS_MANIFEST_URL = "https://sparky-monitoring.ru/launcher/manifests/mods.json"
+RELEASE_MANIFEST_URL = "https://sparky-project.online/launcher/manifests/release.json"
+MODS_MANIFEST_URL = "https://sparky-project.online/launcher/manifests/mods.json"
 PUBLISHER_PUBLIC_KEY = "BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg="
-TRUSTED_DOWNLOAD_HOSTS = {"sparky-monitoring.ru"}
+TRUSTED_DOWNLOAD_HOSTS = {"sparky-project.online"}

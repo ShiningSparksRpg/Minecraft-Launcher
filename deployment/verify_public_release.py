@@ -14,9 +14,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-BASE = "https://sparky-monitoring.ru/launcher/"
-MANIFEST_URL = BASE + "manifests/release.json"
 EXPECTED_HOST = "sparky-monitoring.ru"
+ALLOWED_HOSTS = (EXPECTED_HOST, "sparky-project.online")
+# Backwards-compatible imports used by protected verification workflows.
+BASE = f"https://{EXPECTED_HOST}/launcher/"
+MANIFEST_URL = BASE + "manifests/release.json"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -24,9 +26,10 @@ class NoRedirect(HTTPRedirectHandler):
         raise RuntimeError(f"Unexpected HTTP redirect ({code}) to {newurl}")
 
 
-def fetch(url: str, timeout: int = 20) -> bytes:
+def fetch(url: str, timeout: int = 20, *, host: str = EXPECTED_HOST) -> bytes:
     parsed = urlparse(url)
-    if parsed.scheme != "https" or parsed.hostname != EXPECTED_HOST or parsed.username or parsed.password:
+    if (host not in ALLOWED_HOSTS or parsed.scheme != "https" or parsed.netloc != host
+            or parsed.query or parsed.fragment):
         raise RuntimeError("Refusing non-first-party HTTPS URL")
     request = Request(url, headers={"User-Agent": "SparkyLauncher-PublicReleaseCheck"})
     with build_opener(NoRedirect).open(request, timeout=timeout) as response:
@@ -56,11 +59,15 @@ def verify_signature(payload: dict, signature_b64: str, public_key_b64: str) -> 
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
 
 
-def verify_once(expected_version: str, public_key_b64: str) -> dict:
-    page = fetch(BASE)
+def verify_once(expected_version: str, public_key_b64: str, host: str = EXPECTED_HOST) -> dict:
+    if host not in ALLOWED_HOSTS:
+        raise RuntimeError("Unknown launcher release host")
+    base = f"https://{host}/launcher/"
+    manifest_url = base + "manifests/release.json"
+    page = fetch(base, host=host)
     if b"Sparky Launcher" not in page:
         raise RuntimeError("Public launcher page does not contain the Sparky Launcher brand")
-    envelope = json.loads(fetch(MANIFEST_URL).decode("utf-8"))
+    envelope = json.loads(fetch(manifest_url, host=host).decode("utf-8"))
     payload = envelope["payload"]
     verify_signature(payload, envelope["signature"], public_key_b64)
     if payload.get("version") != expected_version:
@@ -68,9 +75,10 @@ def verify_once(expected_version: str, public_key_b64: str) -> dict:
     url = payload.get("url", "")
     parsed = urlparse(url)
     expected_path = f"/launcher/releases/{expected_version}/SparkyLauncher-Setup-{expected_version}.exe"
-    if parsed.scheme != "https" or parsed.hostname != EXPECTED_HOST or parsed.path != expected_path:
+    if (parsed.scheme != "https" or parsed.netloc != host or parsed.path != expected_path
+            or parsed.query or parsed.fragment):
         raise RuntimeError("Manifest installer URL is not the expected first-party versioned URL")
-    installer = fetch(url, timeout=90)
+    installer = fetch(url, timeout=90, host=host)
     if len(installer) != payload.get("size"):
         raise RuntimeError("Public installer size does not match signed manifest")
     digest = hashlib.sha256(installer).hexdigest()
@@ -79,11 +87,12 @@ def verify_once(expected_version: str, public_key_b64: str) -> dict:
     if url.encode("ascii") not in page and expected_path.encode("ascii") not in page:
         raise RuntimeError("Public launcher page does not link to the current installer")
     return {"version": expected_version, "installer_bytes": len(installer), "sha256": digest,
-            "page": BASE, "manifest": MANIFEST_URL, "installer": url}
+            "page": base, "manifest": manifest_url, "installer": url}
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--host", choices=ALLOWED_HOSTS, default=EXPECTED_HOST)
     parser.add_argument("--version", required=True)
     parser.add_argument("--public-key", required=True)
     parser.add_argument("--attempts", type=int, default=12)
@@ -92,7 +101,7 @@ def main() -> int:
     last_error = None
     for attempt in range(max(1, args.attempts)):
         try:
-            print(json.dumps(verify_once(args.version, args.public_key), ensure_ascii=False, indent=2))
+            print(json.dumps(verify_once(args.version, args.public_key, args.host), ensure_ascii=False, indent=2))
             return 0
         except (HTTPError, URLError, TimeoutError, RuntimeError, KeyError, ValueError, json.JSONDecodeError) as exc:
             last_error = exc

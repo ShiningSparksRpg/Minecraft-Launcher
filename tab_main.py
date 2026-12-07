@@ -430,7 +430,7 @@ class MainAndAddonsTabs:
         if item.get('id'):
             ctk.CTkButton(buttons, text="Голосовать", width=74, height=24, fg_color="#D9F0FF",
                           hover_color="#C8E8FA", text_color="#24577D",
-                          command=lambda: webbrowser.open(f"https://sparky-monitoring.ru/server/{item['id']}")).pack(side="left", padx=2)
+                          command=lambda: webbrowser.open(f"https://sparky-project.online/server/{item['id']}")).pack(side="left", padx=2)
         if item.get("version"):
             ctk.CTkLabel(buttons, text=short_label(item["version"], 12), font=("Arial", 10),
                          text_color="#58788F", height=20).pack(side="right", padx=2)
@@ -594,7 +594,7 @@ class MainAndAddonsTabs:
             ("★ Избранное", self.show_favorite_servers),
             ("↻ Каталог Sparky", self.refresh_public_catalog),
             ("Обновить список", self.refresh_servers),
-            ("Открыть сайт", lambda: webbrowser.open(SOCIAL_LINKS.get("Sparky Monitoring", "https://sparky-monitoring.ru"))),
+            ("Открыть сайт", lambda: webbrowser.open(SOCIAL_LINKS.get("Sparky Monitoring", "https://sparky-project.online"))),
         ]
         for index, (label, action) in enumerate(buttons):
             ctk.CTkButton(controls, text=label, width=100, height=32, command=action,
