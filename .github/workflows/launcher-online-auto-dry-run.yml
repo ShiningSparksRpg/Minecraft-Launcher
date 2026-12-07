@@ -1,0 +1,47 @@
+name: Launcher online automatic gate simulation
+"on":
+  push:
+    branches: [ops/sparky-launcher-automatic-dry-run]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  launcher-release-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 deployment/test_automatic_release_gate.py
+      - name: Gather read-only GitHub and public .online evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          cp deployment/requests/online-release-dry.json evidence/request.json
+          run="$(jq -er '.run_id | numbers | tostring' evidence/request.json)"
+          artifact="$(jq -er '.artifact_id | numbers | tostring' evidence/request.json)"
+          digest="$(jq -er '.digest | select(test("^[a-f0-9]{64}$"))' evidence/request.json)"
+          [[ "$run" =~ ^[0-9]+$ && "$artifact" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > evidence/run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" > evidence/jobs.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > evidence/artifact.json
+          jq -e --arg d "sha256:$digest" '.digest == $d and .expired == false and .size_in_bytes > 0 and .size_in_bytes <= 188743680' evidence/artifact.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > evidence/candidate.zip
+          gh api "repos/$GITHUB_REPOSITORY/branches/main" > evidence/branch.json
+          gh api "repos/$GITHUB_REPOSITORY/rules/branches/main" > evidence/rules.json || printf '[]\n' > evidence/rules.json
+          curl --silent --show-error --proto '=https' --max-time 10 --max-filesize 131072 \
+            -o evidence/live-manifest.json -w '%{http_code}' \
+            https://sparky-project.online/launcher/manifests/release.json > evidence/live-status.txt || true
+      - name: Record automatic gate result without publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          rc=0
+          python3 deployment/automatic_release_gate.py --evidence evidence > gate.json || rc=$?
+          cat gate.json
+          jq -e '.mode == "read-only" and .candidate_verified == true' gate.json
+          if [[ "$rc" == 1 ]]; then echo "Gate correctly held the candidate; no deployment attempted." >> "$GITHUB_STEP_SUMMARY"; fi
+          [[ "$rc" == 0 || "$rc" == 1 ]]
