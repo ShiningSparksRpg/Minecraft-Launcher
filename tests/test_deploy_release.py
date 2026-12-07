@@ -123,6 +123,118 @@ class ReleaseBundleTests(unittest.TestCase):
             self.assertTrue((releases / "1.0.0" / "SparkyLauncher-Setup-1.0.0.exe").is_file())
             self.assertTrue((manifests / "release.json").is_file())
 
+    def test_opt_in_publishes_separately_signed_manifests_over_identical_installer(self):
+        import base64
+        from deployment.verify_public_release import verify_signature
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = self.make_archive(root)
+            private = root / "private.pem"
+            public = root / "public.pem"
+            deploy_release.run("openssl", "genpkey", "-algorithm", "ED25519", "-out", str(private))
+            deploy_release.run("openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public))
+            der = deploy_release.run("openssl", "pkey", "-pubin", "-in", str(public), "-outform", "DER")
+            public_b64 = base64.b64encode(der[-32:]).decode()
+            legacy = root / "legacy"
+            project = legacy / "project-online"
+            with mock.patch.multiple(deploy_release,
+                WEBROOT=legacy, RELEASES=legacy / "releases", MANIFESTS=legacy / "manifests",
+                PROJECT_WEBROOT=project, PROCESSED=root / "processed", FAILED=root / "failed",
+                PRIVATE_KEY=private, PUBLIC_KEY=public, EXPECTED_PUBLIC_KEY_B64=public_b64,
+            ):
+                deploy_release.process(archive)
+                self.assertFalse(project.exists())
+                previous_umask = os.umask(0o077)
+                try:
+                    deploy_release.process(archive, stage_project=True)
+                finally:
+                    os.umask(previous_umask)
+                self.assertEqual(project.stat().st_mode & 0o777, 0o755)
+                self.assertEqual((project / "manifests").stat().st_mode & 0o777, 0o755)
+            releases = []
+            for folder, origin in [(legacy, deploy_release.LEGACY_ORIGIN), (project, deploy_release.PROJECT_ORIGIN)]:
+                envelope = json.loads((folder / "manifests" / "release.json").read_bytes())
+                payload = envelope["payload"]
+                verify_signature(payload, envelope["signature"], public_b64)
+                self.assertEqual(payload["url"], origin + "/launcher/releases/1.0.0/SparkyLauncher-Setup-1.0.0.exe")
+                page = (folder / "index.html").read_text(encoding="utf-8")
+                self.assertIn(payload["url"], page)
+                self.assertIn(origin + "/", page)
+                releases.append(payload)
+            self.assertEqual(releases[0]["sha256"], releases[1]["sha256"])
+            self.assertEqual(releases[0]["size"], releases[1]["size"])
+
+    def test_project_only_preserves_legacy_public_release_and_blocks_downgrades(self):
+        def fake_signed(payload, staging):
+            return json.dumps({"payload": payload, "signature": "fixture"}).encode()
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            baseline_input, next_input = root / "baseline", root / "next"
+            baseline_input.mkdir()
+            next_input.mkdir()
+            baseline = self.make_archive(baseline_input, version="1.0.25")
+            next_release = self.make_archive(next_input, version="1.0.26")
+            web = root / "web"
+            project = web / "project-online"
+            with mock.patch.multiple(deploy_release,
+                WEBROOT=web, RELEASES=web / "releases", MANIFESTS=web / "manifests",
+                PROJECT_WEBROOT=project, PROCESSED=root / "processed", FAILED=root / "failed",
+                verify_publisher_keys=mock.DEFAULT, sign_manifest=mock.DEFAULT,
+            ) as mocked:
+                mocked["sign_manifest"].side_effect = fake_signed
+                deploy_release.process(baseline)
+                legacy = {path: path.read_bytes() for path in (web / "index.html", web / "manifests" / "release.json")}
+                deploy_release.process(next_release, stage_project=True, publish_legacy=False)
+                for path, data in legacy.items():
+                    self.assertEqual(path.read_bytes(), data)
+                online = project / "manifests" / "release.json"
+                payload = json.loads(online.read_bytes())["payload"]
+                self.assertEqual(payload["version"], "1.0.26")
+                self.assertIn("https://sparky-project.online/", payload["url"])
+                self.assertTrue((web / "releases" / "1.0.26" / "SparkyLauncher-Setup-1.0.26.exe").is_file())
+                previous_online = online.read_bytes()
+                with self.assertRaisesRegex(ValueError, "downgrade"):
+                    deploy_release.process(baseline, stage_project=True, publish_legacy=False)
+                self.assertEqual(online.read_bytes(), previous_online)
+                for path, data in legacy.items():
+                    self.assertEqual(path.read_bytes(), data)
+
+    def test_archive_prefix_isolation(self):
+        for mode, accepted, rejected in (("0", "release-1.0.26.zip", "project-release-1.0.26.zip"),
+                                           ("1", "release-1.0.26.zip", "project-release-1.0.26.zip"),
+                                           ("only", "project-release-1.0.26.zip", "release-1.0.26.zip")):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                incoming, processed, failed = (root / part for part in ("incoming", "processed", "failed"))
+                incoming.mkdir()
+                processed.mkdir()
+                for name in (accepted, rejected, "project-release-other.zip.part"):
+                    (incoming / name).write_bytes(b"fixture")
+                with mock.patch.dict(os.environ, {"SPARKY_STAGE_PROJECT_RELEASE": mode}), mock.patch.multiple(
+                    deploy_release, INCOMING=incoming, PROCESSED=processed, FAILED=failed, process=mock.DEFAULT
+                ) as mocked:
+                    self.assertEqual(deploy_release.main(), 0)
+                    mocked["process"].assert_called_once_with(incoming / accepted, stage_project=mode!="0",
+                        publish_legacy=mode!="only")
+                self.assertTrue((processed / accepted).is_file())
+                self.assertIn("prefix does not match", (failed / (rejected + ".error")).read_text())
+                self.assertTrue((incoming / "project-release-other.zip.part").is_file())
+
+    def test_project_output_rejects_symlink_before_writing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            web = root / "web"
+            web.mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            project = web / "project-online"
+            project.symlink_to(outside, target_is_directory=True)
+            with mock.patch.multiple(deploy_release, WEBROOT=web, PROJECT_WEBROOT=project):
+                with self.assertRaisesRegex(RuntimeError, "Unsafe project publisher directory"):
+                    deploy_release._prepare_project_output()
+            self.assertEqual(list(outside.iterdir()), [])
+
     def test_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

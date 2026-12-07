@@ -3,6 +3,7 @@ Description=Watch for uploaded Sparky Launcher release archives
 
 [Path]
 PathExistsGlob=/var/lib/sparky-deploy/incoming/release-*.zip
+PathExistsGlob=/var/lib/sparky-deploy/incoming/project-release-*.zip
 Unit=sparky-launcher-deploy.service
 
 [Install]
