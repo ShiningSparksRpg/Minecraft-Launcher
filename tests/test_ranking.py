@@ -15,7 +15,7 @@ class RankingTests(unittest.TestCase):
         session=MagicMock(); session.get.return_value.__enter__.return_value=response
         result=fetch_public_catalog(configured_catalog_url(),session)
         self.assertEqual([(r['rank'],r['rating_points']) for r in result],[(1,4),(2,3)])
-        self.assertEqual(result[0]['logo'],'https://sparky-monitoring.ru/uploads/servers/a.webp')
+        self.assertEqual(result[0]['logo'],'https://sparky-project.online/uploads/servers/a.webp')
         self.assertIsNone(result[1]['logo'])
     def test_cache(self):
         with tempfile.TemporaryDirectory() as d, patch.object(ranking_service,'CACHE',Path(d)/'cache.json'), patch.object(ranking_service,'fetch_public_catalog') as fetch:
