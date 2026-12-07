@@ -1,0 +1,93 @@
+name: Stage verified Sparky Launcher 1.0.26 for the new domain
+"on":
+  push:
+    branches: [ops/sparky-stage-launcher-online-1.0.26]
+  workflow_dispatch:
+    inputs:
+      stage_artifact:
+        description: Stage the exact tested bundle; do not activate any URL
+        type: boolean
+        default: false
+      admin_attestation:
+        description: Authorized VPS admin confirmation of the reviewed project-only publisher
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: sparky-launcher-promotion
+  cancel-in-progress: false
+env:
+  QA_RUN: '47772154075'
+  QA_COMMIT: 5b9b37487bc61ba1a78f3da0e3668387379c2ace
+  QA_ARTIFACT: '16039365514'
+  QA_DIGEST: 32fe5015da8ce891debf842e8a420a513bdaa6e8c6622cd6e5d1b2c3d83b40f9
+jobs:
+  prepare:
+    if: github.repository == 'ShiningSparksRpg/Minecraft-Launcher' && ((github.event_name == 'push' && github.ref == 'refs/heads/ops/sparky-stage-launcher-online-1.0.26') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test bundle validation without credentials
+        run: python3 deployment/test_prepare_online_launcher_bundle.py
+      - name: Verify the exact successful QA run and Windows install check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QA_RUN" | jq -e --arg sha "$QA_COMMIT" \
+            '.head_sha == $sha and .conclusion == "success" and .workflow_id == 443812793 and .event == "push" and .head_branch == "qa/launcher-1.0.26-domain-transition" and .head_repository.full_name == "ShiningSparksRpg/Minecraft-Launcher"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QA_RUN/jobs" | jq -e \
+            '[.jobs[] | select(.name == "windows-no-publish" and .conclusion == "success")] as $jobs | ($jobs | length) == 1 and ([$jobs[0].steps[] | select(.name == "Install and verify the exact candidate" and .conclusion == "success")] | length) == 1'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$QA_ARTIFACT" | jq -e --arg sha "$QA_COMMIT" --arg digest "sha256:$QA_DIGEST" \
+            '.expired == false and .workflow_run.head_sha == $sha and .workflow_run.id == 47772154075 and .digest == $digest and .name == "SparkyLauncher-1.0.26-domain-QA"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$QA_ARTIFACT/zip" > tested.zip
+          printf '%s  tested.zip\n' "$QA_DIGEST" | sha256sum -c -
+          python3 deployment/prepare_online_launcher_bundle.py tested.zip release.zip
+          sha256sum release.zip > bundle.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Verified-online-staging-bundle
+          path: |
+            release.zip
+            bundle.sha256
+          if-no-files-found: error
+  stage:
+    needs: prepare
+    if: github.repository == 'ShiningSparksRpg/Minecraft-Launcher' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.stage_artifact && inputs.admin_attestation == 'ONLINE-PUBLISHER-ONLY-1.0.26'
+    runs-on: ubuntu-latest
+    environment: launcher-production
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Verified-online-staging-bundle
+      - name: Check deployment environment and isolated bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/environments/launcher-production" | jq -e \
+            '.name == "launcher-production" and (.protection_rules | any(.type == "required_reviewers"))'
+          sha256sum -c bundle.sha256
+      - name: Transfer the checked bundle to the existing isolated watcher
+        env:
+          DEPLOY_KEY: ${{ secrets.SPARKY_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SPARKY_DEPLOY_KNOWN_HOSTS }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DEPLOY_KEY"
+          test -n "$KNOWN_HOSTS"
+          umask 077
+          dir="$(mktemp -d)"
+          trap 'rm -rf "$dir"' EXIT
+          printf '%s\n' "$DEPLOY_KEY" > "$dir/key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$dir/known_hosts"
+          archive="project-release-1.0.26-${GITHUB_RUN_ID}.zip"
+          printf 'put release.zip /incoming/%s.part\nrename /incoming/%s.part /incoming/%s\n' "$archive" "$archive" "$archive" | sftp -b - -i "$dir/key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$dir/known_hosts" sparky-deploy@193.232.53.40
+          echo 'Transfer complete; this does not verify signing or activate public routes.'
