@@ -135,7 +135,8 @@ class ReleaseBundleTests(unittest.TestCase):
             deploy_release.run("openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public))
             der = deploy_release.run("openssl", "pkey", "-pubin", "-in", str(public), "-outform", "DER")
             public_b64 = base64.b64encode(der[-32:]).decode()
-            legacy, project = root / "legacy", root / "project"
+            legacy = root / "legacy"
+            project = legacy / "project-online"
             with mock.patch.multiple(deploy_release,
                 WEBROOT=legacy, RELEASES=legacy / "releases", MANIFESTS=legacy / "manifests",
                 PROJECT_WEBROOT=project, PROCESSED=root / "processed", FAILED=root / "failed",
@@ -143,7 +144,13 @@ class ReleaseBundleTests(unittest.TestCase):
             ):
                 deploy_release.process(archive)
                 self.assertFalse(project.exists())
-                deploy_release.process(archive, stage_project=True)
+                previous_umask = os.umask(0o077)
+                try:
+                    deploy_release.process(archive, stage_project=True)
+                finally:
+                    os.umask(previous_umask)
+                self.assertEqual(project.stat().st_mode & 0o777, 0o755)
+                self.assertEqual((project / "manifests").stat().st_mode & 0o777, 0o755)
             releases = []
             for folder, origin in [(legacy, deploy_release.LEGACY_ORIGIN), (project, deploy_release.PROJECT_ORIGIN)]:
                 envelope = json.loads((folder / "manifests" / "release.json").read_bytes())
@@ -156,6 +163,20 @@ class ReleaseBundleTests(unittest.TestCase):
                 releases.append(payload)
             self.assertEqual(releases[0]["sha256"], releases[1]["sha256"])
             self.assertEqual(releases[0]["size"], releases[1]["size"])
+
+    def test_project_output_rejects_symlink_before_writing(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            web = root / "web"
+            web.mkdir()
+            outside = root / "outside"
+            outside.mkdir()
+            project = web / "project-online"
+            project.symlink_to(outside, target_is_directory=True)
+            with mock.patch.multiple(deploy_release, WEBROOT=web, PROJECT_WEBROOT=project):
+                with self.assertRaisesRegex(RuntimeError, "Unsafe project publisher directory"):
+                    deploy_release._prepare_project_output()
+            self.assertEqual(list(outside.iterdir()), [])
 
     def test_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as temp:

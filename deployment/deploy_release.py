@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Root-only, fail-closed activation of launcher releases uploaded over SFTP."""
 from __future__ import annotations
-import base64, hashlib, html, json, os, re, shutil, subprocess, tempfile, zipfile
+import base64, hashlib, html, json, os, re, shutil, stat, subprocess, tempfile, zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -11,7 +11,7 @@ FAILED=Path("/var/lib/sparky-deploy/failed")
 WEBROOT=Path("/var/www/shining-sparks-launcher")
 RELEASES=WEBROOT/"releases"
 MANIFESTS=WEBROOT/"manifests"
-PROJECT_WEBROOT=Path("/var/www/sparky-launcher-project")
+PROJECT_WEBROOT=WEBROOT/"project-online"
 LEGACY_ORIGIN="https://sparky-monitoring.ru"
 PROJECT_ORIGIN="https://sparky-project.online"
 PRIVATE_KEY=Path("/root/shining-sparks-keys/private.pem")
@@ -126,6 +126,7 @@ def process(archive_path, *, stage_project=False):
         manifest=sign_manifest(payload,staging)
         project_manifest=None
         if stage_project:
+            _prepare_project_output()
             project_payload=dict(payload,url=f"{PROJECT_ORIGIN}/launcher/releases/{version}/{installer}")
             project_manifest=sign_manifest(project_payload,staging)
         if not already_published:
@@ -147,6 +148,21 @@ def process(archive_path, *, stage_project=False):
             _write_public(PROJECT_WEBROOT/"index.html",
                           render_download_page(version,project_payload["url"],PROJECT_ORIGIN))
             _write_public(PROJECT_WEBROOT/"manifests"/"release.json",project_manifest)
+
+
+def _prepare_project_output():
+    # Keep the new public files within the existing systemd write allowance.
+    # This directory must never contain private material.
+    if PROJECT_WEBROOT != WEBROOT/"project-online":
+        raise RuntimeError("Unexpected project publisher directory")
+    for path in (WEBROOT, PROJECT_WEBROOT, PROJECT_WEBROOT/"manifests"):
+        path.mkdir(mode=0o755,exist_ok=True)
+        status=path.lstat()
+        if not stat.S_ISDIR(status.st_mode) or status.st_uid!=os.geteuid() or status.st_mode & 0o022:
+            raise RuntimeError("Unsafe project publisher directory")
+        if path!=WEBROOT:
+            # The deployed service runs with UMask=0077; Nginx needs traverse.
+            path.chmod(0o755)
 
 
 def _write_public(path, data):
