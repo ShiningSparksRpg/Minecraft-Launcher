@@ -1,0 +1,68 @@
+name: Launcher release request checks
+"on":
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  launcher-release-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Identify a release request without accessing production
+        id: request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.number }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" | jq -s 'add' > pr-files.json
+          if ! jq -e 'any(.[]; .filename == "deployment/requests/online-release.json" or .previous_filename == "deployment/requests/online-release.json")' pr-files.json >/dev/null; then
+            echo 'release=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          jq -e 'length == 1 and .[0].filename == "deployment/requests/online-release.json" and (.[0].status == "added" or .[0].status == "modified")' pr-files.json >/dev/null
+          echo 'release=true' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.request.outputs.release == 'true'
+        with:
+          # Only execute code already approved on the base branch.
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Validate release request and the exact installed Windows QA build
+        if: steps.request.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          mkdir evidence
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$GITHUB_REPOSITORY/contents/deployment/requests/online-release.json?ref=$HEAD_SHA" > evidence/request.json
+          [[ "$(wc -c < evidence/request.json)" -le 4096 ]]
+          run="$(jq -er '.run_id | numbers | tostring' evidence/request.json)"
+          artifact="$(jq -er '.artifact_id | numbers | tostring' evidence/request.json)"
+          digest="$(jq -er '.digest | select(test("^[a-f0-9]{64}$"))' evidence/request.json)"
+          [[ "$run" =~ ^[0-9]+$ && "$artifact" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" > evidence/run.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs" > evidence/jobs.json
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact" > evidence/artifact.json
+          jq -e --arg d "sha256:$digest" '.digest == $d and .expired == false and .size_in_bytes > 0 and .size_in_bytes <= 188743680' evidence/artifact.json >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$artifact/zip" > evidence/candidate.zip
+          python3 - <<'PY'
+          import json, sys
+          from pathlib import Path
+          sys.path.insert(0,"deployment")
+          from automatic_release_gate import check_candidate, verify_archive
+          root=Path("evidence")
+          get=lambda name: json.loads((root/name).read_text())
+          pin=get("request.json")
+          assert set(pin)=={"version","commit","digest","run_id","artifact_id"}
+          digest=check_candidate(pin,get("run.json"),get("artifact.json"),get("jobs.json")["jobs"])
+          verify_archive(root/"candidate.zip",digest)
+          print("Exact installed Windows QA artifact verified; no upload or deploy.")
+          PY
