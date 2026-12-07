@@ -97,12 +97,15 @@ def sign_manifest(payload,staging):
     envelope={"payload":payload,"signature":base64.b64encode(signature_file.read_bytes()).decode("ascii")}
     return (json.dumps(envelope,ensure_ascii=False,sort_keys=True,indent=2)+"\n").encode("utf-8")
 
-def process(archive_path, *, stage_project=False):
+def process(archive_path, *, stage_project=False, publish_legacy=True):
+    if not stage_project and not publish_legacy:
+        raise ValueError("No publisher output selected")
     verify_publisher_keys()
     PROCESSED.mkdir(mode=0o700,parents=True,exist_ok=True)
     FAILED.mkdir(mode=0o700,parents=True,exist_ok=True)
     RELEASES.mkdir(mode=0o755,parents=True,exist_ok=True)
-    MANIFESTS.mkdir(mode=0o755,parents=True,exist_ok=True)
+    if publish_legacy:
+        MANIFESTS.mkdir(mode=0o755,parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="sparky-release-") as temp:
         staging=Path(temp)
         meta,files=safe_extract(archive_path,staging)
@@ -123,10 +126,11 @@ def process(archive_path, *, stage_project=False):
                  "sha256":digest,"size":files[installer].stat().st_size,
                  "commit":meta["commit"],
                  "published_at":datetime.now(timezone.utc).isoformat(timespec="seconds")}
-        manifest=sign_manifest(payload,staging)
+        manifest=sign_manifest(payload,staging) if publish_legacy else None
         project_manifest=None
         if stage_project:
             _prepare_project_output()
+            _check_project_version(version)
             project_payload=dict(payload,url=f"{PROJECT_ORIGIN}/launcher/releases/{version}/{installer}")
             project_manifest=sign_manifest(project_payload,staging)
         if not already_published:
@@ -142,8 +146,9 @@ def process(archive_path, *, stage_project=False):
             finally:
                 if release_tmp.exists():
                     shutil.rmtree(release_tmp,ignore_errors=True)
-        _write_public(MANIFESTS/"release.json",manifest)
-        _write_public(WEBROOT/"index.html",render_download_page(version,payload["url"],LEGACY_ORIGIN))
+        if manifest is not None:
+            _write_public(MANIFESTS/"release.json",manifest)
+            _write_public(WEBROOT/"index.html",render_download_page(version,payload["url"],LEGACY_ORIGIN))
         if project_manifest is not None:
             _write_public(PROJECT_WEBROOT/"index.html",
                           render_download_page(version,project_payload["url"],PROJECT_ORIGIN))
@@ -163,6 +168,21 @@ def _prepare_project_output():
         if path!=WEBROOT:
             # The deployed service runs with UMask=0077; Nginx needs traverse.
             path.chmod(0o755)
+
+
+def _check_project_version(version):
+    manifest=PROJECT_WEBROOT/"manifests"/"release.json"
+    try:
+        status=manifest.lstat()
+    except FileNotFoundError:
+        return
+    if not stat.S_ISREG(status.st_mode) or status.st_uid!=os.geteuid() or status.st_mode & 0o022 or status.st_size>65536:
+        raise RuntimeError("Unsafe existing .online manifest")
+    previous=json.loads(manifest.read_text(encoding="utf-8"))["payload"]["version"]
+    if not isinstance(previous,str) or VERSION_RE.fullmatch(previous) is None:
+        raise RuntimeError("Invalid existing .online release version")
+    if tuple(map(int,version.split(".")))<tuple(map(int,previous.split("."))):
+        raise ValueError("Refusing to downgrade the .online Launcher")
 
 
 def _write_public(path, data):
@@ -229,12 +249,12 @@ footer{{margin-top:28px;text-align:center;font-size:14px;color:var(--muted)}}foo
 
 def main():
     mode=os.environ.get("SPARKY_STAGE_PROJECT_RELEASE","0")
-    if mode not in {"0","1"}:
+    if mode not in {"0","1","only"}:
         raise SystemExit("Invalid SPARKY_STAGE_PROJECT_RELEASE")
     INCOMING.mkdir(mode=0o700,parents=True,exist_ok=True)
     for archive in sorted(INCOMING.glob("release-*.zip"),key=lambda p:p.stat().st_mtime):
         try:
-            process(archive,stage_project=mode=="1")
+            process(archive,stage_project=mode in {"1","only"},publish_legacy=mode!="only")
             shutil.move(str(archive),str(PROCESSED/archive.name))
             print(f"Published {archive.name}")
         except Exception as exc:

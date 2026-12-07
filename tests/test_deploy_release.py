@@ -164,6 +164,42 @@ class ReleaseBundleTests(unittest.TestCase):
             self.assertEqual(releases[0]["sha256"], releases[1]["sha256"])
             self.assertEqual(releases[0]["size"], releases[1]["size"])
 
+    def test_project_only_preserves_legacy_public_release_and_blocks_downgrades(self):
+        def fake_signed(payload, staging):
+            return json.dumps({"payload": payload, "signature": "fixture"}).encode()
+
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            baseline_input, next_input = root / "baseline", root / "next"
+            baseline_input.mkdir()
+            next_input.mkdir()
+            baseline = self.make_archive(baseline_input, version="1.0.25")
+            next_release = self.make_archive(next_input, version="1.0.26")
+            web = root / "web"
+            project = web / "project-online"
+            with mock.patch.multiple(deploy_release,
+                WEBROOT=web, RELEASES=web / "releases", MANIFESTS=web / "manifests",
+                PROJECT_WEBROOT=project, PROCESSED=root / "processed", FAILED=root / "failed",
+                verify_publisher_keys=mock.DEFAULT, sign_manifest=mock.DEFAULT,
+            ) as mocked:
+                mocked["sign_manifest"].side_effect = fake_signed
+                deploy_release.process(baseline)
+                legacy = {path: path.read_bytes() for path in (web / "index.html", web / "manifests" / "release.json")}
+                deploy_release.process(next_release, stage_project=True, publish_legacy=False)
+                for path, data in legacy.items():
+                    self.assertEqual(path.read_bytes(), data)
+                online = project / "manifests" / "release.json"
+                payload = json.loads(online.read_bytes())["payload"]
+                self.assertEqual(payload["version"], "1.0.26")
+                self.assertIn("https://sparky-project.online/", payload["url"])
+                self.assertTrue((web / "releases" / "1.0.26" / "SparkyLauncher-Setup-1.0.26.exe").is_file())
+                previous_online = online.read_bytes()
+                with self.assertRaisesRegex(ValueError, "downgrade"):
+                    deploy_release.process(baseline, stage_project=True, publish_legacy=False)
+                self.assertEqual(online.read_bytes(), previous_online)
+                for path, data in legacy.items():
+                    self.assertEqual(path.read_bytes(), data)
+
     def test_project_output_rejects_symlink_before_writing(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
