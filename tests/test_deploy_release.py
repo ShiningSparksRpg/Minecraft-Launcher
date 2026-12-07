@@ -123,6 +123,40 @@ class ReleaseBundleTests(unittest.TestCase):
             self.assertTrue((releases / "1.0.0" / "SparkyLauncher-Setup-1.0.0.exe").is_file())
             self.assertTrue((manifests / "release.json").is_file())
 
+    def test_opt_in_publishes_separately_signed_manifests_over_identical_installer(self):
+        import base64
+        from deployment.verify_public_release import verify_signature
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = self.make_archive(root)
+            private = root / "private.pem"
+            public = root / "public.pem"
+            deploy_release.run("openssl", "genpkey", "-algorithm", "ED25519", "-out", str(private))
+            deploy_release.run("openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public))
+            der = deploy_release.run("openssl", "pkey", "-pubin", "-in", str(public), "-outform", "DER")
+            public_b64 = base64.b64encode(der[-32:]).decode()
+            legacy, project = root / "legacy", root / "project"
+            with mock.patch.multiple(deploy_release,
+                WEBROOT=legacy, RELEASES=legacy / "releases", MANIFESTS=legacy / "manifests",
+                PROJECT_WEBROOT=project, PROCESSED=root / "processed", FAILED=root / "failed",
+                PRIVATE_KEY=private, PUBLIC_KEY=public, EXPECTED_PUBLIC_KEY_B64=public_b64,
+            ):
+                deploy_release.process(archive)
+                self.assertFalse(project.exists())
+                deploy_release.process(archive, stage_project=True)
+            releases = []
+            for folder, origin in [(legacy, deploy_release.LEGACY_ORIGIN), (project, deploy_release.PROJECT_ORIGIN)]:
+                envelope = json.loads((folder / "manifests" / "release.json").read_bytes())
+                payload = envelope["payload"]
+                verify_signature(payload, envelope["signature"], public_b64)
+                self.assertEqual(payload["url"], origin + "/launcher/releases/1.0.0/SparkyLauncher-Setup-1.0.0.exe")
+                page = (folder / "index.html").read_text(encoding="utf-8")
+                self.assertIn(payload["url"], page)
+                self.assertIn(origin + "/", page)
+                releases.append(payload)
+            self.assertEqual(releases[0]["sha256"], releases[1]["sha256"])
+            self.assertEqual(releases[0]["size"], releases[1]["size"])
+
     def test_rejects_path_traversal(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

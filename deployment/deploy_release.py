@@ -11,6 +11,9 @@ FAILED=Path("/var/lib/sparky-deploy/failed")
 WEBROOT=Path("/var/www/shining-sparks-launcher")
 RELEASES=WEBROOT/"releases"
 MANIFESTS=WEBROOT/"manifests"
+PROJECT_WEBROOT=Path("/var/www/sparky-launcher-project")
+LEGACY_ORIGIN="https://sparky-monitoring.ru"
+PROJECT_ORIGIN="https://sparky-project.online"
 PRIVATE_KEY=Path("/root/shining-sparks-keys/private.pem")
 PUBLIC_KEY=Path("/root/shining-sparks-keys/public.pem")
 EXPECTED_PUBLIC_KEY_B64="BJR6MymQsJW3lfWuA2zVg/pyjYpxI60GInoE5WbzJHg="
@@ -94,7 +97,7 @@ def sign_manifest(payload,staging):
     envelope={"payload":payload,"signature":base64.b64encode(signature_file.read_bytes()).decode("ascii")}
     return (json.dumps(envelope,ensure_ascii=False,sort_keys=True,indent=2)+"\n").encode("utf-8")
 
-def process(archive_path):
+def process(archive_path, *, stage_project=False):
     verify_publisher_keys()
     PROCESSED.mkdir(mode=0o700,parents=True,exist_ok=True)
     FAILED.mkdir(mode=0o700,parents=True,exist_ok=True)
@@ -116,11 +119,15 @@ def process(archive_path):
                 or hashlib.sha256(existing_launcher.read_bytes()).hexdigest()!=hashlib.sha256(files["SparkyLauncher.exe"].read_bytes()).hexdigest()):
                 raise FileExistsError(f"Release {version} already exists with different bytes; refusing to overwrite")
         payload={"version":version,
-                 "url":f"https://sparky-monitoring.ru/launcher/releases/{version}/{installer}",
+                 "url":f"{LEGACY_ORIGIN}/launcher/releases/{version}/{installer}",
                  "sha256":digest,"size":files[installer].stat().st_size,
                  "commit":meta["commit"],
                  "published_at":datetime.now(timezone.utc).isoformat(timespec="seconds")}
         manifest=sign_manifest(payload,staging)
+        project_manifest=None
+        if stage_project:
+            project_payload=dict(payload,url=f"{PROJECT_ORIGIN}/launcher/releases/{version}/{installer}")
+            project_manifest=sign_manifest(project_payload,staging)
         if not already_published:
             release_tmp=Path(tempfile.mkdtemp(prefix=f".{version}-",dir=RELEASES))
             try:
@@ -134,17 +141,32 @@ def process(archive_path):
             finally:
                 if release_tmp.exists():
                     shutil.rmtree(release_tmp,ignore_errors=True)
-        fd,tmp_name=tempfile.mkstemp(prefix="release-",suffix=".json",dir=MANIFESTS)
-        try:
-            with os.fdopen(fd,"wb") as stream:
-                stream.write(manifest); stream.flush(); os.fsync(stream.fileno())
-            os.chmod(tmp_name,0o644)
-            os.replace(tmp_name,MANIFESTS/"release.json")
-        finally:
-            if os.path.exists(tmp_name): os.unlink(tmp_name)
+        _write_public(MANIFESTS/"release.json",manifest)
+        _write_public(WEBROOT/"index.html",render_download_page(version,payload["url"],LEGACY_ORIGIN))
+        if project_manifest is not None:
+            _write_public(PROJECT_WEBROOT/"index.html",
+                          render_download_page(version,project_payload["url"],PROJECT_ORIGIN))
+            _write_public(PROJECT_WEBROOT/"manifests"/"release.json",project_manifest)
 
-        installer_url=html.escape(payload["url"],quote=True)
-        page=f"""<!doctype html>
+
+def _write_public(path, data):
+    path.parent.mkdir(mode=0o755,parents=True,exist_ok=True)
+    fd,tmp_name=tempfile.mkstemp(prefix="publish-",suffix=".tmp",dir=path.parent)
+    try:
+        with os.fdopen(fd,"wb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.chmod(tmp_name,0o644)
+        os.replace(tmp_name,path)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+
+
+def render_download_page(version,installer_url,origin):
+    installer_url=html.escape(installer_url,quote=True)
+    page=f"""<!doctype html>
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -183,25 +205,20 @@ footer{{margin-top:28px;text-align:center;font-size:14px;color:var(--muted)}}foo
 <div class="platform"><h3>Linux</h3><p>64-бит</p><span class="soon">Скоро</span></div>
 <div class="platform"><h3>Android</h3><p>Мобильная версия</p><span class="soon">Скоро</span></div>
 </section>
-<footer>© Sparky Launcher · <a href="https://sparky-monitoring.ru/">Sparky Monitoring</a></footer>
+<footer>© Sparky Launcher · <a href="{origin}/">Sparky Monitoring</a></footer>
 </main></body></html>
 """
-        page_fd,page_tmp=tempfile.mkstemp(prefix="index-",suffix=".html",dir=WEBROOT)
-        try:
-            with os.fdopen(page_fd,"w",encoding="utf-8") as stream:
-                stream.write(page)
-                stream.flush()
-                os.fsync(stream.fileno())
-            os.chmod(page_tmp,0o644)
-            os.replace(page_tmp,WEBROOT/"index.html")
-        finally:
-            if os.path.exists(page_tmp): os.unlink(page_tmp)
+    return page.encode("utf-8")
+
 
 def main():
+    mode=os.environ.get("SPARKY_STAGE_PROJECT_RELEASE","0")
+    if mode not in {"0","1"}:
+        raise SystemExit("Invalid SPARKY_STAGE_PROJECT_RELEASE")
     INCOMING.mkdir(mode=0o700,parents=True,exist_ok=True)
     for archive in sorted(INCOMING.glob("release-*.zip"),key=lambda p:p.stat().st_mtime):
         try:
-            process(archive)
+            process(archive,stage_project=mode=="1")
             shutil.move(str(archive),str(PROCESSED/archive.name))
             print(f"Published {archive.name}")
         except Exception as exc:
