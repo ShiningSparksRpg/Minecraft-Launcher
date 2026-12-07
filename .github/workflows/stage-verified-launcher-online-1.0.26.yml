@@ -1,7 +1,10 @@
 name: Stage verified Sparky Launcher 1.0.26 for the new domain
 "on":
   push:
-    branches: [ops/sparky-stage-launcher-online-1.0.26]
+    branches: [main, ops/sparky-stage-launcher-online-1.0.26-request]
+    paths:
+      - 'deployment/requests/stage-online-1.0.26.json'
+      - '.github/workflows/stage-verified-launcher-online-1.0.26.yml'
   workflow_dispatch:
     inputs:
       stage_artifact:
@@ -25,12 +28,27 @@ env:
   QA_DIGEST: 32fe5015da8ce891debf842e8a420a513bdaa6e8c6622cd6e5d1b2c3d83b40f9
 jobs:
   prepare:
-    if: github.repository == 'ShiningSparksRpg/Minecraft-Launcher' && ((github.event_name == 'push' && github.ref == 'refs/heads/ops/sparky-stage-launcher-online-1.0.26') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: github.repository == 'ShiningSparksRpg/Minecraft-Launcher'
+    outputs:
+      reviewed_request: ${{ steps.request.outputs.valid }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Validate the exact project-only release request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f 'deployment/requests/stage-online-1.0.26.json' ]]; then
+            jq -e --arg sha "$QA_COMMIT" --arg digest "$QA_DIGEST" \
+              '. == {version:"1.0.26",mode:"project-only",admin_attestation:"ONLINE-PUBLISHER-ONLY-1.0.26",qa_run:47772154075,qa_commit:$sha,archive_sha256:$digest,artifact_id:16039365514}' \
+              'deployment/requests/stage-online-1.0.26.json'
+            echo 'valid=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'valid=false' >> "$GITHUB_OUTPUT"
+          fi
       - name: Test bundle validation without credentials
         run: python3 deployment/test_prepare_online_launcher_bundle.py
       - name: Verify the exact successful QA run and Windows install check
@@ -58,7 +76,7 @@ jobs:
           if-no-files-found: error
   stage:
     needs: prepare
-    if: github.repository == 'ShiningSparksRpg/Minecraft-Launcher' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.stage_artifact && inputs.admin_attestation == 'ONLINE-PUBLISHER-ONLY-1.0.26'
+    if: github.repository == 'ShiningSparksRpg/Minecraft-Launcher' && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.prepare.outputs.reviewed_request == 'true') || (github.event_name == 'workflow_dispatch' && inputs.stage_artifact && inputs.admin_attestation == 'ONLINE-PUBLISHER-ONLY-1.0.26'))
     runs-on: ubuntu-latest
     environment: launcher-production
     steps:
