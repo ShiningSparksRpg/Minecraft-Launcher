@@ -1,4 +1,4 @@
-"""Native Sparky ID controls. No offline copies of friend lists or credentials."""
+"""Native Sparky ID controls. Friend lists stay in memory."""
 from threading import Event, Lock, Thread
 from tkinter import messagebox
 import webbrowser
@@ -15,6 +15,8 @@ GUEST = "Войдите в Sparky ID, чтобы увидеть друзей."
 class DesktopFriends:
     def __init__(self, shell, page):
         self.shell, self.app = shell, shell.app
+        self.persistent = False
+        self.restoring = False
         self.client = None
         self.session_lock = Lock()
         self.cancel = Event()
@@ -149,32 +151,47 @@ class DesktopFriends:
                     raise
         start(get)
 
+    def restore_login(self):
+        self.persistent = True
+        self.restoring = True
+        self.client, self.cancel = SparkyID(persistent=True), Event()
+
+        def restore(client):
+            try:
+                return client.restore()
+            except Exception:
+                # A temporary outage must not revoke a valid stored session.
+                client.close()
+                return None
+
+        def ready(account):
+            self.restoring = False
+            if account is not None:
+                self._signed_in(account)
+                return
+            resume = self._after_login
+            self._guest()
+            if resume:
+                self.account_action(after_login=resume)
+
+        self._run(restore, ready)
+
     def account_action(self, after_login=None):
         if self.account:
             self.shell.web("profile")
             return
         self.app.show_tab("friends")
         if self.busy:
+            if self.restoring and self._after_login is None:
+                self._after_login = after_login or (lambda: None)
             return
-        self.client, self.cancel = SparkyID(), Event()
+        self.client, self.cancel = SparkyID(persistent=self.persistent is True), Event()
         self._after_login = after_login
         cancel = self.cancel
         self.status.configure(text="Открываем Sparky ID…")
         self.login_button.configure(text="Отменить вход", command=self.sign_out)
         self.shell.account_button.configure(text="Вход…")
 
-        def signed_in(user):
-            if self.shell.current == "login":
-                self.app.show_tab("friends")
-            self.account = user
-            name = user.username if len(user.username) <= 16 else user.username[:15] + "…"
-            self.shell.account_button.configure(text=name)
-            self.shell.cards[1].configure(text="Посмотреть достижения Sparky ID.")
-            self.login_button.configure(text="Выйти на устройстве", command=self.sign_out)
-            resume, self._after_login = self._after_login, None
-            self.refresh()
-            if resume is not None:
-                resume()
         def show_pairing(url, pin):
             result = Event()
             opened = []
@@ -188,7 +205,21 @@ class DesktopFriends:
             self.app.dispatch_ui(display)
             return result.wait(15) and bool(opened)
 
-        self._run(lambda client: client.login_available(show_pairing, webbrowser.open, cancel), signed_in)
+        self._run(lambda client: client.login_available(show_pairing, webbrowser.open, cancel), self._signed_in)
+
+    def _signed_in(self, user):
+        if self.shell.current == "login":
+            self.shell.close_pages()
+            self.app.show_tab("friends")
+        self.account = user
+        name = user.username if len(user.username) <= 16 else user.username[:15] + "…"
+        self.shell.account_button.configure(text=name)
+        self.shell.cards[1].configure(text="Посмотреть достижения Sparky ID.")
+        self.login_button.configure(text="Выйти на устройстве", command=self.sign_out)
+        resume, self._after_login = self._after_login, None
+        self.refresh()
+        if resume is not None:
+            resume()
 
     def sign_out(self, closing=False):
         self._after_login = None
@@ -201,15 +232,29 @@ class DesktopFriends:
         if not closing:
             self._guest()
         if client:
+            if closing:
+                # The OS vault (when available) outlives the process, not the server session.
+                if self.session_lock.acquire(blocking=False):
+                    try:
+                        client.close()
+                    finally:
+                        self.session_lock.release()
+                return
+
             def revoke():
                 with self.session_lock:
+                    try:
+                        client.forget()
+                    except Exception:
+                        self.app.dispatch_ui(lambda: self.status.configure(
+                            text="Хранилище недоступно. Проверьте выход в настройках Sparky ID.") if not self.client else None)
                     try:
                         client.logout()
                     except ProjectError:
                         if not closing:
                             self.app.dispatch_ui(lambda: self.status.configure(
                                 text="Сеанс удалён на устройстве. Сервер не подтвердил выход.") if not self.client else None)
-            Thread(target=revoke, daemon=True, name="sparky-logout").start()
+            Thread(target=revoke, daemon=False, name="sparky-logout").start()
 
     def select(self, view):
         if self.busy:
@@ -331,4 +376,3 @@ class DesktopFriends:
             return
         self._run(lambda client: client.wallet(),
                   lambda text: messagebox.showinfo("Спарки", text, parent=self.app))
-

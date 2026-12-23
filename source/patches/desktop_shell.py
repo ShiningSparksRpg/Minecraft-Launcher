@@ -300,6 +300,14 @@ class DesktopShell:
         try:
             if not self.surface:
                 self.surface = Surface(self.host)
+            if (not local and name != "login" and self.social and self.social.account
+                    and self.social.client and getattr(self.surface, "bind_session", None)
+                    and not getattr(self.surface, "_bound", False)):
+                from sparky_session import current
+                cookie = current(self.social.client.http)
+                if cookie:
+                    self.surface.bind_session(cookie)
+                    self.surface._bound = True
             self.surface.load(url, local, ctk.get_appearance_mode() == "Dark")
         except (ImportError, OSError, RuntimeError, ValueError):
             self.close_pages()

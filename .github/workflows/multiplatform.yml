@@ -3,7 +3,7 @@ name: Sparky Launcher Multiplatform
 on:
   push:
     branches:
-      - qa/launcher-linux-1041
+      - qa/launcher-linux-1042
     paths:
       - 'source/**'
       - '.github/workflows/multiplatform.yml'

@@ -131,6 +131,8 @@ class SparkyLauncher(ctk.CTk):
 
         social = None if "--qa-friends" in sys.argv else DesktopFriends(self.desktop, self.tab_friends)
         self.desktop.attach(social)
+        if social and getattr(sys, "frozen", False) and not any(arg.startswith("--qa-") for arg in sys.argv):
+            social.restore_login()
 
     def _new_page(self):
         return ctk.CTkFrame(self.content, fg_color=PANEL, corner_radius=18)

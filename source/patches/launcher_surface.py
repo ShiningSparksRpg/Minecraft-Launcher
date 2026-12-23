@@ -148,6 +148,17 @@ class QtSurface:
         self.page.scripts().clear()
         self.page.scripts().insert(script)
 
+    def bind_session(self, cookie):
+        from PySide6.QtNetwork import QNetworkCookie
+        from PySide6.QtCore import QDateTime
+        item = QNetworkCookie(cookie.name.encode("ascii"), cookie.value.encode("ascii"))
+        item.setSecure(True)
+        item.setHttpOnly(True)
+        item.setPath("/")
+        item.setSameSitePolicy(QNetworkCookie.SameSite.Lax)
+        item.setExpirationDate(QDateTime.fromSecsSinceEpoch(cookie.expires))
+        self.profile.cookieStore().setCookie(item, self.url("https://sparky-project.online/"))
+
     def load(self, url, local, dark):
         if not allowed(url, local):
             raise ValueError("Invalid launcher destination")
@@ -176,7 +187,6 @@ class MacSurface:
         self.host = host
         self.local = ""
         self.view = self
-        self.loaded = []
         self.url = NSURL.URLWithString_
         self.request = NSURLRequest.requestWithURL_
         self.script = WKUserScript
@@ -191,10 +201,16 @@ class MacSurface:
         self.controller = config.userContentController()
         self.native = WKWebView.alloc().initWithFrame_configuration_(((0, 0), (1, 1)), config)
         self.delegate = mac_delegate().alloc().init()
-        self.delegate.owner = self
         self.native.setNavigationDelegate_(self.delegate)
         self.container.addSubview_(self.native)
         self.resize()
+        self.timer = host.after(20, self.pump)
+
+    def pump(self):
+        # Tk update() does not drain all WKWebView run-loop sources.
+        from Foundation import NSRunLoop, NSDate, NSDefaultRunLoopMode
+        NSRunLoop.currentRunLoop().runMode_beforeDate_(NSDefaultRunLoopMode, NSDate.dateWithTimeIntervalSinceNow_(0.001))
+        self.timer = self.host.after(20, self.pump)
 
     def resize(self, event=None):
         h = self.host
@@ -216,6 +232,8 @@ class MacSurface:
         self.local = local
         self.theme(dark)
         self.resize()
+        self.delegate.setLocalHost_(local)
+        self.delegate.setReady_(False)
         self.native.setHidden_(False)
         self.native.loadRequest_(self.request(self.url(url)))
 
@@ -226,41 +244,131 @@ class MacSurface:
         self.native.reload()
 
     def close(self):
+        self.host.after_cancel(self.timer)
         self.native.setNavigationDelegate_(None)
-        self.delegate.owner = None
         self.native.stopLoading()
         self.native.removeFromSuperview()
         self.controller.removeAllUserScripts()
 
 
 def mac_delegate():
+    import ctypes
     import objc
-    from Foundation import NSObject
-    try:
-        return objc.lookUpClass("SparkyNavigationDelegate")
-    except objc.nosuchclass_error:
-        pass
+    from config import resource_path
+    ctypes.CDLL(resource_path("SparkyNavigation.dylib"))
+    return objc.lookUpClass("SparkyNavigationDelegate")
 
-    class SparkyNavigationDelegate(NSObject, protocols=[objc.protocolNamed("WKNavigationDelegate")]):
-        def webView_decidePolicyForNavigationAction_decisionHandler_(self, view, action, decide):
-            url = str(action.request().URL().absoluteString())
-            if allowed(url, self.owner.local):
-                if action.targetFrame() is None:
-                    decide(0)
-                    view.loadRequest_(action.request())
-                else:
-                    decide(1)
-                return
-            decide(0)
-            if action.navigationType() == 0 and telegram(url):
-                webbrowser.open(url)
 
-        def webView_didFinishNavigation_(self, view, navigation):
-            self.owner.loaded.append(True)
+class WindowsSurface:
+    def __init__(self, host):
+        import subprocess
+        import queue
+        import threading
+        from config import resource_path
+        self.host = host
+        self.view = self
+        self.visible = False
+        self.hwnd = self.count = None
+        self.local = ""
+        self.inbox = queue.SimpleQueue()
+        self.outbox = queue.SimpleQueue()
+        host.update_idletasks()
+        import os
+        import tempfile
+        # A previous version may still own its browser process during an upgrade.
+        self._data = tempfile.TemporaryDirectory(prefix="sparky-view-", ignore_cleanup_errors=True)
+        self.proc = subprocess.Popen([resource_path("winview/SparkyPane.exe")],
+            env={**os.environ, "WEBVIEW2_USER_DATA_FOLDER": self._data.name},
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+            creationflags=subprocess.CREATE_NO_WINDOW, text=True, encoding="utf-8")
+        self.outbox.put(str(host.winfo_id()))
 
-    return SparkyNavigationDelegate
+        def send():
+            try:
+                while True:
+                    line = self.outbox.get()
+                    self.proc.stdin.write(line + "\n")
+                    self.proc.stdin.flush()
+                    if line == "exit":
+                        break
+            except OSError:
+                pass
+            finally:
+                try:
+                    self.proc.stdin.close()
+                except OSError:
+                    pass
+
+        def read():
+            with self.proc.stdout:
+                for line in self.proc.stdout:
+                    self.inbox.put(line.strip())
+
+        threading.Thread(target=send, daemon=True).start()
+        threading.Thread(target=read, daemon=True).start()
+        self.timer = host.after(50, self.tick)
+
+    def tick(self):
+        failed = self.proc.poll() is not None
+        while not self.inbox.empty():
+            kind, _, value = self.inbox.get().partition(" ")
+            if kind == "window":
+                self.hwnd = int(value)
+            elif kind == "ready":
+                self.count = int(value) if value.isdecimal() else 0
+            elif kind == "telegram" and self.visible and telegram(value):
+                webbrowser.open(value)
+            elif kind in ("error", "failed"):
+                failed = True
+        self.timer = self.host.after(80, self.tick) if self.proc.poll() is None else None
+        if failed and self.visible:
+            from tkinter import messagebox
+            self.hide()
+            messagebox.showwarning("Sparky Launcher", "Страница не загрузилась. Проверьте подключение и наличие Microsoft Edge WebView2 Runtime.")
+
+    def resize(self, event=None):
+        if self.visible:
+            self.outbox.put("size")
+
+    def bind_session(self, cookie):
+        # Private stdin pipe only. No cookie in navigation, script, command line or logs.
+        self.outbox.put(f"session {cookie.expires} {cookie.value}")
+
+    def theme(self, dark):
+        import base64
+        self.script = base64.b64encode(bootstrap(dark).encode()).decode()
+
+    def load(self, url, local, dark):
+        if not allowed(url, local) or self.proc.poll() is not None:
+            raise RuntimeError("Cannot open embedded page")
+        self.count = None
+        self.visible = True
+        self.local = local
+        self.theme(dark)
+        self.outbox.put(f"{local} {url} {self.script}")
+
+    def hide(self):
+        self.visible = False
+        self.outbox.put("hide")
+
+    def reload(self):
+        self.outbox.put(f"{self.local} reload {self.script}")
+
+    def close(self):
+        import subprocess
+        if self.timer:
+            self.host.after_cancel(self.timer)
+        self.outbox.put("exit")
+        try:
+            self.proc.wait(timeout=2)
+        except subprocess.TimeoutExpired:
+            self.proc.terminate()
+            self.proc.wait(timeout=2)
+        finally:
+            self._data.cleanup()
 
 
 def Surface(host):
+    if sys.platform == "win32":
+        return WindowsSurface(host)
     return MacSurface(host) if sys.platform == "darwin" else QtSurface(host)
-
