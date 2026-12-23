@@ -1,8 +1,0 @@
-
-*.pem
-*.key
-.venv/
-__pycache__/
-dist/
-build/
-installer/

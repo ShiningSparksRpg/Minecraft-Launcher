@@ -3,7 +3,9 @@ name: Sparky Launcher Multiplatform
 on:
   push:
     branches:
-      - multiplatform-rc15
+      - qa/launcher-unix-15b14d8
+    paths:
+      - 'source/**'
   workflow_dispatch:
 
 permissions:
@@ -36,7 +38,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-tk libsecret-1-0 xvfb
+          sudo apt-get install -y python3-tk libsecret-1-0 xvfb xauth desktop-file-utils
 
       - name: Install Python dependencies
         run: |
@@ -63,12 +65,24 @@ jobs:
       - name: Build application
         shell: bash
         run: |
-          python -m PyInstaller \
+          extra=()
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            extra+=(--osx-bundle-identifier online.sparky-project.launcher --icon icon.ico)
+          fi
+          python -m PyInstaller "${extra[@]}" \
             --noconfirm \
             --clean \
             --onedir \
             --windowed \
             --name SparkyLauncher \
+            --additional-hooks-dir tools/pyinstaller \
+            --add-data "sparky_launcher_bg.png:." \
+            --add-data "assets/desktop:assets/desktop" \
+            --add-data "assets/match:assets/match" \
+            --add-data "assets/match-bootstrap.js:assets" \
+            --hidden-import=performance_advisor \
+            --hidden-import=modrinth_catalog \
+            --hidden-import=modrinth_updates \
             --add-data "default_bg.png:." \
             --add-data "icon.ico:." \
             --collect-all customtkinter \
@@ -79,24 +93,25 @@ jobs:
             --hidden-import=PIL._tkinter_finder \
             main.py
 
-      - name: Package Linux
-        if: runner.os == 'Linux'
+      - name: Check packaged resources and native architecture
+        shell: bash
         run: |
-          test -x dist/SparkyLauncher/SparkyLauncher
-          mkdir -p packages
-          tar -czf packages/SparkyLauncher-linux-x64.tar.gz \
-            -C dist SparkyLauncher
+          set -eu
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            binary=dist/SparkyLauncher/SparkyLauncher
+            file "$binary" | grep -q 'x86-64'
+            xvfb-run -a "$binary" --qa-match
+          else
+            binary=dist/SparkyLauncher.app/Contents/MacOS/SparkyLauncher
+            case "${{ matrix.target }}" in
+              macos-arm64) lipo -verify_arch arm64 "$binary" ;;
+              macos-x64) lipo -verify_arch x86_64 "$binary" ;;
+            esac
+            "$binary" --qa-match
+          fi
 
-      - name: Package macOS
-        if: runner.os == 'macOS'
-        run: |
-          test -d dist/SparkyLauncher.app
-          mkdir -p packages
-          hdiutil create \
-            -volname "Sparky Launcher" \
-            -srcfolder dist/SparkyLauncher.app \
-            -ov -format UDZO \
-            "packages/SparkyLauncher-${{ matrix.target }}.dmg"
+      - name: Package and test the extracted application
+        run: python tools/package_native.py "${{ matrix.target }}"
 
       - name: SHA256
         shell: bash
@@ -109,5 +124,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: SparkyLauncher-${{ matrix.target }}
+          retention-days: 5
           path: packages/
           if-no-files-found: error
