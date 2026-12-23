@@ -6,6 +6,7 @@ on:
       - qa/launcher-unix-15b14d8
     paths:
       - 'source/**'
+      - '.github/workflows/multiplatform.yml'
   workflow_dispatch:
 
 permissions:
@@ -29,11 +30,18 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
 
+      - name: Verify the reviewed launcher snapshot
+        shell: bash
+        run: |
+          echo 'e8767b8bbc99976427629433f1f36e7d3deff74951b0a532bbac4466bcdb2a34  source/native-qa.zip' | shasum -a 256 -c -
+          python -m zipfile -e source/native-qa.zip .
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -56,11 +64,11 @@ jobs:
 
       - name: Linux tests
         if: runner.os == 'Linux'
-        run: xvfb-run -a python -m pytest tests -v
+        run: xvfb-run -a python -m pytest tests -q --tb=short
 
       - name: macOS tests
         if: runner.os == 'macOS'
-        run: python -m pytest tests -v
+        run: python -m pytest tests -q --tb=short
 
       - name: Build application
         shell: bash
