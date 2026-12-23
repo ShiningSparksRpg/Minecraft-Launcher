@@ -68,7 +68,7 @@ jobs:
 
       - name: macOS tests
         if: runner.os == 'macOS'
-        run: python -m pytest tests --ignore=tests/test_publisher.py -q --tb=short
+        run: TMPDIR="$(cd "$TMPDIR" && pwd -P)" python -m pytest tests --ignore=tests/test_publisher.py -q --tb=short
 
       - name: Build application
         shell: bash
