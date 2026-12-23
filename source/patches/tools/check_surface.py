@@ -33,9 +33,7 @@ def check():
         for mode in ("light", "dark"):
             window = MatchWindow(social, mode)
             loaded = []
-            if sys.platform == "darwin":
-                surface.loaded = loaded
-            else:
+            if sys.platform != "darwin":
                 connection = surface.view.loadFinished.connect(loaded.append)
             try:
                 def show(url):
@@ -43,8 +41,11 @@ def check():
                     return True
                 with patch("webbrowser.open", side_effect=AssertionError):
                     assert window.open(show)
-                    wait_for(lambda: loaded and window.ticket is None)
-                    assert loaded[-1]
+                    if sys.platform == "darwin":
+                        wait_for(lambda: surface.delegate.ready() and window.ticket is None)
+                    else:
+                        wait_for(lambda: loaded and window.ticket is None)
+                        assert loaded[-1]
                     menu = []
                     query = "document.querySelectorAll('.match-hub nav a').length"
                     if sys.platform == "darwin":

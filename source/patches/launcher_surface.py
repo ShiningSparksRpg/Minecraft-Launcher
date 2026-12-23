@@ -176,7 +176,6 @@ class MacSurface:
         self.host = host
         self.local = ""
         self.view = self
-        self.loaded = []
         self.url = NSURL.URLWithString_
         self.request = NSURLRequest.requestWithURL_
         self.script = WKUserScript
@@ -191,7 +190,6 @@ class MacSurface:
         self.controller = config.userContentController()
         self.native = WKWebView.alloc().initWithFrame_configuration_(((0, 0), (1, 1)), config)
         self.delegate = mac_delegate().alloc().init()
-        self.delegate.owner = self
         self.native.setNavigationDelegate_(self.delegate)
         self.container.addSubview_(self.native)
         self.resize()
@@ -216,6 +214,8 @@ class MacSurface:
         self.local = local
         self.theme(dark)
         self.resize()
+        self.delegate.setLocalHost_(local)
+        self.delegate.setReady_(False)
         self.native.setHidden_(False)
         self.native.loadRequest_(self.request(self.url(url)))
 
@@ -227,46 +227,17 @@ class MacSurface:
 
     def close(self):
         self.native.setNavigationDelegate_(None)
-        self.delegate.owner = None
         self.native.stopLoading()
         self.native.removeFromSuperview()
         self.controller.removeAllUserScripts()
 
 
 def mac_delegate():
+    import ctypes
     import objc
-    from Foundation import NSObject
-    try:
-        return objc.lookUpClass("SparkyNavigationDelegate")
-    except objc.nosuchclass_error:
-        pass
-
-    # WebKit's optional delegate method needs explicit block metadata on PyObjC.
-    objc.registerMetaDataForSelector(
-        b"NSObject", b"webView:decidePolicyForNavigationAction:decisionHandler:",
-        {"arguments": {4: {"type": b"@?", "callable": {
-            "retval": {"type": b"v"},
-            "arguments": {0: {"type": b"^v"}, 1: {"type": objc._C_NSInteger}},
-        }}}},
-    )
-    class SparkyNavigationDelegate(NSObject, protocols=[objc.protocolNamed("WKNavigationDelegate")]):
-        def webView_decidePolicyForNavigationAction_decisionHandler_(self, view, action, decide):
-            url = str(action.request().URL().absoluteString())
-            if allowed(url, self.owner.local):
-                if action.targetFrame() is None:
-                    decide(0)
-                    view.loadRequest_(action.request())
-                else:
-                    decide(1)
-                return
-            decide(0)
-            if action.navigationType() == 0 and telegram(url):
-                webbrowser.open(url)
-
-        def webView_didFinishNavigation_(self, view, navigation):
-            self.owner.loaded.append(True)
-
-    return SparkyNavigationDelegate
+    from config import resource_path
+    ctypes.CDLL(resource_path("SparkyNavigation.dylib"))
+    return objc.lookUpClass("SparkyNavigationDelegate")
 
 
 def Surface(host):

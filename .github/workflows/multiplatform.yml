@@ -75,14 +75,16 @@ jobs:
 
       - name: Check native macOS WebKit before freezing
         if: runner.os == 'macOS'
-        run: python main.py --qa-surface
+        run: |
+          clang -dynamiclib -fobjc-arc -framework WebKit -framework AppKit tools/SparkyNavigation.m -o SparkyNavigation.dylib
+          python main.py --qa-surface
 
       - name: Build application
         shell: bash
         run: |
           extra=()
           if [[ "$RUNNER_OS" == macOS ]]; then
-            extra+=(--osx-bundle-identifier online.sparky-project.launcher --icon icon.ico)
+            extra+=(--add-binary SparkyNavigation.dylib:. --osx-bundle-identifier online.sparky-project.launcher --icon icon.ico)
           fi
           python -m PyInstaller "${extra[@]}" \
             --noconfirm \
