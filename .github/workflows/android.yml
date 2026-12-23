@@ -1,0 +1,67 @@
+name: Sparky Android QA
+on:
+  push:
+    branches: [qa/android-java]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  apk:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            android-qa
+      - uses: actions/checkout@v4
+        with:
+          repository: AngelAuraMC/Amethyst-Android
+          ref: 9423d6054115767b56de7ed0b83ed18fc1eba3c2
+          path: engine
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.6.1'
+          cache-disabled: true
+      - name: Apply reviewed changes and test catalog
+        working-directory: engine
+        run: |
+          git apply --check ../android-qa/sparky.patch
+          git apply ../android-qa/sparky.patch
+          jar=app_pojavlauncher/libs/gson-2.8.6.jar
+          javac --release 8 -encoding UTF-8 -cp "$jar" -d ../classes app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/sparky/SparkyCatalog.java qa/CatalogTest.java
+          java -ea -cp "$jar:../classes" net.kdt.pojavlaunch.sparky.CatalogTest
+      - name: Fetch and verify upstream Java runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/AngelAuraMC/angelauramc-openjdk-build/actions/artifacts/13067980870/zip > runtime.zip
+          echo '231ebbd0a8e6aa1af6464db713dffa1b48942ea9eecf55948d3b794c4891f075  runtime.zip' | sha256sum -c -
+          unzip -q runtime.zip -d engine/app_pojavlauncher/src/main/assets/components/jre
+      - name: Build and verify test package
+        working-directory: engine
+        run: |
+          bash scripts/languagelist_updater.sh
+          gradle --no-daemon :app_pojavlauncher:assembleDebug
+          cp app_pojavlauncher/build/outputs/apk/debug/app_pojavlauncher-debug.apk ../Sparky-Android-QA.apk
+          cd ..
+          tools=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)
+          "$tools" verify --print-certs Sparky-Android-QA.apk
+          unzip -Z1 Sparky-Android-QA.apk | grep '^lib/arm64-v8a/.*\.so$'
+          sha256sum Sparky-Android-QA.apk > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sparky-Android-QA
+          retention-days: 7
+          path: |
+            Sparky-Android-QA.apk
+            SHA256SUMS
+            engine/LICENSE
+            android-qa/sparky.patch

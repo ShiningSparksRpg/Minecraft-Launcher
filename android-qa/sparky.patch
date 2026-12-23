@@ -1,0 +1,397 @@
+diff --git a/app_pojavlauncher/build.gradle b/app_pojavlauncher/build.gradle
+index 11a696b..ac621ee 100644
+--- a/app_pojavlauncher/build.gradle
++++ b/app_pojavlauncher/build.gradle
+@@ -102,3 +102,3 @@ android {
+     defaultConfig {
+-        applicationId "org.angelauramc.amethyst"
++        applicationId "online.sparkyproject.launcher"
+         minSdkVersion 21
+@@ -123,8 +123,8 @@ android {
+             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+-            signingConfig signingConfigs.customDebug
+-            resValue "string", "app_name", "Amethyst (Debug)"
+-            resValue "string", "app_short_name", "Amethyst (Debug)"
+-            resValue 'string', 'application_package', 'org.angelauramc.amethyst.debug'
+-            resValue 'string', 'storageProviderAuthorities', 'org.angelauramc.amethyst.scoped.gamefolder.debug'
+-            resValue 'string', 'shareProviderAuthority', 'org.angelauramc.amethyst.scoped.controlfolder.debug'
++            signingConfig signingConfigs.debug
++            resValue "string", "app_name", "Sparky Launcher (QA)"
++            resValue "string", "app_short_name", "Sparky Launcher (QA)"
++            resValue 'string', 'application_package', 'online.sparkyproject.launcher.debug'
++            resValue 'string', 'storageProviderAuthorities', 'online.sparkyproject.launcher.scoped.gamefolder.debug'
++            resValue 'string', 'shareProviderAuthority', 'online.sparkyproject.launcher.scoped.controlfolder.debug'
+         }
+@@ -144,3 +144,3 @@ android {
+             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+-            signingConfig signingConfigs.customRelease
++            signingConfig null
+             // defaultConfig already set
+@@ -148,6 +148,6 @@ android {
+             // debuggable = true
+-            resValue "string", "app_name", "Amethyst"
+-            resValue "string", "app_short_name", "Amethyst"
+-            resValue 'string', 'storageProviderAuthorities', 'org.angelauramc.amethyst.scoped.gamefolder'
+-            resValue 'string', 'application_package', 'org.angelauramc.amethyst'
++            resValue "string", "app_name", "Sparky Launcher"
++            resValue "string", "app_short_name", "Sparky Launcher"
++            resValue 'string', 'storageProviderAuthorities', 'online.sparkyproject.launcher.scoped.gamefolder'
++            resValue 'string', 'application_package', 'online.sparkyproject.launcher'
+         }
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/LauncherActivity.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/LauncherActivity.java
+index 8124b0c..c8cf40c 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/LauncherActivity.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/LauncherActivity.java
+@@ -254,8 +254,13 @@ public class LauncherActivity extends BaseActivity {
+ 
+-        new MinecraftDownloader().start(
+-                this,
+-                mcVersion,
+-                normalizedVersionId,
+-                new ContextAwareDoneListener(this, normalizedVersionId)
+-        );
++        net.kdt.pojavlaunch.sparky.ServerPicker.Choice launch = address -> {
++            if (isFinishing() || isDestroyed() || ProgressLayout.hasProcesses()) return;
++            new MinecraftDownloader().start(this, mcVersion, normalizedVersionId,
++                    new ContextAwareDoneListener(this, normalizedVersionId, address));
++        };
++        if (mAccountSpinner.getSelectedAccount().isDemo() || mAccountSpinner.getSelectedAccount().isLocal()
++                || !net.kdt.pojavlaunch.sparky.SparkyCatalog.supported(normalizedVersionId)) {
++            launch.launch(null);
++        } else {
++            net.kdt.pojavlaunch.sparky.ServerPicker.show(this, normalizedVersionId, launch);
++        }
+         return false;
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/Tools.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/Tools.java
+index bf198fa..fb23e53 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/Tools.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/Tools.java
+@@ -458,2 +458,5 @@ public final class Tools {
+         String[] launchArgs = getMinecraftClientArgs(minecraftAccount, versionInfo, gamedir);
++        launchArgs = net.kdt.pojavlaunch.sparky.SparkyCatalog.arguments(launchArgs, versionId,
++                activity.getIntent().getStringExtra(net.kdt.pojavlaunch.sparky.SparkyCatalog.EXTRA),
++                !minecraftAccount.isDemo() && !minecraftAccount.isLocal());
+ 
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/lifecycle/ContextAwareDoneListener.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/lifecycle/ContextAwareDoneListener.java
+index d894ee9..0c91e98 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/lifecycle/ContextAwareDoneListener.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/lifecycle/ContextAwareDoneListener.java
+@@ -21,3 +21,6 @@ public class ContextAwareDoneListener implements AsyncMinecraftDownloader.DoneLi
+ 
+-    public ContextAwareDoneListener(Context baseContext, String versionId) {
++    private final String serverAddress;
++
++    public ContextAwareDoneListener(Context baseContext, String versionId, String address) {
++        this.serverAddress = address;
+         this.mErrorString = baseContext.getString(R.string.mc_download_failed);
+@@ -29,2 +32,3 @@ public class ContextAwareDoneListener implements AsyncMinecraftDownloader.DoneLi
+         mainIntent.putExtra(INTENT_MINECRAFT_VERSION, mNormalizedVersionid);
++        if (serverAddress != null) mainIntent.putExtra(net.kdt.pojavlaunch.sparky.SparkyCatalog.EXTRA, serverAddress);
+         mainIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/sparky/ServerPicker.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/sparky/ServerPicker.java
+new file mode 100644
+index 0000000..bf9d546
+--- /dev/null
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/sparky/ServerPicker.java
+@@ -0,0 +1,71 @@
++package net.kdt.pojavlaunch.sparky;
++
++import android.content.SharedPreferences;
++import androidx.appcompat.app.AlertDialog;
++import androidx.appcompat.app.AppCompatActivity;
++import net.kdt.pojavlaunch.R;
++import net.kdt.pojavlaunch.BuildConfig;
++import java.util.*;
++import java.util.concurrent.*;
++
++public final class ServerPicker {
++    public interface Choice { void launch(String address); }
++    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
++
++    public static void show(AppCompatActivity activity, String version, Choice choice) {
++        AlertDialog loading = new AlertDialog.Builder(activity)
++                .setTitle("Sparky Launcher · " + version)
++                .setMessage(R.string.sparky_loading)
++                .setNegativeButton(android.R.string.cancel, null)
++                .setPositiveButton(R.string.sparky_menu, (d,i) -> choice.launch(null)).show();
++        Future<?> task = IO.submit(() -> {
++            List<SparkyCatalog> fetched;
++            try {
++                fetched = SparkyCatalog.fetch();
++            } catch (Exception failure) {
++                fetched = null;
++            }
++            boolean failed = fetched == null;
++            List<SparkyCatalog> rows = BuildConfig.DEBUG
++                    ? SparkyCatalog.preview(failed ? Collections.emptyList() : fetched) : fetched;
++            activity.runOnUiThread(() -> {
++                if (!loading.isShowing() || activity.isFinishing() || activity.isDestroyed()) return;
++                if (rows == null || rows.isEmpty()) {
++                    loading.setMessage(activity.getString(failed ? R.string.sparky_error : R.string.sparky_empty));
++                    return;
++                }
++                loading.dismiss();
++                list(activity, version, rows, choice);
++            });
++        });
++        loading.setOnDismissListener(d -> task.cancel(true));
++    }
++
++    private static void list(AppCompatActivity a, String version, List<SparkyCatalog> rows, Choice choice) {
++        SharedPreferences favorites = a.getSharedPreferences("sparky_favorites", 0);
++        Collections.sort(rows, (x,y) -> Boolean.compare(favorites.contains(y.address), favorites.contains(x.address)));
++        String[] labels = new String[rows.size()];
++        for (int i = 0; i < rows.size(); i++) {
++            SparkyCatalog row = rows.get(i);
++            labels[i] = (favorites.contains(row.address) ? "★ " : "") + row.name;
++        }
++        new AlertDialog.Builder(a).setTitle("Sparky Launcher · " + version)
++                .setItems(labels, (ignored, i) -> {
++                    SparkyCatalog selected = rows.get(i);
++                    boolean saved = favorites.contains(selected.address);
++                    new AlertDialog.Builder(a).setTitle(selected.name)
++                            .setMessage("Minecraft Java " + version + "\n" + selected.address)
++                            .setPositiveButton(R.string.sparky_join, (d,w) -> choice.launch(selected.address))
++                            .setNeutralButton(saved ? R.string.sparky_remove : R.string.sparky_save, (d,w) -> {
++                                SharedPreferences.Editor edit = favorites.edit();
++                                if (saved) edit.remove(selected.address);
++                                else edit.putBoolean(selected.address, true);
++                                edit.apply();
++                                list(a, version, rows, choice);
++                            })
++                            .setNegativeButton(android.R.string.cancel, (d,w) -> list(a,version,rows,choice)).show();
++                })
++                .setNegativeButton(android.R.string.cancel, null)
++                .setPositiveButton(R.string.sparky_menu, (d,i) -> choice.launch(null)).show();
++    }
++}
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/sparky/SparkyCatalog.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/sparky/SparkyCatalog.java
+new file mode 100644
+index 0000000..a5fca22
+--- /dev/null
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/sparky/SparkyCatalog.java
+@@ -0,0 +1,108 @@
++package net.kdt.pojavlaunch.sparky;
++
++import com.google.gson.*;
++import java.net.URL;
++import javax.net.ssl.HttpsURLConnection;
++import java.io.*;
++import java.nio.charset.StandardCharsets;
++import java.util.*;
++
++public final class SparkyCatalog {
++    private static final String URL_STRING = "https://sparky-project.online/api/public/servers";
++    public static final String EXTRA = "online.sparkyproject.launcher.JAVA_SERVER";
++    public final String name, address;
++
++    private SparkyCatalog(String name, String address) {
++        this.name = name;
++        this.address = address;
++    }
++
++    // QA server chosen by the owner. Never auto-join or change the public catalog.
++    public static List<SparkyCatalog> preview(List<SparkyCatalog> catalog) {
++        List<SparkyCatalog> result = new ArrayList<>();
++        String test = "mc.aicraft.su:25565";
++        result.add(new SparkyCatalog("mc.aicraft.su", test));
++        for (SparkyCatalog row : catalog)
++            if (!test.equals(row.address)) result.add(row);
++        return result;
++    }
++
++    public static List<SparkyCatalog> fetch() throws IOException {
++        HttpsURLConnection http = (HttpsURLConnection)new URL(URL_STRING).openConnection();
++        http.setInstanceFollowRedirects(false);
++        http.setConnectTimeout(5000);
++        http.setReadTimeout(6000);
++        http.setRequestProperty("Accept", "application/json");
++        try {
++            if (http.getResponseCode() != 200) throw new IOException("Catalog unavailable");
++            try (InputStream in = http.getInputStream()) {
++                return read(in);
++            }
++        } finally {
++            http.disconnect();
++        }
++    }
++
++    static List<SparkyCatalog> read(InputStream in) throws IOException {
++        ByteArrayOutputStream data = new ByteArrayOutputStream();
++        byte[] buffer = new byte[8192];
++        for (int n; (n = in.read(buffer)) != -1;) {
++            if (data.size() + n > 1024 * 1024) throw new IOException("Catalog too large");
++            data.write(buffer, 0, n);
++        }
++        JsonArray rows = JsonParser.parseString(new String(data.toByteArray(), StandardCharsets.UTF_8))
++                .getAsJsonObject().getAsJsonArray("servers");
++        if (rows == null) throw new IOException("Missing servers");
++        Map<String,SparkyCatalog> unique = new LinkedHashMap<>();
++        for (JsonElement element : rows) {
++            if (unique.size() >= 500) break;
++            if (!element.isJsonObject()) continue;
++            JsonObject row = element.getAsJsonObject();
++            String host = string(row.get("host")).toLowerCase(Locale.ROOT);
++            JsonElement port = row.get("port");
++            if (port == null || !port.isJsonPrimitive() || !port.getAsJsonPrimitive().isNumber()) continue;
++            String address = host + ":" + port.getAsString();
++            if (!valid(address) || unique.containsKey(address)) continue;
++            String name = string(row.get("name")).replaceAll("[\\p{C}\\p{Zl}\\p{Zp}]", "").trim();
++            if (name.length() == 0 || name.length() > 64) name = host;
++            unique.put(address, new SparkyCatalog(name, address));
++        }
++        return new ArrayList<>(unique.values());
++    }
++
++    private static String string(JsonElement e) {
++        return e != null && e.isJsonPrimitive() && e.getAsJsonPrimitive().isString() ? e.getAsString() : "";
++    }
++
++    static boolean valid(String address) {
++        if (address == null || address.length() > 259) return false;
++        int split = address.indexOf(':');
++        if (split < 1 || split > 253) return false;
++        String port = address.substring(split + 1);
++        if (!port.matches("[1-9][0-9]{0,4}") || Integer.parseInt(port) > 65535) return false;
++        String[] parts = address.substring(0, split).split("\\.", -1);
++        if (parts.length < 2) return false;
++        for (String part : parts)
++            if (!part.matches("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")) return false;
++        if (parts[parts.length-1].matches("[0-9]+")) {
++            if (parts.length != 4) return false;
++            for (String part : parts)
++                if (!part.matches("0|[1-9][0-9]{0,2}") || Integer.parseInt(part) > 255) return false;
++        }
++        return true;
++    }
++
++    public static boolean supported(String version) {
++        return version != null && version.matches("1\\.(20|21)(\\.[0-9]+)?|26\\.[0-9]+(\\.[0-9]+)?");
++    }
++
++    public static String[] arguments(String[] args, String version, String address, boolean online) {
++        if (!online || !supported(version) || !valid(address)) return args;
++        for (String arg : args)
++            if ((arg.startsWith("--quickPlay") && !arg.equals("--quickPlayPath")) || arg.equals("--server") || arg.equals("--demo")) return args;
++        String[] result = Arrays.copyOf(args, args.length + 2);
++        result[args.length] = "--quickPlayMultiplayer";
++        result[args.length+1] = address;
++        return result;
++    }
++}
+diff --git a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/utils/NotificationUtils.java b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/utils/NotificationUtils.java
+index 9fa2c8f..ec76d83 100644
+--- a/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/utils/NotificationUtils.java
++++ b/app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/utils/NotificationUtils.java
+@@ -29,3 +29,4 @@ public class NotificationUtils {
+         PendingIntent pendingIntent = PendingIntent.getActivity(context, pendingIntentCode, actionIntent,
+-                Build.VERSION.SDK_INT >=23 ? PendingIntent.FLAG_IMMUTABLE : 0);
++                (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0) |
++                (pendingIntentCode == PENDINGINTENT_CODE_GAME_START ? PendingIntent.FLAG_UPDATE_CURRENT : 0));
+ 
+diff --git a/app_pojavlauncher/src/main/res/values-ru/sparky.xml b/app_pojavlauncher/src/main/res/values-ru/sparky.xml
+new file mode 100644
+index 0000000..63b71e5
+--- /dev/null
++++ b/app_pojavlauncher/src/main/res/values-ru/sparky.xml
+@@ -0,0 +1,9 @@
++<resources>
++    <string name="sparky_loading">Загрузка серверов Java…</string>
++    <string name="sparky_menu">Меню игры</string>
++    <string name="sparky_error">Каталог недоступен. Можно открыть меню Minecraft.</string>
++    <string name="sparky_empty">Серверов пока нет</string>
++    <string name="sparky_join">Войти</string>
++    <string name="sparky_remove">Убрать ★</string>
++    <string name="sparky_save">В избранное ★</string>
++</resources>
+diff --git a/app_pojavlauncher/src/main/res/values/sparky.xml b/app_pojavlauncher/src/main/res/values/sparky.xml
+new file mode 100644
+index 0000000..a0b7012
+--- /dev/null
++++ b/app_pojavlauncher/src/main/res/values/sparky.xml
+@@ -0,0 +1,9 @@
++<resources>
++    <string name="sparky_loading">Loading Java servers…</string>
++    <string name="sparky_menu">Game menu</string>
++    <string name="sparky_error">Catalog unavailable. You can still start Minecraft.</string>
++    <string name="sparky_empty">No servers available</string>
++    <string name="sparky_join">Join</string>
++    <string name="sparky_remove">Remove ★</string>
++    <string name="sparky_save">Save ★</string>
++</resources>
+diff --git a/app_pojavlauncher/src/main/res/values/strings.xml b/app_pojavlauncher/src/main/res/values/strings.xml
+index 39b7d4b..790b3a2 100644
+--- a/app_pojavlauncher/src/main/res/values/strings.xml
++++ b/app_pojavlauncher/src/main/res/values/strings.xml
+@@ -3,3 +3,3 @@
+     <!-- App name part -->
+-    <string name="app_name" translatable="false">Amethyst</string>
++    <string name="app_name" translatable="false">Sparky Launcher</string>
+ 
+@@ -457,3 +457,3 @@
+     <string name="mg_renderer_summary_computeShaderext">May help with shaderpack glitches. Disable if not needed, can cause crashes.</string>
+-    <string name="app_short_name" translatable="false">Amethyst</string>
++    <string name="app_short_name" translatable="false">Sparky Launcher</string>
+     <string name="demo_versions_supported">Only Vanilla 1.3.1 and above are supported on demo accounts</string>
+diff --git a/qa/CatalogTest.java b/qa/CatalogTest.java
+new file mode 100644
+index 0000000..8881f1a
+--- /dev/null
++++ b/qa/CatalogTest.java
+@@ -0,0 +1,44 @@
++package net.kdt.pojavlaunch.sparky;
++
++import java.io.*;
++import java.util.*;
++import java.nio.charset.StandardCharsets;
++
++public class CatalogTest {
++    public static void main(String[] args) throws Exception {
++        String target = "mc.aicraft.su:25565";
++        String[] base = {"--version", "1.21.11"};
++        String[] result = SparkyCatalog.arguments(base, "1.21.11", target, true);
++        assert result.length == 4 && result[2].equals("--quickPlayMultiplayer") && result[3].equals(target);
++        assert SparkyCatalog.arguments(base,"1.21.11",target,false) == base;
++        assert SparkyCatalog.arguments(result,"1.21.11",target,true) == result;
++        String[] path = {"--quickPlayPath", "local.json"};
++        assert SparkyCatalog.arguments(path, "1.21.11", target, true).length == 4;
++        for (String flag : Arrays.asList("--quickPlayRealms","--quickPlaySingleplayer","--server","--demo")) {
++            String[] previous = {flag};
++            assert SparkyCatalog.arguments(previous, "1.21.11", target, true) == previous;
++        }
++        assert SparkyCatalog.arguments(base,"1.19.4",target,true) == base;
++        assert SparkyCatalog.arguments(base,"1.21.11",null,true) == base;
++        for (String bad : Arrays.asList("-arg.ru:25565","host:65536","a.b:0","a.b:65536","a.b:19132 --version x",
++                "a..b:25565","127.0.0.999:1","https://a.b:123","a.b:3:4","a.b:1\n","a.b:1;rm"))
++            assert !SparkyCatalog.valid(bad) : bad;
++        String row = "{\"host\":\"MC.AICRAFT.SU\",\"port\":25565}";
++        String data = "{\"servers\":["+row+","+row+",null,{\"host\":\"a.b\",\"port\":0}]}";
++        List<SparkyCatalog> list = SparkyCatalog.read(new ByteArrayInputStream(data.getBytes(StandardCharsets.UTF_8)));
++        assert list.size() == 1 && list.get(0).address.equals(target);
++        assert SparkyCatalog.preview(list).size() == 1;
++        assert SparkyCatalog.preview(Collections.emptyList()).get(0).address.equals(target);
++        try {
++            SparkyCatalog.read(new ByteArrayInputStream(new byte[1048577]));
++            throw new AssertionError("oversized catalog");
++        } catch (IOException expected) {}
++        System.out.println("Catalog and launch tests passed");
++        if (args.length > 0) {
++            List<SparkyCatalog> live = SparkyCatalog.fetch();
++            assert live.size() > 0;
++            assert SparkyCatalog.preview(live).get(0).address.equals(target);
++            System.out.println("Live rows: " + live.size() + ", QA: " + target);
++        }
++    }
++}
+diff --git a/qa/README.md b/qa/README.md
+new file mode 100644
+index 0000000..2a8526b
+--- /dev/null
++++ b/qa/README.md
+@@ -0,0 +1,6 @@
++# Sparky Launcher Android — local prototype
++Based on [Amethyst](https://github.com/AngelAuraMC/Amethyst-Android/tree/9423d6054115767b56de7ed0b83ed18fc1eba3c2) (LGPL-3.0, see LICENSE). Changes by Sparky Project. No game files included. Use upstream sources recursively at this revision and apply sparky.patch before building. Do not distribute production packages until branding, authentication registration, third-party notices and runtime licenses are verified.
++
++QA flow: sign in with a Microsoft account owning Java Edition. Select vanilla 1.21.11 and Play. Confirm mc.aicraft.su:25565, check Java 21 download, touch controls and actual server entry. Repeat with favorite toggled. Test cancel, normal game menu and unavailable catalog. QA target is local to debug and is never added to public monitoring. Other addresses come from /api/public/servers. Check installed package online.sparkyproject.launcher.debug. No Bedrock APK required.
++
++Only 1.20.x, 1.21.x and 26.x numeric versions are candidates for Quick Play. This is not a compatibility guarantee. No Sparky ID, social sync or automatic updates in this prototype. No release signing. Run qa/CatalogTest.java with assertions enabled and bundled Gson. Pass live for read-only catalog test.

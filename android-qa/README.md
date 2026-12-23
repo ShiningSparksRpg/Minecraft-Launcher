@@ -1,0 +1,6 @@
+# Sparky Launcher Android — local prototype
+Based on [Amethyst](https://github.com/AngelAuraMC/Amethyst-Android/tree/9423d6054115767b56de7ed0b83ed18fc1eba3c2) (LGPL-3.0, see LICENSE). Changes by Sparky Project. No game files included. Use upstream sources recursively at this revision and apply sparky.patch before building. Do not distribute production packages until branding, authentication registration, third-party notices and runtime licenses are verified.
+
+QA flow: sign in with a Microsoft account owning Java Edition. Select vanilla 1.21.11 and Play. Confirm mc.aicraft.su:25565, check Java 21 download, touch controls and actual server entry. Repeat with favorite toggled. Test cancel, normal game menu and unavailable catalog. QA target is local to debug and is never added to public monitoring. Other addresses come from /api/public/servers. Check installed package online.sparkyproject.launcher.debug. No Bedrock APK required.
+
+Only 1.20.x, 1.21.x and 26.x numeric versions are candidates for Quick Play. This is not a compatibility guarantee. No Sparky ID, social sync or automatic updates in this prototype. No release signing. Run qa/CatalogTest.java with assertions enabled and bundled Gson. Pass live for read-only catalog test.
