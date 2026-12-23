@@ -22,7 +22,7 @@ BLUE = "#176ba5"
 NAV = (
     ("home", "Главная", "home"), ("play", "Играть", "play"),
     ("accounts", "Библиотека", "library"), ("addons", "Моды и сборки", "filter"),
-    ("visual", "Sparky Visual", "eye"), ("friends", "Друзья", "friends"),
+    ("friends", "Друзья", "friends"),
     ("match", "Знакомства", "heart"), ("servers", "Серверы", "monitoring"),
     ("market", "Магазин", "market"), ("achievements", "Достижения", "adventures"),
     ("ai", "Sparky AI", "ai"), ("settings", "Настройки", "settings"),
@@ -72,6 +72,8 @@ class DesktopShell:
         app.workspace.grid_columnconfigure(0, weight=1)
         app.page_title = label(app.workspace, "Главная", 30, True)
         app.page_title.grid(row=0, column=0, sticky="w", padx=40, pady=(23, 16))
+        self.update_button = button(app.workspace, f"Проверить обновления · {APP_VERSION}",
+                                    lambda: app._check_launcher_updates(manual=True), "download", outline=True)
         app.content = ctk.CTkFrame(app.workspace, fg_color="transparent")
         app.content.grid(row=1, column=0, sticky="nsew", padx=40, pady=(0, 10))
         self.home = ctk.CTkFrame(app.content, fg_color="transparent")
@@ -212,6 +214,8 @@ class DesktopShell:
         if self.compact == compact:
             return
         self.compact = compact
+        if self.current == "home":
+            self.update_button.grid(row=0, column=0, sticky="e", padx=22 if compact else 40)
         self.app.content.grid_configure(padx=22 if compact else 40)
         self.app.page_title.grid_configure(padx=22 if compact else 40, pady=(12, 9) if compact else (23, 16))
         self.hero.configure(height=148 if compact else 205)
@@ -229,8 +233,6 @@ class DesktopShell:
         self.social = social
         app = self.app
         app._page_frames["home"] = self.home
-        button(app.tab_settings, f"Проверить обновления · {APP_VERSION}", lambda: app._check_launcher_updates(manual=True),
-               "download", outline=True).pack(pady=12)
 
     def switch_theme(self):
         mode = "dark" if ctk.get_appearance_mode() == "Light" else "light"
@@ -285,6 +287,7 @@ class DesktopShell:
                       messages="Сообщения", notifications="Уведомления", support="Помощь",
                       server="Сервер", friends="Друзья")
         titles.update({k: title for k, title, _ in NAV if k != "home"})
+        self.update_button.grid_remove()
         app.page_title.configure(text=titles.get(name, "Sparky Project"))
         for key, nav in app._nav_buttons.items():
             nav.configure(fg_color=SOFT if key == name else "transparent",
@@ -320,8 +323,6 @@ class DesktopShell:
             return
         if name in self.app._page_frames:
             self.app.show_tab(name)
-        elif name == "visual":
-            self.app.profile_tabs.preview_ice_pack()
         else:
             self.web(name)
 
@@ -339,6 +340,10 @@ class DesktopShell:
         for key, nav in app._nav_buttons.items():
             nav.configure(fg_color=SOFT if key == name else "transparent",
                           text_color=ACTION if key == name else INK)
+        if name == "home":
+            self.update_button.grid(row=0, column=0, sticky="e", padx=22 if self.compact else 40)
+        else:
+            self.update_button.grid_remove()
         app.page_title.configure(text=next(title for key, title, _ in NAV if key == name))
         if name == "play":
             self.footer.grid_remove()
@@ -388,4 +393,3 @@ class DesktopShell:
                 count = sum(1 for item in entries if item.get("connected_at") and item.get("address"))
                 self.cards[3].configure(text=f"Подтверждённых подключений · {count}" if count else
                                         "Здесь появится история ваших запусков.")
-

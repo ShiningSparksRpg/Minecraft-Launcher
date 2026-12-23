@@ -508,14 +508,7 @@ class MainAndAddonsTabs:
         self.profile_choice.configure(state="disabled")
         self.server_choice.configure(state="disabled")
         self.update_progress(0)
-        def show_friends():
-            if not self.app._closing and self._launching:
-                self.app.deiconify()
-                self.app.lift()
-                self.app.show_tab("friends")
-
-        callbacks = {"setStatus": self.update_status, "setProgress": self.update_progress, "setMax": self.set_max_progress,
-                     "openFriends": lambda: self.app.dispatch_ui(show_friends)}
+        callbacks = {"setStatus": self.update_status, "setProgress": self.update_progress, "setMax": self.set_max_progress}
         try:
             threading.Thread(
                 target=run_minecraft,
@@ -1018,5 +1011,4 @@ class MainAndAddonsTabs:
             ctk.CTkLabel(self.versions_list, text="Установленные версии не найдены").pack(pady=12)
         for item in versions:
             ctk.CTkLabel(self.versions_list, text=f"{item['id']}  ·  {item['type']}", anchor="w").pack(fill="x", padx=10, pady=5)
-
 
