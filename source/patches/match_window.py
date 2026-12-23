@@ -31,12 +31,17 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def log_request(self, code="-", size="-"):
+        audit = getattr(self.server.window, "qa_log", None)
+        if audit is not None and self.path in ("/launch", "/match.html", "/match-bootstrap.js"):
+            audit.append((self.path, code, self.headers.get("Origin") == "http://" + self.server.window.host))
+
     def reply(self, status, value, mime="application/json"):
         body = value if isinstance(value, bytes) else json.dumps(value).encode()
         self.send_response(status)
         self.send_header("Content-Type", mime)
         self.send_header("Cache-Control", "no-store")
-        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Referrer-Policy", "same-origin")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
         self.send_header("Content-Length", str(len(body)))

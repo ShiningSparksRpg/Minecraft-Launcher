@@ -28,12 +28,13 @@ def check():
             root.update()
             time.sleep(.01)
         if not done() and sys.platform == "darwin":
-            print("WebKit load", surface.native.isLoading(), surface.native.estimatedProgress(), "ready", surface.delegate.ready(), "ticket redeemed", window.ticket is None, flush=True)
+            print("WebKit load", surface.native.isLoading(), surface.native.estimatedProgress(), "ready", surface.delegate.ready(), "ticket redeemed", window.ticket is None, window.qa_log, flush=True)
         assert done(), "Embedded view timed out"
 
     try:
         for mode in ("light", "dark"):
             window = MatchWindow(social, mode)
+            window.qa_log = []
             loaded = []
             if sys.platform != "darwin":
                 connection = surface.view.loadFinished.connect(loaded.append)
