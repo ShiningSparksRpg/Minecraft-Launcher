@@ -1,0 +1,156 @@
+"""Launcher-owned, transient web surface. No JavaScript bridge or shared browser profile."""
+import re
+import os
+import sys
+import webbrowser
+from urllib.parse import urlsplit
+
+
+
+def allowed(url, local=""):
+    if not isinstance(url, str) or any(ord(c) <= 32 or c == "\\" for c in url):
+        return False
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return False
+    return (parts.scheme == "https" and parts.netloc == "sparky-project.online") or bool(
+        re.fullmatch(r"127\.0\.0\.1:[1-9][0-9]{0,4}", local)
+        and parts.scheme == "http" and parts.netloc == local and parts.path == "/match.html")
+
+
+class Surface:
+    def __init__(self, host):
+        if sys.platform.startswith("linux"):
+            os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+        from PySide6.QtCore import Qt, QUrl, QCoreApplication, QEvent
+        from PySide6.QtGui import QWindow
+        from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings, QWebEngineScript
+        from PySide6.QtWebEngineWidgets import QWebEngineView
+        from PySide6.QtWidgets import QApplication
+        self.host = host
+        self.local = ""
+        self.timer = None
+        self.qt = QApplication.instance() or QApplication(["SparkyLauncher"])
+        self.qt.setQuitOnLastWindowClosed(False)
+        self.flush = lambda: QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        self.url = QUrl
+        self.script = QWebEngineScript
+        self.view = QWebEngineView()
+        self.view.setWindowFlags(Qt.WindowType.FramelessWindowHint)
+        self.view.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.profile = QWebEngineProfile(self.view)
+        self.profile.downloadRequested.connect(lambda download: download.cancel())
+        surface = self
+
+        class Page(QWebEnginePage):
+            def acceptNavigationRequest(self, url, kind, main):
+                return allowed(url.toString(), surface.local)
+
+            def chooseFiles(self, *args):
+                return []
+
+            def javaScriptConsoleMessage(self, *args):
+                pass
+
+        self.page = Page(self.profile, self.profile)
+        self.view.setPage(self.page)
+        self.page.newWindowRequested.connect(self.popup)
+        self.page.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, False)
+        host.update_idletasks()
+        self.view.show()
+        self.attach()
+        self.tick()
+
+    def attach(self):
+        self.handle = self.view.windowHandle()
+        host = self.host
+        if sys.platform == "win32":
+            import ctypes
+            from ctypes.wintypes import HWND
+            user = ctypes.windll.user32
+            hwnd = HWND(int(self.view.winId()))
+            if user.GetParent(hwnd) == host.winfo_id():
+                return
+            style = user.GetWindowLongW(hwnd, -16)
+            user.SetWindowLongW(hwnd, -16, (style & 0x7fffffff) | 0x40000000)
+            user.SetParent(hwnd, HWND(host.winfo_id()))
+            if user.GetParent(hwnd) != host.winfo_id():
+                raise RuntimeError("Cannot embed web surface")
+            user.MoveWindow(hwnd, 0, 0, host.winfo_width(), host.winfo_height(), True)
+        elif sys.platform == "darwin":
+            import objc
+            from AppKit import NSApp
+            top = host.winfo_toplevel()
+            windows = [w for w in NSApp().windows() if w.title() == top.title() and w.isVisible()]
+            if len(windows) != 1:
+                raise RuntimeError("Cannot identify launcher window")
+            self.container = windows[0].contentView()
+            self.native = objc.objc_object(c_void_p=int(self.view.winId()))
+            self.container.addSubview_(self.native)
+        else:
+            self.container = QWindow.fromWinId(host.winfo_id())
+            if not self.container:
+                raise RuntimeError("Native embedding unavailable")
+            self.handle.setParent(self.container)
+
+    def popup(self, request):
+        target = request.requestedUrl()
+        if request.isUserInitiated() and re.fullmatch(r"https://t\.me/SparkyProject_bot/sparkyid\?startapp=[A-Za-z0-9_-]{1,512}", target.toString()):
+            webbrowser.open(target.toString())
+        elif request.isUserInitiated() and allowed(target.toString(), self.local):
+            self.view.load(target)
+
+    def resize(self, event=None):
+        h = self.host
+        ratio = self.view.devicePixelRatioF() if sys.platform == "win32" else 1
+        w, height = round(h.winfo_width()/ratio), round(h.winfo_height()/ratio)
+        self.view.resize(w, height)
+        if sys.platform == "darwin":
+            top = h.winfo_toplevel()
+            x, y = h.winfo_rootx()-top.winfo_rootx(), h.winfo_rooty()-top.winfo_rooty()
+            if not self.container.isFlipped():
+                y = self.container.bounds().size.height - y - height
+            self.native.setFrame_(((x, y), (w, height)))
+        else:
+            self.view.windowHandle().setGeometry(0, 0, w, height)
+
+    def tick(self):
+        self.qt.processEvents()
+        self.flush()
+        if sys.platform == "win32" and self.view.isVisible():
+            self.attach()
+        elif sys.platform.startswith("linux") and self.view.isVisible() and self.view.windowHandle().parent() != self.container:
+            self.handle = self.view.windowHandle()
+            self.handle.setParent(self.container)
+            self.resize()
+        self.timer = self.host.after(16 if self.view.isVisible() else 120, self.tick)
+
+    def theme(self, dark):
+        code = "localStorage.setItem('sparky-theme','" + ("dark" if dark else "light") + "')"
+        script = self.script()
+        script.setInjectionPoint(self.script.InjectionPoint.DocumentCreation)
+        script.setSourceCode(code)
+        self.page.scripts().clear()
+        self.page.scripts().insert(script)
+
+    def load(self, url, local, dark):
+        if not allowed(url, local):
+            raise ValueError("Invalid launcher destination")
+        self.local = local
+        self.theme(dark)
+        self.view.show()
+        self.resize()
+        self.view.load(self.url(url))
+
+    def close(self):
+        self.host.after_cancel(self.timer)
+        self.view.stop()
+        self.view.hide()
+        if sys.platform == "darwin":
+            self.native.removeFromSuperview()
+        self.page.deleteLater()
+        self.flush()
+        self.view.deleteLater()
+        self.flush()
+

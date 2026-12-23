@@ -39,6 +39,6 @@ def test_macos_package_detaches_on_check_failure(tmp_path, monkeypatch, arch, ex
     with patch.object(native.sys, "platform", "darwin"), patch.object(native, "run", check), patch.object(Path, "symlink_to"):
         with pytest.raises(RuntimeError, match="failed smoke test"):
             native.package("macos-"+arch, tmp_path)
-    assert any(cmd[0]=='lipo' and __import__('pathlib').Path(cmd[1]).as_posix().endswith('/Contents/MacOS/SparkyLauncher') and cmd[2:]==('-verify_arch',expected) for cmd in commands)
+    assert any(cmd[0]=='lipo' and Path(cmd[1]).as_posix().endswith('/Contents/MacOS/SparkyLauncher') and cmd[2:]==('-verify_arch',expected) for cmd in commands)
     assert commands[-1]==('hdiutil','detach',tmp_path/'mounted')
 

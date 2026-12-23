@@ -47,7 +47,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-tk libsecret-1-0 xvfb xauth desktop-file-utils
+          sudo apt-get install -y python3-tk libsecret-1-0 xvfb xauth desktop-file-utils libxcb-cursor0 libxkbcommon-x11-0 libnss3 libxcomposite1 libxdamage1 libxrandr2 libgbm1 libasound2 libxtst6 libgl1 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-xinerama0 libxcb-image0 libxcb-render-util0
 
       - name: Install Python dependencies
         run: |
@@ -110,6 +110,7 @@ jobs:
             binary=dist/SparkyLauncher/SparkyLauncher
             file "$binary" | grep -q 'x86-64'
             xvfb-run -a "$binary" --qa-match
+            timeout 60 xvfb-run -a "$binary" --qa-surface
           else
             binary=dist/SparkyLauncher.app/Contents/MacOS/SparkyLauncher
             case "${{ matrix.target }}" in
@@ -117,6 +118,7 @@ jobs:
               macos-x64) lipo "$binary" -verify_arch x86_64 ;;
             esac
             "$binary" --qa-match
+            "$binary" --qa-surface
           fi
 
       - name: Package and test the extracted application
