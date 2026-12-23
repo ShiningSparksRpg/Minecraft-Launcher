@@ -40,7 +40,7 @@ Section: games
 Priority: optional
 Maintainer: Sparky Project
 Homepage: https://sparky-project.online/
-Depends: libc6 (>= 2.35), libx11-6, libxext6, libxft2, libxrender1, libsecret-1-0, xdg-utils, libxcb-cursor0, libxkbcommon-x11-0, libnss3, libxcomposite1, libxdamage1, libxrandr2, libgbm1, libasound2, libxtst6, libgl1
+Depends: libc6 (>= 2.35), libx11-6, libxext6, libxft2, libxrender1, libsecret-1-0, xdg-utils, libxcb-cursor0, libxkbcommon-x11-0, libnss3, libxcomposite1, libxdamage1, libxrandr2, libgbm1, libasound2, libxtst6, libgl1, libegl1, libva-drm2, libva2, libpulse0, libx11-xcb1, libxcb-icccm4, libxcb-keysyms1, libxcb-image0, libxcb-render-util0, libxcb-shape0, libxss1, libatk-bridge2.0-0, libcups2
 Description: Sparky Launcher for Minecraft Java Edition
 """, encoding='utf8', newline='\n')
     return desktop

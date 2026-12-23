@@ -128,6 +128,21 @@ class Surface:
 
     def theme(self, dark):
         code = "localStorage.setItem('sparky-theme','" + ("dark" if dark else "light") + "')"
+        code += """;document.addEventListener('DOMContentLoaded',()=>{
+          const css=document.createElement('style');
+          css.textContent=`
+          .sp3-header,.d31-rail,.sp3-mobile-destinations,.sp3-mobile-nav-space{display:none!important}
+          html body.design-v31{padding:0!important;margin:0!important}
+          html body.match-page main{padding:0!important;margin:0 auto!important;width:100%!important}
+          html body.match-page .match-hub{margin:0 auto!important;padding:0!important;width:min(100%,760px)!important;background:none!important;border:none!important}
+          html body.match-page .match-hub h1{font-size:clamp(17px,4vh,24px)!important;margin:0 0 2vh!important}
+          html body.match-page .match-hub nav{gap:clamp(5px,1.8vh,14px)!important}
+          html body.match-page .match-hub nav a{padding:2px!important;min-height:clamp(64px,28vh,139px)!important;gap:1vh!important;border:1px solid var(--line)!important;border-radius:12px!important;font-size:clamp(12px,3.8vh,17px)!important;background:var(--hub)!important}
+          html body.match-page .match-hub nav svg{width:clamp(20px,8vh,37px)!important;height:clamp(20px,8vh,37px)!important}
+          html body.match-page .match-hub nav span{min-height:0!important}
+          `;
+          document.head.append(css);
+        },{once:true})"""
         script = self.script()
         script.setInjectionPoint(self.script.InjectionPoint.DocumentCreation)
         script.setSourceCode(code)
