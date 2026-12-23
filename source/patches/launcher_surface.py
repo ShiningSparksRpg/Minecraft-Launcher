@@ -241,6 +241,14 @@ def mac_delegate():
     except objc.nosuchclass_error:
         pass
 
+    # WebKit's optional delegate method needs explicit block metadata on PyObjC.
+    objc.registerMetaDataForSelector(
+        b"NSObject", b"webView:decidePolicyForNavigationAction:decisionHandler:",
+        {"arguments": {4: {"type": b"@?", "callable": {
+            "retval": {"type": b"v"},
+            "arguments": {0: {"type": b"^v"}, 1: {"type": objc._C_NSInteger}},
+        }}}},
+    )
     class SparkyNavigationDelegate(NSObject, protocols=[objc.protocolNamed("WKNavigationDelegate")]):
         def webView_decidePolicyForNavigationAction_decisionHandler_(self, view, action, decide):
             url = str(action.request().URL().absoluteString())
