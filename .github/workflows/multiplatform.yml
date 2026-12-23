@@ -65,10 +65,6 @@ jobs:
         if: runner.os == 'Linux'
         run: xvfb-run -a python -m pytest tests --ignore=tests/test_publisher.py -q --tb=short
 
-      - name: macOS tests
-        if: runner.os == 'macOS'
-        run: TMPDIR="$(cd "$TMPDIR" && pwd -P)" python -m pytest tests --ignore=tests/test_publisher.py -q --tb=short
-
       - name: Check Linux window before freezing
         if: runner.os == 'Linux'
         run: timeout 60 xvfb-run -a python main.py --qa-surface
@@ -78,6 +74,10 @@ jobs:
         run: |
           clang -dynamiclib -fobjc-arc -framework WebKit -framework AppKit tools/SparkyNavigation.m -o SparkyNavigation.dylib
           python main.py --qa-surface
+
+      - name: macOS tests
+        if: runner.os == 'macOS'
+        run: TMPDIR="$(cd "$TMPDIR" && pwd -P)" python -m pytest tests --ignore=tests/test_publisher.py -q --tb=short
 
       - name: Build application
         shell: bash

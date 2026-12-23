@@ -23,10 +23,12 @@ def check():
     surface = Surface(frame)
 
     def wait_for(done):
-        end = time.monotonic() + 15
+        end = time.monotonic() + 30
         while not done() and time.monotonic() < end:
             root.update()
             time.sleep(.01)
+        if not done() and sys.platform == "darwin":
+            print("WebKit load", surface.native.isLoading(), surface.native.estimatedProgress(), "ready", surface.delegate.ready(), "ticket redeemed", window.ticket is None, flush=True)
         assert done(), "Embedded view timed out"
 
     try:

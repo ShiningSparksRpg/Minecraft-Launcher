@@ -34,5 +34,8 @@
 - (void)webView:(WKWebView *)view didFinishNavigation:(WKNavigation *)navigation {
     self.ready = YES;
 }
+- (void)webView:(WKWebView *)view didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    NSLog(@"Sparky web navigation failed: %@ %ld",error.domain,(long)error.code);
+}
 @end
 

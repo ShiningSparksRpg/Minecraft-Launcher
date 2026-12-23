@@ -193,6 +193,13 @@ class MacSurface:
         self.native.setNavigationDelegate_(self.delegate)
         self.container.addSubview_(self.native)
         self.resize()
+        self.timer = host.after(20, self.pump)
+
+    def pump(self):
+        # Tk update() does not drain all WKWebView run-loop sources.
+        from Foundation import NSRunLoop, NSDate, NSDefaultRunLoopMode
+        NSRunLoop.currentRunLoop().runMode_beforeDate_(NSDefaultRunLoopMode, NSDate.dateWithTimeIntervalSinceNow_(0.001))
+        self.timer = self.host.after(20, self.pump)
 
     def resize(self, event=None):
         h = self.host
@@ -226,6 +233,7 @@ class MacSurface:
         self.native.reload()
 
     def close(self):
+        self.host.after_cancel(self.timer)
         self.native.setNavigationDelegate_(None)
         self.native.stopLoading()
         self.native.removeFromSuperview()
