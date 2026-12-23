@@ -36,7 +36,7 @@ jobs:
           git apply --check ../android-qa/sparky.patch
           git apply ../android-qa/sparky.patch
           jar=app_pojavlauncher/libs/gson-2.8.6.jar
-          javac --release 8 -encoding UTF-8 -cp "$jar" -d ../classes app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/sparky/SparkyCatalog.java qa/CatalogTest.java
+          javac --release 8 -encoding UTF-8 -cp "$jar" -d ../classes app_pojavlauncher/src/main/java/net/kdt/pojavlaunch/sparky/{SparkyCatalog,Java21Archive}.java qa/CatalogTest.java
           java -ea -cp "$jar:../classes" net.kdt.pojavlaunch.sparky.CatalogTest
       - name: Fetch and verify upstream Java runtime
         env:
