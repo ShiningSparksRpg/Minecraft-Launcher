@@ -24,7 +24,6 @@ class Surface:
         if sys.platform.startswith("linux"):
             os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
         from PySide6.QtCore import Qt, QUrl, QCoreApplication, QEvent
-        from PySide6.QtGui import QWindow
         from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings, QWebEngineScript
         from PySide6.QtWebEngineWidgets import QWebEngineView
         from PySide6.QtWidgets import QApplication
@@ -89,6 +88,7 @@ class Surface:
             self.native = objc.objc_object(c_void_p=int(self.view.winId()))
             self.container.addSubview_(self.native)
         else:
+            from PySide6.QtGui import QWindow
             self.container = QWindow.fromWinId(host.winfo_id())
             if not self.container:
                 raise RuntimeError("Native embedding unavailable")
@@ -129,6 +129,13 @@ class Surface:
     def theme(self, dark):
         code = "localStorage.setItem('sparky-theme','" + ("dark" if dark else "light") + "')"
         code += """;document.addEventListener('DOMContentLoaded',()=>{
+          if(location.pathname==='/project-telegram-login.html'){
+            const hide=()=>document.querySelectorAll('.sp3-header,.d31-rail,.sp3-mobile-destinations,.sp3-mobile-nav-space')
+              .forEach(el=>el.style.setProperty('display','none','important'));
+            hide();
+            new MutationObserver(hide).observe(document.body,{childList:true});
+            return;
+          }
           const css=document.createElement('style');
           css.textContent=`
           .sp3-header,.d31-rail,.sp3-mobile-destinations,.sp3-mobile-nav-space{display:none!important}
