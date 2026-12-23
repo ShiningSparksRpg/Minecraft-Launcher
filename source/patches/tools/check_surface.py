@@ -33,7 +33,10 @@ def check():
         for mode in ("light", "dark"):
             window = MatchWindow(social, mode)
             loaded = []
-            connection = surface.view.loadFinished.connect(loaded.append)
+            if sys.platform == "darwin":
+                surface.loaded = loaded
+            else:
+                connection = surface.view.loadFinished.connect(loaded.append)
             try:
                 def show(url):
                     surface.load(url, window.host, mode == "dark")
@@ -43,7 +46,11 @@ def check():
                     wait_for(lambda: loaded and window.ticket is None)
                     assert loaded[-1]
                     menu = []
-                    surface.page.runJavaScript("document.querySelectorAll('.match-hub nav a').length", 0, menu.append)
+                    query = "document.querySelectorAll('.match-hub nav a').length"
+                    if sys.platform == "darwin":
+                        surface.native.evaluateJavaScript_completionHandler_(query, lambda value, error: menu.append(value))
+                    else:
+                        surface.page.runJavaScript(query, 0, menu.append)
                     wait_for(lambda: menu)
                     assert menu[0] >= 9
                     if sys.platform == "win32":
@@ -58,7 +65,8 @@ def check():
                     root.update()
             finally:
                 window.stop.set()
-                surface.view.loadFinished.disconnect(connection)
+                if sys.platform != "darwin":
+                    surface.view.loadFinished.disconnect(connection)
     finally:
         surface.close()
         root.destroy()

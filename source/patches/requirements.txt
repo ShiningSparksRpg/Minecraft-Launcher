@@ -7,6 +7,6 @@ mcstatus
 beautifulsoup4
 keyring>=25.6.0
 cryptography>=44.0.0
-PySide6>=6.9,<7
-pyobjc-framework-Cocoa>=10; sys_platform == "darwin"
+PySide6>=6.9,<7; sys_platform != "darwin"
+pyobjc-framework-WebKit>=10; sys_platform == "darwin"
 
