@@ -42,6 +42,7 @@ jobs:
         run: |
           echo 'e8767b8bbc99976427629433f1f36e7d3deff74951b0a532bbac4466bcdb2a34  source/native-qa.zip' | shasum -a 256 -c -
           python -m zipfile -e source/native-qa.zip .
+          cp -R source/patches/. .
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -112,8 +113,8 @@ jobs:
           else
             binary=dist/SparkyLauncher.app/Contents/MacOS/SparkyLauncher
             case "${{ matrix.target }}" in
-              macos-arm64) lipo -verify_arch arm64 "$binary" ;;
-              macos-x64) lipo -verify_arch x86_64 "$binary" ;;
+              macos-arm64) lipo "$binary" -verify_arch arm64 ;;
+              macos-x64) lipo "$binary" -verify_arch x86_64 ;;
             esac
             "$binary" --qa-match
           fi
