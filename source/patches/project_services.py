@@ -39,4 +39,3 @@ def open_from_arguments(args: list[str], open_page) -> int:
     except ValueError as exc:
         parser.error(str(exc))
     return 0 if open_page(target, options.service) else 1
-

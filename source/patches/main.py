@@ -427,6 +427,13 @@ if __name__ == "__main__":
         from tools.check_surface import check
         check()
         raise SystemExit(0)
+    if "--qa-voice" in sys.argv:
+        try:
+            from tools.check_voice import run
+            run()
+        except Exception:
+            raise SystemExit(1)
+        raise SystemExit(0)
     if "--qa-match" in sys.argv:
         # Exercise TLS and bundled imports without sending a network request.
         import ssl

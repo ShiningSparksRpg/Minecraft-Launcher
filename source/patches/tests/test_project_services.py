@@ -26,4 +26,3 @@ class ProjectServicesTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 project_url("server", value)
         self.assertEqual(project_url("server", 1), "https://sparky-project.online/server/1")
-

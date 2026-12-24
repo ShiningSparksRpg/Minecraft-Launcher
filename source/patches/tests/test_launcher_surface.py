@@ -12,4 +12,3 @@ def test_services_in_workspace():
                    "file:///etc/hosts", "javascript:void(0)", "http://127.0.0.1:23457/match.html",
                    "http://" + host + "/launch", "https://[", "https://sparky-project.online:443"]:
         assert not allowed(target, host)
-

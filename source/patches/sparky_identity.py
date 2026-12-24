@@ -87,10 +87,11 @@ class SparkyID:
             if self.account is None:
                 self.close()
 
-    def _request(self, method, path, **kwargs):
+    def _request(self, method, path, *, timeout=(4, 10), response_decoder=None, **kwargs):
+        response = None
         try:
             response = self.http.request(method, ORIGIN + path, allow_redirects=False,
-                                         timeout=(4, 10), **kwargs)
+                                         timeout=timeout, **kwargs)
             if response.status_code == 401:
                 if self.saved:
                     try:
@@ -99,6 +100,10 @@ class SparkyID:
                         pass
                 self.close()
                 raise SessionEnded("Сеанс завершён. Войдите в Sparky ID ещё раз.")
+            if response.status_code == 404 and path.startswith("/api/project/chats/"):
+                error = ProjectError("Чат недоступен. Обновите список переписок.")
+                error.status = response.status_code
+                raise error
             if response.status_code in (403, 409):
                 error = ProjectError("Действие недоступно. Проверьте права или обновите список.")
                 error.status = response.status_code
@@ -108,10 +113,20 @@ class SparkyID:
                 error.status = 429
                 raise error
             if not 200 <= response.status_code < 300:
-                raise ProjectError("Сервис временно недоступен. Повторите позже.")
-            data = response.json()
-        except (requests.RequestException, ValueError):
-            raise ProjectError("Не удалось связаться со Sparky Project.") from None
+                error = ProjectError("Сервис временно недоступен. Повторите позже.")
+                error.status = response.status_code
+                raise error
+            data = response_decoder(response) if response_decoder else response.json()
+        except (requests.RequestException, ValueError) as exc:
+            error = ProjectError("Не удалось связаться со Sparky Project.")
+            # Give opt-in callers a classification only, never raw request details.
+            error.interrupted = (isinstance(exc, (requests.Timeout, requests.ConnectionError,
+                                                   requests.exceptions.ChunkedEncodingError))
+                                 and not isinstance(exc, requests.exceptions.SSLError))
+            raise error from None
+        finally:
+            if kwargs.get("stream") and response is not None:
+                response.close()
         if not isinstance(data, dict) or data.get("success") is not True:
             raise ProjectError("Не удалось подтвердить ответ Sparky Project.")
         return data
@@ -306,11 +321,15 @@ class SparkyID:
         if person.relationship != "accepted" or person.account.id == self.account.id:
             raise ProjectError("Для переписки нужна подтверждённая дружба.")
         data = self._request("POST", "/api/project/chats",
-                             json={"kind": "direct", "usernames": [person.account.username]})
+                             json={"kind": "direct", "usernames": [person.account.username],
+                                   "expectedUserIds": [person.account.id]})
         room = data.get("id")
         if not isinstance(room, str) or not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", room):
             raise ProjectError("Не удалось открыть разговор.")
-        return ORIGIN + "/chats.html?room=" + room
+        state = data.get("state", "active")
+        if state not in ("active", "pending"):
+            raise ProjectError("Чат недоступен.")
+        return room, state
 
     def wallet(self):
         self._require_account()

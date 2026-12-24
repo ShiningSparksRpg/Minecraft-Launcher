@@ -5,6 +5,8 @@ import webbrowser
 
 import customtkinter as ctk
 
+from desktop_groups import GroupList
+from desktop_rooms import RoomList
 from desktop_shell import ACTION, BG, INK, LINE, MUTED, PANEL, SOFT, button, font, label
 from sparky_identity import ProjectError, SessionEnded, SparkyID
 
@@ -28,8 +30,10 @@ class DesktopFriends:
         self.page = page
         controls = ctk.CTkFrame(page, fg_color="transparent")
         controls.pack(fill="x", padx=18, pady=(16, 8))
+        self.groups = GroupList(self)
+        self.rooms = RoomList(self)
         self.buttons = {}
-        for key, name in (("friends", "Мои друзья"), ("incoming", "Заявки"), ("search", "Найти")):
+        for key, name in (("friends", "Мои друзья"), ("incoming", "Заявки"), ("groups", "Группы"), ("search", "Найти")):
             btn = button(controls, name, lambda view=key: self.select(view), border_spacing=9)
             btn.pack(side="left", padx=(0, 5))
             self.buttons[key] = btn
@@ -41,7 +45,10 @@ class DesktopFriends:
                                    fg_color=BG, text_color=INK, placeholder_text_color=MUTED, height=39,
                                    border_color=LINE, border_width=1, font=font(14))
         self.search.pack(fill="x", padx=18)
-        self.search.bind("<Return>", lambda e: self.find(self.search.get()))
+        self.search.bind("<Return>", lambda e: self.rooms.render() if self.view == "rooms" else
+                         self.groups.render() if self.view == "groups" else self.find(self.search.get()))
+        self.search.bind("<KeyRelease>", lambda _: self.rooms.render() if self.view == "rooms" else
+                         self.groups.render() if self.account and self.view == "groups" and not self.busy else None)
         self.status = label(page, GUEST, color=MUTED)
         self.status.pack(fill="x", padx=20, pady=10)
         self.list = ctk.CTkScrollableFrame(page, fg_color=PANEL, corner_radius=0,
@@ -63,16 +70,25 @@ class DesktopFriends:
         self.list._parent_canvas.yview_moveto(0)
 
     def _guest(self, message=GUEST):
+        if hasattr(self.shell, "chat"):
+            self.shell.chat.voice.close()
+            if self.shell.chat.active:
+                self.shell.chat.close()
+        if hasattr(self.shell, "account_pages"):
+            self.shell.account_pages.clear()
         self._after_login = None
         self.account = self.client = self.snapshot = None
         self.busy = False
+        self.groups.rows = ()
+        self.rooms.enabled(False)
+        self.search.configure(placeholder_text="Никнейм или Sparky ID · Enter для поиска")
         self.view, self.query = "friends", ""
         self.search.delete(0, "end")
         self._clear()
         self.shell.account_button.configure(text="Войти")
         self.shell.bell.configure(text="")
-        self.shell.cards[0].configure(text=GUEST)
-        self.shell.cards[1].configure(text="Откройте свой прогресс через Sparky ID.")
+        self.shell.online(message=GUEST)
+
         self.login_button.configure(text="Войти в Sparky ID", command=self.account_action)
         self.buttons["incoming"].configure(text="Заявки")
         self.status.configure(text=message)
@@ -107,7 +123,7 @@ class DesktopFriends:
                 self.status.configure(text=str(error))
                 self._clear()
                 self.snapshot = None
-                self.shell.cards[0].configure(text="Список друзей временно недоступен.")
+                self.shell.online(message="Список друзей временно недоступен.")
                 self.buttons["incoming"].configure(text="Заявки")
                 self.shell.bell.configure(text="")
 
@@ -178,7 +194,7 @@ class DesktopFriends:
 
     def account_action(self, after_login=None):
         if self.account:
-            self.shell.web("profile")
+            self.shell.navigate("profile")
             return
         self.app.show_tab("friends")
         if self.busy:
@@ -214,10 +230,12 @@ class DesktopFriends:
         self.account = user
         name = user.username if len(user.username) <= 16 else user.username[:15] + "…"
         self.shell.account_button.configure(text=name)
-        self.shell.cards[1].configure(text="Посмотреть достижения Sparky ID.")
+
         self.login_button.configure(text="Выйти на устройстве", command=self.sign_out)
         resume, self._after_login = self._after_login, None
         self.refresh()
+        if hasattr(self.shell, "chat"):
+            self.shell.chat.voice.listen()
         if resume is not None:
             resume()
 
@@ -225,7 +243,10 @@ class DesktopFriends:
         self._after_login = None
         client = self.client
         self.cancel.set()
-        if self.shell.host:
+        self.rooms.close()
+        if hasattr(self.shell, "chat"):
+            self.shell.chat.voice.close()
+        if self.shell.host or self.shell.current in ("profile", "achievements", "notifications", "messages"):
             self.shell.close_pages()
             if not closing:
                 self.app.show_tab("friends")
@@ -259,13 +280,37 @@ class DesktopFriends:
     def select(self, view):
         if self.busy:
             return
+        if self.view == "rooms":
+            if view == "rooms":
+                return
+            self.rooms.detach()
+        if view == "rooms":
+            if view not in self.buttons or not self.account:
+                return
+            self.view, self.query = view, ""
+            self._highlight()
+            self.search.delete(0, "end")
+            self.search.configure(placeholder_text="Поиск жанров и комнат")
+            self._clear()
+            self.status.configure(text="Синхронизация…")
+            self.rooms.refresh()
+            return
+        self.search.configure(placeholder_text="Найти группу" if view == "groups"
+                              else "Никнейм или Sparky ID · Enter для поиска")
         if view == "search":
+            if self.view == "groups":
+                self.search.delete(0, "end")
             self.find(self.search.get())
             return
         self.view, self.query = view, ""
         self._highlight()
         self.search.delete(0, "end")
-        if self.snapshot:
+        if view == "groups":
+            self._clear()
+            self.groups.rows = ()
+            self.status.configure(text="Синхронизация…" if self.account else GUEST)
+            self.groups.refresh()
+        elif self.snapshot:
             self.render()
         else:
             self.refresh()
@@ -273,6 +318,7 @@ class DesktopFriends:
     def find(self, text):
         if self.busy:
             return
+        self.rooms.detach()
         self.view, self.query = "search", text.strip()
         self._highlight()
         self.search.delete(0, "end")
@@ -291,6 +337,13 @@ class DesktopFriends:
         if not self.account or self.busy:
             return
         active = self.shell.current == "friends" and self.app.state() != "iconic"
+        if self.view == "rooms" and not change:
+            if active:
+                self.rooms.refresh()
+            return
+        if active and self.view == "groups" and not change and self.snapshot:
+            self.groups.refresh()
+            return
         query = self.query if active else ""
         previous = self.snapshot
         if not previous or change:
@@ -308,15 +361,20 @@ class DesktopFriends:
             friends, incoming, _, unread = snapshot
             self.shell.bell.configure(text=("99+" if unread > 99 else str(unread)) if unread else "")
             self.buttons["incoming"].configure(text=f"Заявки · {len(incoming)}" if incoming else "Заявки")
-            online = sum(p.presence in PRESENCE for p in friends)
-            self.shell.cards[0].configure(text=f"Всего друзей · {len(friends)}     В сети · {online}")
+            self.shell.online(friends)
             if snapshot != previous or change or self.view == "search":
                 self.render()
         self._run(fetch, ready)
 
     def render(self):
+        if self.view == "rooms":
+            self.rooms.render()
+            return
         self._highlight()
         self._clear()
+        if self.view == "groups":
+            self.groups.render()
+            return
         index = {"friends": 0, "incoming": 1, "search": 2}[self.view]
         rows = self.snapshot[index]
         empty = ("Пока нет друзей. Найдите игрока по никнейму или Sparky ID.",
@@ -349,8 +407,7 @@ class DesktopFriends:
                 command("Принять", "accepted")
             elif person.relationship == "accepted":
                 command("Удалить", "remove")
-                button(row, "Написать", lambda p=person: self._run(
-                    lambda client: client.conversation(p), self._open_room), "friends").pack(side="right", padx=6)
+                button(row, "Написать", lambda p=person: self.message(p), "friends").pack(side="right", padx=6)
             elif person.relationship == "none" or person.retry:
                 command("Добавить", "request")
             else:
@@ -364,9 +421,10 @@ class DesktopFriends:
             next_button = button(self.list, "Показать ещё", more, outline=True)
             next_button.pack(pady=8)
 
-    def _open_room(self, url):
-        if not self.shell.open_page(url, "messages"):
-            self.status.configure(text="Не удалось открыть разговор в Лаунчере.")
+    def message(self, person):
+        if not self.account or not self.snapshot or person not in self.snapshot[0]:
+            return
+        self.shell.chat.open(person)
 
     def wallet(self):
         if not self.account:

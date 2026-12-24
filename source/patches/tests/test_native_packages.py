@@ -41,4 +41,3 @@ def test_macos_package_detaches_on_check_failure(tmp_path, monkeypatch, arch, ex
             native.package("macos-"+arch, tmp_path)
     assert any(cmd[0]=='lipo' and Path(cmd[1]).as_posix().endswith('/Contents/MacOS/SparkyLauncher') and cmd[2:]==('-verify_arch',expected) for cmd in commands)
     assert commands[-1]==('hdiutil','detach',tmp_path/'mounted')
-

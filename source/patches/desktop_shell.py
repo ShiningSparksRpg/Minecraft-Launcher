@@ -1,13 +1,11 @@
 """Native launcher shell. Project services share the launcher workspace."""
 from launcher_icons import icon
-from pathlib import Path
 import tkinter as tk
 from tkinter import messagebox
 
 import customtkinter as ctk
 
 from config import APP_VERSION, save_config
-from connection_history import load_connection_history
 from project_services import project_url
 
 BG = ("#f3f8fc", "#101e2c")
@@ -20,13 +18,12 @@ ACTION = ("#176ba5", "#85d4ff")
 HERO = ("#d8f1ff", "#1d435c")
 BLUE = "#176ba5"
 NAV = (
-    ("home", "Главная", "home"), ("play", "Играть", "play"),
-    ("accounts", "Библиотека", "library"), ("addons", "Моды и сборки", "filter"),
-    ("friends", "Друзья", "friends"),
-    ("match", "Знакомства", "heart"), ("servers", "Серверы", "monitoring"),
-    ("market", "Магазин", "market"), ("achievements", "Достижения", "adventures"),
-    ("ai", "Sparky AI", "ai"), ("settings", "Настройки", "settings"),
+    ("home", "Главная", "home"), ("accounts", "Библиотека", "library"),
+    ("servers", "Серверы", "monitoring"), ("friends", "Общение", "friends"),
+    ("live", "Стримы", "play"), ("cosmetics", "Косметика", "market"),
+    ("achievements", "Достижения", "adventures"), ("settings", "Настройки", "settings"),
 )
+SUBPAGES = {"messages": "Сообщения", "addons": "Моды и сборки", "play": "Загрузки и история"}
 
 
 def font(size, bold=False):
@@ -80,7 +77,6 @@ class DesktopShell:
         self._home()
         self._bottom()
         self.compact = None
-        self.history_key = None
         app.bind("<Configure>", self._resize, add="+")
         app.bind("<Control-f>", lambda event: self.search.focus_set(), add="+")
 
@@ -109,7 +105,7 @@ class DesktopShell:
         for title, glyph, action in (
                 ("Спарки", "brand", lambda: self.social.wallet()),
                 ("Launcher Plus", None, lambda: messagebox.showinfo("Launcher Plus", "Подписка пока недоступна.", parent=app)),
-                ("", "download", self.downloads), ("", "bell", lambda: self.web("notifications")),
+                ("", "download", self.downloads), ("", "bell", lambda: self.navigate("notifications")),
                 ("", "moon", self.switch_theme)):
             control = button(tools, title, action, glyph)
             control.pack(side="left", padx=4)
@@ -135,52 +131,73 @@ class DesktopShell:
             app._nav_buttons[key] = nav
 
     def _home(self):
-        page, app = self.home, self.app
-        page.grid_columnconfigure((0, 1), weight=1, uniform="cards")
-        self.hero = ctk.CTkFrame(page, fg_color=HERO, border_color=LINE, border_width=1,
-                                height=205, corner_radius=24)
-        self.hero.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 17))
-        self.hero.pack_propagate(False)
-        self.mascot = label(self.hero, "", image=icon("axolotl", 155))
-        self.mascot.pack(side="right", padx=(8, 84))
-        group = ctk.CTkFrame(self.hero, fg_color="transparent")
-        group.pack(side="left", padx=(28, 0))
-        self.hero_title = label(group, "Выберите сборку", 36, True)
-        self.hero_title.pack(anchor="w")
-        self.hero_hint = label(group, "Откройте игровой профиль из библиотеки.", 16, color=MUTED)
-        self.hero_hint.pack(anchor="w", pady=(6, 10))
-        button(group, "Открыть библиотеку", lambda: app.show_tab("accounts"), primary=True,
-               width=202, height=43, font=font(16, True)).pack(anchor="w")
-        self.cards = []
-        for i, (title, hint, glyph, action) in enumerate((
-                ("Друзья", "Войдите в Sparky ID, чтобы увидеть друзей.", "friends", lambda: app.show_tab("friends")),
-                ("Достижения", "Откройте свой прогресс через Sparky ID.", "adventures", lambda: self.web("achievements")),
-                ("Загрузки", "Активных загрузок нет.", "download", self.downloads),
-                ("Игровая статистика", "Здесь появится история ваших запусков.", "chart",
-                 lambda: app.main_tabs.show_connection_history()))):
-            box = card(page, height=82, cursor="hand2")
-            box.grid(row=1+i//2, column=i%2, sticky="ew", padx=(7, 0) if i%2 else (0, 7), pady=(0, 14))
-            box.grid_propagate(False)
-            box.grid_columnconfigure(1, weight=1)
-            box.grid_rowconfigure((0, 1), weight=1)
-            label(box, "", image=icon(glyph, 36)).grid(row=0, column=0, rowspan=2, padx=(18, 12))
-            label(box, title, 17, True).grid(row=0, column=1, sticky="sw")
-            description = label(box, hint, color=MUTED, justify="left")
-            description.grid(row=1, column=1, sticky="nw", pady=(2, 0))
-            self.cards.append(description)
-            label(box, "", image=icon("forward", 17)).grid(row=0, column=2, rowspan=2, padx=(3, 18))
-            for widget in [box, *box.winfo_children()]:
-                widget.bind("<Button-1>", lambda e, fn=action: fn())
-        quick = card(page)
-        quick.grid(row=3, column=0, columnspan=2, sticky="ew", pady=(3, 0))
-        label(quick, "Быстрые действия", 17, True).pack(anchor="w", padx=18, pady=(16, 12))
-        actions = ctk.CTkFrame(quick, fg_color="transparent")
-        actions.pack(fill="x", padx=18, pady=(0, 16))
-        for text, glyph, action, w in (
-                ("Найти сервер", "monitoring", lambda: app.show_tab("servers"), 145),
-                ("Импорт сборки", "upload", lambda: app.profile_tabs.import_game_profile(), 156),
-                ("Резервные копии", "save", lambda: app.profile_tabs.show_world_backups_dialog(), 170)):
-            button(actions, text, action, glyph, outline=True, width=w, height=39).pack(side="left", padx=(0, 8))
+        page = self.home
+        page.grid_columnconfigure(0, weight=1)
+        self.hero = ctk.CTkFrame(page, fg_color=HERO, corner_radius=24)
+        self.hero.grid(row=0, column=0, sticky="ew", pady=(0, 20))
+        self.mascot = label(self.hero, "", image=icon("axolotl", 168))
+        self.mascot.pack(side="right", padx=(8, 42), pady=24)
+        left = ctk.CTkFrame(self.hero, fg_color="transparent")
+        left.pack(side="left", padx=(30, 0), pady=26, fill="x", expand=True)
+        label(left, "Запуск Minecraft", 30, True).pack(anchor="w")
+        picks = ctk.CTkFrame(left, fg_color="transparent")
+        picks.pack(fill="x", pady=(16, 20))
+
+        def picker(title, width, command):
+            box = ctk.CTkFrame(picks, fg_color="transparent")
+            box.pack(side="left", padx=(0, 14))
+            label(box, title, 14, color=MUTED).pack(anchor="w", pady=(0, 6))
+            control = ctk.CTkButton(box, text="", image=icon("down", 16), compound="right",
+                                    fg_color=PANEL, text_color=INK, hover_color=SOFT,
+                                    font=font(16, True), corner_radius=10, width=width,
+                                    height=44, command=command)
+            control.pack()
+            return control
+
+        self.build_choice = picker("Версия и сборка", 200, self.pick)
+        self.server_choice = picker("Сервер", 236, lambda: self.app.main_tabs.open_server_picker())
+        actions = ctk.CTkFrame(left, fg_color="transparent")
+        actions.pack(fill="x")
+        self.start = button(actions, "Играть", self.launch, primary=True, width=200,
+                            height=48, font=font(19, True))
+        self.start.pack(side="left")
+        self.launch_status = label(actions, "", 13, color=MUTED, wraplength=234, justify="left")
+        self.launch_status.pack(side="left", padx=12)
+        panel = card(page)
+        panel.grid(row=1, column=0, sticky="new")
+        head = ctk.CTkFrame(panel, fg_color="transparent")
+        head.pack(fill="x", padx=20, pady=(16, 10))
+        label(head, "Друзья в сети", 18, True).pack(side="left")
+        self.online_count = label(head, "", 17, True, ACTION)
+        self.online_count.pack(side="left")
+        button(head, "Все друзья  →", self.all_friends, text_color=ACTION, font=font(14, True),
+               height=24).pack(side="right")
+        self.people = ctk.CTkFrame(panel, fg_color="transparent")
+        self.people.pack(fill="x", padx=2, pady=(0, 3))
+
+    def all_friends(self):
+        if self.social:
+            self.social.select("friends")
+        self.app.show_tab("friends")
+
+    def online(self, friends=(), message="Сейчас никого нет в сети."):
+        from desktop_friends import PRESENCE
+        visible = [p for p in friends if p.relationship == "accepted" and p.presence in PRESENCE]
+        for widget in self.people.winfo_children():
+            widget.destroy()
+        self.online_count.configure(text=f"  {len(visible)}" if visible else "")
+        if not visible:
+            label(self.people, message, color=MUTED).pack(anchor="w", padx=20, pady=(8, 18))
+        for person in visible[:3]:
+            ctk.CTkFrame(self.people, height=1, fg_color=LINE).pack(fill="x", padx=20, pady=3)
+            row = ctk.CTkFrame(self.people, fg_color="transparent")
+            row.pack(fill="x", padx=20, pady=12)
+            label(row, "●", 14, color=("#19875a", "#6adca8")).pack(side="left", padx=(0, 12))
+            name = person.account.username
+            label(row, name if len(name) <= 16 else name[:15] + "…", 16, True, width=155).pack(side="left")
+            label(row, PRESENCE[person.presence], 14, color=MUTED).pack(side="left")
+            button(row, "Написать", lambda p=person: self.social.message(p),
+                   outline=True, width=110, height=32).pack(side="right")
 
     def _bottom(self):
         app = self.app
@@ -218,21 +235,32 @@ class DesktopShell:
             self.update_button.grid(row=0, column=0, sticky="e", padx=22 if compact else 40)
         self.app.content.grid_configure(padx=22 if compact else 40)
         self.app.page_title.grid_configure(padx=22 if compact else 40, pady=(12, 9) if compact else (23, 16))
-        self.hero.configure(height=148 if compact else 205)
-        self.hero.grid_configure(pady=(0, 10 if compact else 17))
-        self.hero_title.configure(font=font(28 if compact else 36, True))
-        self.mascot.configure(image=icon("axolotl", 118 if compact else 155))
-        self.mascot.pack_configure(padx=(8, 42 if compact else 84))
-        for item in self.cards:
-            item.configure(wraplength=250 if compact else 0, font=font(13 if compact else 14))
-            item.master.grid_configure(pady=(0, 9 if compact else 14))
+        self.mascot.configure(image=icon("axolotl", 112 if compact else 168))
+        self.mascot.pack_configure(padx=(6, 14) if compact else (8, 42))
+        self.hero.grid_configure(pady=(0, 10 if compact else 20))
         for nav in self.app._nav_buttons.values():
             nav.configure(height=35 if compact else 37)
 
     def attach(self, social):
+        from desktop_account import AccountPages
         self.social = social
+        self.account_pages = AccountPages(self)
+        from desktop_messages import DirectMessages
+        self.chat = DirectMessages(self)
+        self.library_actions()
         app = self.app
         app._page_frames["home"] = self.home
+
+    def library_actions(self):
+        parent = self.app.tab_accounts
+        first = parent.winfo_children()[0]
+        line = ctk.CTkFrame(parent, fg_color="transparent")
+        line.pack(before=first, pady=(14, 0))
+        self.versions = button(line, "Выбрать версию", self.pick, "library", outline=True, width=172)
+        self.versions.pack(side="left", padx=6)
+        self.mods = button(line, "Моды и сборки", lambda: self.app.show_tab("addons"),
+                           "filter", outline=True, width=172)
+        self.mods.pack(side="left", padx=6)
 
     def switch_theme(self):
         mode = "dark" if ctk.get_appearance_mode() == "Light" else "light"
@@ -249,6 +277,15 @@ class DesktopShell:
         text = self.search.get().strip().casefold()
         if not text:
             return
+        if text in ("друзья", "сообщения", "друг"):
+            self.all_friends()
+            return
+        if text in ("играть", "запуск"):
+            self.app.show_tab("home")
+            return
+        if text in ("моды", "сборки", "шейдеры", "моды и сборки"):
+            self.app.show_tab("addons")
+            return
         for key, name, _ in NAV:
             if text in name.casefold():
                 self.navigate(key)
@@ -260,6 +297,8 @@ class DesktopShell:
         return self.open_page(project_url(name), name)
 
     def close_pages(self):
+        if self.chat.active:
+            self.chat.close()
         if self._match:
             self._match.stop.set()
             self._match = None
@@ -271,10 +310,19 @@ class DesktopShell:
             self.host = None
 
     def open_page(self, url, name, local=""):
+        from desktop_account import TITLES
+        if name in TITLES and not local and url == project_url(name):
+            self.account_pages.open(name)
+            return True
+        if name == "messages" and url == project_url("messages"):
+            self.all_friends()
+            return True
         from launcher_surface import Surface, allowed
         if not allowed(url, local):
             return False
         app = self.app
+        if self.chat.active:
+            self.chat.close()
         if not local and self._match:
             self._match.stop.set()
             self._match = None
@@ -282,6 +330,8 @@ class DesktopShell:
             frame.pack_forget()
         app.main_tabs.full_launch_bar.grid_remove()
         self.footer.grid()
+        if self.current == "friends" and name != "friends" and self.social:
+            self.social.rooms.detach()
         self.current = name
         titles = dict(home="Sparky Project", profile="Профиль", login="Sparky ID",
                       messages="Сообщения", notifications="Уведомления", support="Помощь",
@@ -317,6 +367,17 @@ class DesktopShell:
         return True
 
     def navigate(self, name):
+        if name == "live":
+            messagebox.showinfo("Стримы", "Трансляции пока недоступны.", parent=self.app)
+            return
+        if name == "cosmetics":
+            self.app.show_tab("accounts")
+            self.app.tab_accounts._parent_canvas.yview_moveto(0)
+            return
+        from desktop_account import TITLES
+        if name in TITLES:
+            self.account_pages.open(name)
+            return
         if name == "match":
             if not self.social.account:
                 self.social.account_action(after_login=lambda: self.navigate("match"))
@@ -338,6 +399,10 @@ class DesktopShell:
         app = self.app
         if name not in app._page_frames:
             return
+        if self.current == "friends" and name != "friends" and self.social:
+            self.social.rooms.detach()
+        if name != "messages" and self.chat.active:
+            self.chat.close()
         if self.surface:
             self.surface.view.hide()
             self.host.pack_forget()
@@ -345,15 +410,20 @@ class DesktopShell:
         for frame in app._page_frames.values():
             frame.pack_forget()
         app._page_frames[name].pack(fill="both", expand=True)
+        selected = {"messages": "friends", "addons": "accounts"}.get(name, name)
         for key, nav in app._nav_buttons.items():
-            nav.configure(fg_color=SOFT if key == name else "transparent",
-                          text_color=ACTION if key == name else INK)
+            nav.configure(fg_color=SOFT if key == selected else "transparent",
+                          text_color=ACTION if key == selected else INK)
         if name == "home":
             self.update_button.grid(row=0, column=0, sticky="e", padx=22 if self.compact else 40)
         else:
             self.update_button.grid_remove()
-        app.page_title.configure(text=next(title for key, title, _ in NAV if key == name))
-        if name == "play":
+        from desktop_account import TITLES
+        app.page_title.configure(text=TITLES.get(name) or SUBPAGES.get(name) or next(title for key, title, _ in NAV if key == name))
+        if name == "home":
+            self.footer.grid_remove()
+            app.main_tabs.full_launch_bar.grid_remove()
+        elif name == "play":
             self.footer.grid_remove()
             app.main_tabs.full_launch_bar.grid()
         else:
@@ -369,35 +439,41 @@ class DesktopShell:
         self.app.main_tabs.open_version_picker()
 
     def launch(self):
-        self.app.show_tab("play")
-        self.app.main_tabs.start_launch()
+        self.app.show_tab("home")
+        tabs = self.app.main_tabs
+        if tabs._launching or tabs._addon_busy:
+            return
+        if not self.ready:
+            (tabs.open_server_picker if self.selected_build else self.pick)()
+            return
+        self.launch_status.configure(text="Подготовка игры…")
+        tabs.start_launch()
+        tabs.sync_launch_bar()
 
     def downloads(self):
         self.app.show_tab("addons" if self.app.main_tabs._addon_busy else "play")
 
-    def sync_profile(self, version):
+    def sync_profile(self, version, server):
         cfg, tabs = self.app.config_data, self.app.main_tabs
         selected = version and (version.key or cfg.get("desktop_default_selected"))
         title = version.title if selected else ""
         self.selected.configure(text=(title[:22] + "…" if len(title) > 23 else title) or "Профиль не выбран")
         self.detail.configure(text=cfg["active_nick"] if title else "Выберите сборку для запуска")
-        self.hero_title.configure(text=(title[:22] + "…" if len(title) > 23 else title) or "Выберите сборку")
-        self.hero_hint.configure(text="Параметры запуска доступны в разделе «Играть»." if title else "Откройте игровой профиль из библиотеки.")
+        from launch_picker import short_label
+        self.build_choice.configure(text=short_label(title, 18) if title else "Не выбрано")
+        self.server_choice.configure(text=short_label(server.title, 22) if server else "Недоступен")
+        selection = (cfg.get("active_game_profile"), cfg.get("selected_server_host"), bool(title))
+        if getattr(self, "_last_selection", None) != selection:
+            self.launch_status.configure(text="")
+            self._last_selection = selection
+        self.selected_build = bool(title)
+        self.ready = bool(title and server)
+        state = "disabled" if tabs._launching or tabs._addon_busy else "normal"
+        self.build_choice.configure(state=state)
+        self.server_choice.configure(state=state)
+        self.start.configure(state=state, text="Запуск…" if tabs._launching else
+                             "Играть" if self.ready else "Выбрать сервер" if title else "Выбрать версию")
         self.meta[0].configure(text=version.subtitle[:26] if title else "Minecraft и загрузчик —")
         self.meta[1].configure(text=f"Память {cfg['ram_gb']} ГБ" if title else "Память —")
-        ready = bool(title and not tabs._launching and not tabs._addon_busy)
+        ready = bool(self.ready and not tabs._launching and not tabs._addon_busy)
         self.play.configure(state="normal" if ready else "disabled", fg_color=BLUE if ready else SOFT)
-        self.cards[2].configure(text="Установка дополнений…" if tabs._addon_busy else
-                                "Выполняется запуск игры." if tabs._launching else "Активных загрузок нет.")
-        if self.current == "home":
-            path = Path(tabs.active_game_dir()) / "connection_history.json"
-            try:
-                stamp = path.stat().st_mtime_ns
-            except OSError:
-                stamp = None
-            if self.history_key != (path, stamp):
-                self.history_key = (path, stamp)
-                entries = load_connection_history(path)
-                count = sum(1 for item in entries if item.get("connected_at") and item.get("address"))
-                self.cards[3].configure(text=f"Подтверждённых подключений · {count}" if count else
-                                        "Здесь появится история ваших запусков.")

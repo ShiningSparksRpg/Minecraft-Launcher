@@ -16,4 +16,3 @@ def test_match_uses_embedded_surface(system, success):
         outside.assert_not_called()
         launch.assert_called_once_with("http://127.0.0.1:12345/match.html#fixture")
         assert window.stop.set.called is not success
-

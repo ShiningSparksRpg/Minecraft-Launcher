@@ -238,10 +238,10 @@ class MainAndAddonsTabs:
         active = cfg.get("active_game_profile") or ""
         version = next((p for p in versions if p.key == active), None)
         desktop = getattr(self.app, "desktop", None)
-        if desktop is not None:
-            desktop.sync_profile(version)
         self.profile_choice.configure(text=short_label(version.title if version else "Сборка не найдена", 23))
         selected = next((s for s in self._server_picker_rows() if s.selected), None)
+        if desktop is not None:
+            desktop.sync_profile(version, selected)
         self.server_choice.configure(text=short_label(selected.title if selected else "Без сервера", 23))
         self.target_label.configure(text=selected.subtitle if selected and selected.key else "Запуск без быстрого подключения")
 
@@ -339,7 +339,7 @@ class MainAndAddonsTabs:
                         self.app.config_data.get("ram_gb", 4))
                     self.app.config_data["active_game_profile"] = profile["id"]
                     self.connect_server(server["address"])
-                    self.status_label.configure(text=f"Сборка сервера: {version} · {item.title}. Нажмите ИГРАТЬ.")
+                    self.display_status(f"Сборка сервера: {version} · {item.title}. Нажмите ИГРАТЬ.")
             except (ValueError, OSError) as exc:
                 messagebox.showerror("Игровая сборка", str(exc), parent=self.app)
         open_picker(self.app, f"Загрузчик · Minecraft {version}", loader_rows(), choose,
@@ -465,7 +465,12 @@ class MainAndAddonsTabs:
         self.open_loader_picker(version, server=item)
 
     def update_status(self, text):
-        self.app.dispatch_ui(lambda: self.status_label.configure(text=text))
+        self.app.dispatch_ui(lambda: self.display_status(text))
+
+    def display_status(self, text):
+        self.status_label.configure(text=text)
+        if getattr(self.app, "desktop", None):
+            self.app.desktop.launch_status.configure(text=short_label(str(text), 64))
 
     def set_max_progress(self, max_val):
         self.app.dispatch_ui(lambda value=max_val: setattr(self, "max_progress", value if value > 0 else 1))
@@ -761,7 +766,7 @@ class MainAndAddonsTabs:
         self.app.config_data["selected_server_host"] = address
         from config import save_config
         save_config(self.app.config_data)
-        self.app.show_tab("play")
+        self.app.show_tab("home")
         self.sync_launch_bar()
         self.status_label.configure(text=f"Выбран сервер {address}" if address else "Запуск без быстрого подключения")
         if address:
@@ -774,7 +779,7 @@ class MainAndAddonsTabs:
                 hint = exact_version(item.get("version"))
                 current = self.active_profile_meta().get("minecraft_version")
                 if same and hint and hint != current:
-                    self.status_label.configure(text=f"Сервер сообщает версию {hint}; выбрана {current}. Проверьте совместимость.")
+                    self.display_status(f"Сервер сообщает версию {hint}; выбрана {current}. Проверьте совместимость.")
                     break
 
     def show_connection_history(self):
