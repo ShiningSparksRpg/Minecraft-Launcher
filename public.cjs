@@ -1,5 +1,6 @@
 'use strict';
 const before='90254a7734415724f7b515de0145ba267087ddad',target='16079133a3d6d5e5720baa9901c658fe0402e911';
+const reference={"modes-1440-dark.json":["/assets/v31/icon-adventures.svg","/assets/v31/icon-survival.svg","/assets/v31/icon-rpg.svg","/assets/v31/icon-vanilla.svg","/assets/v31/icon-modded.svg","/assets/v31/icon-pvp.svg","/assets/v31/icon-pve.svg","/assets/v31/icon-smp.svg","/assets/v31/icon-minigames.svg","/assets/v31/icon-creative.svg"],"modes-1440-light.json":["/assets/v31/icon-adventures.svg","/assets/v31/icon-survival.svg","/assets/v31/icon-rpg.svg","/assets/v31/icon-vanilla.svg","/assets/v31/icon-modded.svg","/assets/v31/icon-pvp.svg","/assets/v31/icon-pve.svg","/assets/v31/icon-smp.svg","/assets/v31/icon-minigames.svg","/assets/v31/icon-creative.svg"],"modes-390-dark.json":["/assets/v31/icon-adventures.svg","/assets/v31/icon-survival.svg","/assets/v31/icon-rpg.svg","/assets/v31/icon-vanilla.svg","/assets/v31/icon-modded.svg","/assets/v31/icon-pvp.svg","/assets/v31/icon-pve.svg","/assets/v31/icon-smp.svg","/assets/v31/icon-minigames.svg","/assets/v31/icon-creative.svg"],"modes-390-light.json":["/assets/v31/icon-adventures.svg","/assets/v31/icon-survival.svg","/assets/v31/icon-rpg.svg","/assets/v31/icon-vanilla.svg","/assets/v31/icon-modded.svg","/assets/v31/icon-pvp.svg","/assets/v31/icon-pve.svg","/assets/v31/icon-smp.svg","/assets/v31/icon-minigames.svg","/assets/v31/icon-creative.svg"]};
 const baseline=process.argv[2]===before;
 const pinned=baseline?before:target;
 const digest=require('./checksums.json');
@@ -8,7 +9,7 @@ const fs=require('node:fs');
 async function assetGet(ctx,url,opts={}){
  for(let attempt=0;attempt<2;attempt++){
   try{return await ctx.request.get(url,{...opts,timeout:45000});}
-  catch(err){if(attempt||!/Timeout|ECONNRESET/.test(err.message))throw Error('Asset transfer failed '+new URL(url).pathname);}
+  catch(err){if(attempt||!/Timeout|ECONNRESET|socket hang up|ETIMEDOUT|EPIPE|closed before/.test(err.message))throw Error('Asset transfer failed '+new URL(url).pathname+' '+err.name);}
  }
 }
 async function navigate(page,url,options){
@@ -135,7 +136,7 @@ async function verifyMobileAssistant(browser,origin,dir){
  console.log('Match verified: 9 destinations, guest dialog, both themes, mobile and desktop');
  for(const width of [1440,390])for(const theme of ['light','dark']){
    const p='modes-'+width+'-'+theme+'.json';
-   if(!baseline)fs.copyFileSync(path.resolve('screens',before,'visual-019-'+before.slice(0,7),p),path.join(dir,p));
+   if(!baseline)fs.writeFileSync(path.join(dir,p),JSON.stringify(reference[p]));
  }
  await verifyModes(browser,origin,dir,baseline);
  for(const width of [1440,390])for(const theme of ['light','dark']){

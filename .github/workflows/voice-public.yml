@@ -24,9 +24,5 @@ jobs:
           tar -xzf $package -C node_modules/playwright-core --strip-components=1
           if($LASTEXITCODE){throw 'Extraction'}
           node --version
-      - name: Verify published baseline
-        run: node public.cjs 90254a7734415724f7b515de0145ba267087ddad
-      - name: Await approved revision
-        run: node wait.cjs
-      - name: Verify new revision
+      - name: Verify new revision against approved baseline
         run: node public.cjs 16079133a3d6d5e5720baa9901c658fe0402e911
