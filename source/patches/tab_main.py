@@ -2,6 +2,7 @@ import time
 import threading
 import customtkinter as ctk
 from launcher_icons import icon
+from desktop_shell import update_widget
 from config import SERVER_HOST, GAME_VERSION, MODLOADER
 from launch_picker import (Choice, profile_rows, server_rows, direct_version_rows, supported_loader_versions, loader_rows,
                            short_label, open_picker, ensure_quick_profile)
@@ -217,9 +218,9 @@ class MainAndAddonsTabs:
                 detail += f" · освободите {status['shortfall_mib']} МБ"
             elif status["low_memory_mode"]:
                 detail += " · облегчённый режим (возможны задержки)"
-            self.memory_label.configure(text=detail, text_color=("#A34450", "#ff9999") if status["shortfall_mib"] else ("#58788F", "#afc5d5"))
+            update_widget(self.memory_label, text=detail, text_color=("#A34450", "#ff9999") if status["shortfall_mib"] else ("#58788F", "#afc5d5"))
         except Exception:
-            self.memory_label.configure(text="Не удалось проверить доступную память", text_color=("#58788F", "#afc5d5"))
+            update_widget(self.memory_label, text="Не удалось проверить доступную память", text_color=("#58788F", "#afc5d5"))
         self.app.after(5000, self.refresh_memory_status)
 
     def _server_picker_rows(self):
@@ -232,18 +233,19 @@ class MainAndAddonsTabs:
         if not hasattr(self, "account_choice"):
             return
         cfg = self.app.config_data
-        self.account_choice.configure(values=cfg["profiles"])
-        self.account_choice.set(cfg["active_nick"])
+        update_widget(self.account_choice, values=cfg["profiles"])
+        if self.account_choice.get() != cfg["active_nick"]:
+            self.account_choice.set(cfg["active_nick"])
         versions = profile_rows(list_profiles(), GAME_VERSION, MODLOADER)
         active = cfg.get("active_game_profile") or ""
         version = next((p for p in versions if p.key == active), None)
         desktop = getattr(self.app, "desktop", None)
-        self.profile_choice.configure(text=short_label(version.title if version else "Сборка не найдена", 23))
+        update_widget(self.profile_choice, text=short_label(version.title if version else "Сборка не найдена", 23))
         selected = next((s for s in self._server_picker_rows() if s.selected), None)
         if desktop is not None:
             desktop.sync_profile(version, selected)
-        self.server_choice.configure(text=short_label(selected.title if selected else "Без сервера", 23))
-        self.target_label.configure(text=selected.subtitle if selected and selected.key else "Запуск без быстрого подключения")
+        update_widget(self.server_choice, text=short_label(selected.title if selected else "Без сервера", 23))
+        update_widget(self.target_label, text=selected.subtitle if selected and selected.key else "Запуск без быстрого подключения")
 
     def choose_account(self, value):
         if self._launching or self._addon_busy:
@@ -373,19 +375,40 @@ class MainAndAddonsTabs:
                 if self.app._closing:
                     return
                 self._public_servers = rows
-                self.sync_launch_bar()
                 if hasattr(self, 'servers_status'):
-                    self.servers_status.configure(text=message)
+                    update_widget(self.servers_status, text=message)
                     self.refresh_servers()
-                self._clear_list(self.ranking_box)
-                self.ranking_status.configure(text=message)
-                for row in rows[:10]:
-                    self._add_ranking_card(row, *images.get(row['rank'], (None, None)))
-                if not rows:
-                    ctk.CTkLabel(self.ranking_box, text="Нет доступных серверов", text_color=("#58788F", "#afc5d5"), wraplength=200).pack(pady=12)
+                else:
+                    self.sync_launch_bar()
+                update_widget(self.ranking_status, text=message)
+                self._update_ranking(rows[:10], images)
                 self._ranking_timer = self.app.after(60000, self.refresh_ranking)
             self.app.dispatch_ui(render)
         threading.Thread(target=worker, daemon=True).start()
+
+    def _update_ranking(self, rows, images):
+        # The artwork cache may refresh independently of the catalog.
+        layout = [(r["rank"], r.get("id"), r["name"], r["address"], r.get("version"),
+                   images.get(r["rank"], (None, None))) for r in rows]
+        if getattr(self, "_ranking_layout", None) != layout:
+            self._clear_list(self.ranking_box)
+            self._ranking_stats = [self._add_ranking_card(r, *images.get(r["rank"], (None, None)))
+                                   for r in rows]
+            if not rows:
+                ctk.CTkLabel(self.ranking_box, text="Нет доступных серверов",
+                             text_color=("#58788F", "#afc5d5"), wraplength=200).pack(pady=12)
+            self._ranking_layout = layout
+        for item, (points, presence) in zip(rows, self._ranking_stats):
+            self._rank_status(item, points, presence)
+
+    @staticmethod
+    def _rank_status(item, score, presence):
+        points = item['rating_points'] if item['rating_points'] is not None else "—"
+        online = f"{item['players_online'] if item['players_online'] is not None else '?'}/{item['players_max'] if item['players_max'] is not None else '?'} онлайн" if item['online'] else "Оффлайн" if item['online'] is False else "Неизвестно"
+        status = "online" if item["online"] else "offline" if item["online"] is False else "unknown"
+        color = "#21865C" if item['online'] else "#B85B65" if item['online'] is False else "#58788F"
+        update_widget(score, text=f"{points} б.")
+        update_widget(presence, text=online, text_color=color, image=icon("status", 10, status))
 
     def _add_ranking_card(self, item, logo, banner=None):
         card = ctk.CTkFrame(self.ranking_box, fg_color=("#FFFFFF", "#182c3d"), corner_radius=9,
@@ -419,16 +442,14 @@ class MainAndAddonsTabs:
         line.pack(fill="x", padx=6, pady=(0,0))
         ctk.CTkLabel(line, text=f"#{item['rank']}  {short_label(item['name'], 28)}",
                      font=("Arial", 12, "bold"), text_color=("#24577D", "#a9dfff"), anchor="w", height=18).pack(side="left", fill="x", expand=True)
-        points = item['rating_points'] if item['rating_points'] is not None else "—"
-        ctk.CTkLabel(line, text=f"{points} б.", font=("Arial", 10), text_color=("#58788F", "#afc5d5"), height=18).pack(side="right")
-        online = f"{item['players_online'] if item['players_online'] is not None else '?'}/{item['players_max'] if item['players_max'] is not None else '?'} онлайн" if item['online'] else "Оффлайн" if item['online'] is False else "Неизвестно"
-        status = "online" if item["online"] else "offline" if item["online"] is False else "unknown"
-        color = "#21865C" if item['online'] else "#B85B65" if item['online'] is False else "#58788F"
+        score = ctk.CTkLabel(line, text="", font=("Arial", 10), text_color=("#58788F", "#afc5d5"), height=18)
+        score.pack(side="right")
         detail = ctk.CTkFrame(card, fg_color="transparent")
         detail.pack(fill="x", padx=6, pady=(0,0))
         ctk.CTkLabel(detail, text=short_label(item.get("address", ""), 30),
                      font=("Arial", 10), text_color=("#58788F", "#afc5d5"), anchor="w", height=16).pack(side="left", fill="x", expand=True)
-        ctk.CTkLabel(detail, text=online, image=icon("status", 10, status), compound="left", font=("Arial", 10), text_color=color, height=16).pack(side="right")
+        presence = ctk.CTkLabel(detail, text="", compound="left", font=("Arial", 10), height=16)
+        presence.pack(side="right")
         buttons = ctk.CTkFrame(card, fg_color="transparent")
         buttons.pack(fill="x", padx=4, pady=(1,4))
         ctk.CTkButton(buttons, text="Играть", width=60, height=24, fg_color="#438FBE",
@@ -444,6 +465,8 @@ class MainAndAddonsTabs:
         if item.get("version"):
             ctk.CTkLabel(buttons, text=short_label(item["version"], 12), font=("Arial", 10),
                          text_color=("#58788F", "#afc5d5"), height=20).pack(side="right", padx=2)
+
+        return score, presence
 
     def select_ranked_server(self, item):
         self.select_smart_server(item)
@@ -498,8 +521,8 @@ class MainAndAddonsTabs:
                 time.sleep(1)
 
     def _set_server_status(self, online, count, maximum):
-        self.status_dot.configure(text_color="#2ECC71" if online else "#E74C3C")
-        self.online_label.configure(text=f"Онлайн: {count} / {maximum}" if online else "Сервер оффлайн")
+        update_widget(self.status_dot, text_color="#2ECC71" if online else "#E74C3C")
+        update_widget(self.online_label, text=f"Онлайн: {count} / {maximum}" if online else "Сервер оффлайн")
 
     def start_launch(self):
         if self._launching:
@@ -701,15 +724,12 @@ class MainAndAddonsTabs:
             return
         self._favorites_only = getattr(self, "_favorites_only", False)
         self.sync_launch_bar()
-        self._clear_list(self.servers_list)
         rows = merge_servers(list_servers(), [{"name": "Shining Sparks RPG", "address": SERVER_HOST}, *getattr(self, "_public_servers", [])])
         query = self.server_search.get().strip().casefold() if hasattr(self, "server_search") else ""
         if getattr(self, "_favorites_only", False):
             rows = [row for row in rows if row.get("favorite")]
         if query:
             rows = [row for row in rows if query in row.get("name", "").casefold() or query in row.get("address", "").casefold()]
-        if not rows:
-            ctk.CTkLabel(self.servers_list, text="Ничего не найдено. Добавьте сервер или измените поиск.").pack(pady=18)
         from server_version import parse_server_address
         try:
             active = parse_server_address(self.app.config_data.get("selected_server_host") or "")
@@ -717,6 +737,16 @@ class MainAndAddonsTabs:
             active = None
         rows.sort(key=lambda server: (parse_server_address(server["address"]) != active,
                                       not bool(server.get("favorite")), server["name"].casefold()))
+        layout = active, tuple((s["address"], s["name"], s.get("favorite"), s.get("source"),
+                                s.get("version")) for s in rows)
+        if getattr(self, "_server_layout", None) == layout:
+            for server, label in zip(rows, self._server_details):
+                update_widget(label, text=self._server_detail(server))
+            return
+        self._clear_list(self.servers_list)
+        self._server_details = []
+        if not rows:
+            ctk.CTkLabel(self.servers_list, text="Ничего не найдено. Добавьте сервер или измените поиск.").pack(pady=18)
         for server in rows:
             selected = parse_server_address(server["address"]) == active
             row = ctk.CTkFrame(self.servers_list, fg_color=("#EAF7FF", "#203e56") if selected else ("#FFFFFF", "#182c3d"),
@@ -726,13 +756,23 @@ class MainAndAddonsTabs:
             info = ctk.CTkFrame(row, fg_color="transparent")
             info.pack(side="left", fill="x", expand=True, padx=10, pady=7)
             ctk.CTkLabel(info, image=icon("check", 16) if selected else None, compound="left", text=short_label(server["name"], 40), font=("Arial", 14, "bold"), anchor="w").pack(fill="x")
-            ctk.CTkLabel(info, text=server["address"] + (f" · {server.get('players_online', 0)}/{server.get('players_max') or '?'} игроков" if server.get("online") else "") + (" · " + server["version"] if server.get("version") else ""), text_color=("#58788F", "#afc5d5"), anchor="w").pack(fill="x")
+            detail = ctk.CTkLabel(info, text=self._server_detail(server), text_color=("#58788F", "#afc5d5"), anchor="w")
+            detail.pack(fill="x")
+            self._server_details.append(detail)
             ctk.CTkButton(row, text="Проверить", width=82, fg_color=("#F4FAFE", "#101e2c"), hover_color=("#C8E8FA", "#315470"), text_color=("#17364D", "#e7f4ff"), command=lambda a=server["address"]: self.check_server_async(a)).pack(side="right", padx=3)
             ctk.CTkButton(row, text="", image=icon("favorite" if server.get("favorite") else "star", 16, "solid"), width=38, command=lambda a=server["address"]: self._toggle_server_favorite(a)).pack(side="right", padx=3)
             ctk.CTkButton(row, text="Выбран" if selected else "Выбрать", width=80, fg_color="#287EAE", hover_color="#216C99", command=lambda a=server["address"]: self.connect_server(a)).pack(side="right", padx=3)
             ctk.CTkButton(row, text="Сборка", width=65, fg_color=("#D9F0FF", "#203e56"), text_color=("#24577D", "#a9dfff"), hover_color=("#C8E8FA", "#315470"), command=lambda item=server: self.select_smart_server(item)).pack(side="right", padx=3)
             if server.get("source") == "local":
                 ctk.CTkButton(row, text="", image=icon("close", 15, "solid"), width=32, fg_color="#C65B67", command=lambda a=server["address"]: self._remove_server(a)).pack(side="right", padx=3)
+
+        self._server_layout = layout
+
+    @staticmethod
+    def _server_detail(server):
+        players = f" · {server.get('players_online', 0)}/{server.get('players_max') or '?'} игроков" if server.get("online") else ""
+        version = " · " + server["version"] if server.get("version") else ""
+        return server["address"] + players + version
 
     def check_server_async(self, address):
         self._server_check_generation += 1

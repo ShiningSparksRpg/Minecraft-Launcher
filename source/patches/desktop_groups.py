@@ -3,7 +3,7 @@ from tkinter import messagebox, simpledialog
 
 import customtkinter as ctk
 
-from desktop_shell import BG, MUTED, button, label
+from desktop_shell import BG, MUTED, button, label, update_widget
 import native_groups
 
 
@@ -41,27 +41,43 @@ class GroupList:
 
     def render(self):
         s = self.social
-        s._clear()
         query = s.search.get().strip().casefold()
         rows = [g for g in self.rows if query in g.title.casefold()]
         pending = sum(g.pending for g in rows)
-        s.status.configure(text=f"Мои группы · {len(rows)-pending}    Приглашения · {pending}"
+        update_widget(s.status, text=f"Мои группы · {len(rows)-pending}    Приглашения · {pending}"
                            if rows else "Группы не найдены." if query else "Пока нет групп.")
-        for group in sorted(rows, key=lambda g: not g.pending):
+        rows.sort(key=lambda g: not g.pending)
+        layout = tuple((g.actor, g.room, g.title, g.pending) for g in rows)
+        if s._group_layout == layout:
+            for detail, group in zip(s._group_details, rows):
+                update_widget(detail, text=self.description(group))
+            return
+        s._clear()
+        s._group_layout = layout
+        for group in rows:
             tile = ctk.CTkFrame(s.list, fg_color=BG, corner_radius=12)
             tile.pack(fill="x", pady=4)
             button(tile, "Отклонить" if group.pending else "Выйти",
-                   lambda g=group: self.leave(g), outline=True, width=98).pack(side="right", padx=(0, 10))
+                   lambda room=group.room: self._act(room, self.leave), outline=True, width=98).pack(side="right", padx=(0, 10))
             button(tile, "Принять" if group.pending else "Открыть",
-                   lambda g=group: self.open(g), primary=group.pending, width=98).pack(side="right", padx=(0, 10))
-            desc = f"Участники · {len(group.participants)}"
-            if group.pending:
-                desc = f"Приглашение от {group.inviter}" if group.inviter else "Приглашение в группу"
-            if group.unread:
-                desc += f" · Новые сообщения · {group.unread}"
+                   lambda room=group.room: self._act(room, self.open), primary=group.pending, width=98).pack(side="right", padx=(0, 10))
             label(tile, group.title, 16, True, wraplength=355, justify="left").pack(anchor="w", padx=14, pady=(10, 0))
-            label(tile, desc, 13, color=MUTED).pack(anchor="w", padx=14, pady=(0, 10))
+            detail = label(tile, self.description(group), 13, color=MUTED)
+            detail.pack(anchor="w", padx=14, pady=(0, 10))
+            s._group_details.append(detail)
         button(s.list, "Создать группу", self.create, outline=True, width=150).pack(anchor="w", pady=8)
+
+    @staticmethod
+    def description(group):
+        desc = f"Участники · {len(group.participants)}"
+        if group.pending:
+            desc = f"Приглашение от {group.inviter}" if group.inviter else "Приглашение в группу"
+        return desc + (f" · Новые сообщения · {group.unread}" if group.unread else "")
+
+    def _act(self, room, action):
+        group = next((g for g in self.rows if g.room == room), None)
+        if group is not None:
+            action(group)
 
     def open(self, group):
         s = self.social

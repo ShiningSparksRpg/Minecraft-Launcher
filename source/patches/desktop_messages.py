@@ -6,7 +6,7 @@ import customtkinter as ctk
 import native_chat as api
 from desktop_account import header
 from desktop_voice import VoicePanel
-from desktop_shell import ACTION, BG, INK, MUTED, PANEL, SOFT, button, card, font, label
+from desktop_shell import ACTION, BG, INK, MUTED, PANEL, SOFT, button, card, font, label, update_widget
 from sparky_identity import ProjectError
 
 
@@ -16,6 +16,8 @@ class DirectMessages:
         self.generation = 0
         self.group = None
         self.active = False
+        self._follow_sent = False
+        self.bubbles, self.older = {}, None
         self.rows = self.room = self.pending = None
         self.page = ctk.CTkFrame(self.app.content, fg_color="transparent")
         self.top = ctk.CTkFrame(self.page, fg_color="transparent")
@@ -40,6 +42,7 @@ class DirectMessages:
         self.group = None
         self.generation += 1
         self.active = False
+        self._follow_sent = False
         self.app._page_frames.pop("messages", None)
         self.page.pack_forget()
         for parent in (self.top, self.body):
@@ -48,6 +51,7 @@ class DirectMessages:
         self.entry.configure(state="normal")
         self.entry.delete(0, "end")
         self.status.configure(text="")
+        self.bubbles, self.older = {}, None
         self.room = self.pending = self.rows = self.before = self.seen = None
         self.sending = False
 
@@ -139,12 +143,12 @@ class DirectMessages:
                 self.voice.activate(room)
             else:
                 self.voice.unavailable(room)
-            self.send.configure(state="normal" if writable else "disabled")
+            update_widget(self.send, state="normal" if writable else "disabled")
             if not writable:
-                self.status.configure(text="Пока нет других участников." if self.group else
+                update_widget(self.status, text="Пока нет других участников." if self.group else
                                       "Приглашение отправлено. Дождитесь ответа собеседника.")
             elif not self.pending:
-                self.status.configure(text="")
+                update_widget(self.status, text="")
             if self.rows != value:
                 self.render(rows, cursor)
                 self.rows = value
@@ -157,6 +161,7 @@ class DirectMessages:
             self.status.configure(text=error)
             self.send.configure(state="disabled")
             self.rows = None
+            self.bubbles, self.older = {}, None
             for child in self.body.winfo_children():
                 child.destroy()
             self.later(12000, self.poll)
@@ -173,21 +178,54 @@ class DirectMessages:
 
     def render(self, rows, cursor):
         position, end = self.canvas.yview()
-        follow = self.rows is None or end >= 0.999
-        for child in self.body.winfo_children():
-            child.destroy()
-        if cursor:
-            button(self.body, "Предыдущие сообщения", lambda: self.turn(cursor), outline=True).pack()
+        follow = self.rows is None or self._follow_sent or end >= 0.999
+        self._follow_sent = False
+        # At most 50 messages. Reuse unchanged bubbles on new, edited or deleted
+        # messages, including the sliding window when the server advances its cursor.
+        if self.rows is None or self.before or not rows or not self.rows[0]:
+            for child in self.body.winfo_children():
+                child.destroy()
+            self.bubbles = {}
+            self.older = None
+        if self.older and not cursor:
+            self.older.destroy()
+            self.older = None
+        if cursor and not self.older:
+            self.older = button(self.body, "Предыдущие сообщения", self._previous, outline=True)
+            self.older.pack(before=next(iter(self.bubbles.values()), None))
         if not rows:
             label(self.body, "Сообщений пока нет.", color=MUTED).pack(pady=18)
-        for _, mine, author, text in rows:
+        previous = self.bubbles
+        self.bubbles = {}
+        last = self.older
+        existing = list(previous)
+        seen = {}
+        for row in rows:
+            mid, mine, author, text = row
+            seen[mid] = seen.get(mid, 0) + 1
+            key = row, seen[mid]
+            if key in previous:
+                bubble = previous.pop(key)
+                if existing[0] != key:
+                    bubble.pack_configure(after=last, before=None if last else next(iter(previous.values()), None))
+                existing.remove(key)
+                last = self.bubbles[key] = bubble
+                continue
             bubble = ctk.CTkFrame(self.body, fg_color=SOFT if mine else PANEL, corner_radius=16)
-            bubble.pack(anchor="e" if mine else "w", pady=6)
+            bubble.pack(anchor="e" if mine else "w", pady=6, after=last,
+                        before=None if last else next(iter(previous.values()), None))
+            last = self.bubbles[key] = bubble
             label(bubble, "Вы" if mine else author, 14, True, ACTION).pack(anchor="w", padx=16, pady=(10, 3))
             label(bubble, text, 15, wraplength=460, justify="left").pack(anchor="w", padx=16, pady=(0, 12))
+        for bubble in previous.values():
+            bubble.destroy()
         if self.before:
             button(self.body, "К последним", lambda: self.turn(None), outline=True).pack()
         self.later(60, lambda: self.canvas.yview_moveto(1 if follow else position))
+
+    def _previous(self):
+        if self.rows and self.rows[1]:
+            self.turn(self.rows[1])
 
     def turn(self, cursor):
         if not self.sending:
@@ -233,7 +271,9 @@ class DirectMessages:
             else:
                 self.entry.delete(0, "end")
                 self.pending = None
-                self.rows = None
+                self._follow_sent = True
+                if self.before:
+                    self.rows = None
                 self.status.configure(text="")
                 self.fetch()
             self.entry.focus_set()

@@ -30,6 +30,13 @@ def font(size, bold=False):
     return ("Segoe UI", size, "bold" if bold else "normal")
 
 
+def update_widget(widget, **options):
+    """CTk redraws canvases even on identical configure calls during polling."""
+    changed = {key: value for key, value in options.items() if widget.cget(key) != value}
+    if changed:
+        widget.configure(**changed)
+
+
 def label(parent, text, size=14, bold=False, color=INK, **options):
     return ctk.CTkLabel(parent, text=text, font=font(size, bold), text_color=color,
                         anchor="w", height=size + 5, **options)
@@ -183,9 +190,16 @@ class DesktopShell:
     def online(self, friends=(), message="Сейчас никого нет в сети."):
         from desktop_friends import PRESENCE
         visible = [p for p in friends if p.relationship == "accepted" and p.presence in PRESENCE]
+        layout = tuple(p.account for p in visible[:3]), message if not visible else None
+        update_widget(self.online_count, text=f"  {len(visible)}" if visible else "")
+        if getattr(self, "_people_layout", None) == layout:
+            for status, person in zip(self._people_status, visible):
+                update_widget(status, text=PRESENCE[person.presence])
+            return
+        self._people_layout = layout
+        self._people_status = []
         for widget in self.people.winfo_children():
             widget.destroy()
-        self.online_count.configure(text=f"  {len(visible)}" if visible else "")
         if not visible:
             label(self.people, message, color=MUTED).pack(anchor="w", padx=20, pady=(8, 18))
         for person in visible[:3]:
@@ -195,9 +209,17 @@ class DesktopShell:
             label(row, "●", 14, color=("#19875a", "#6adca8")).pack(side="left", padx=(0, 12))
             name = person.account.username
             label(row, name if len(name) <= 16 else name[:15] + "…", 16, True, width=155).pack(side="left")
-            label(row, PRESENCE[person.presence], 14, color=MUTED).pack(side="left")
-            button(row, "Написать", lambda p=person: self.social.message(p),
+            status = label(row, PRESENCE[person.presence], 14, color=MUTED)
+            status.pack(side="left")
+            self._people_status.append(status)
+            button(row, "Написать", lambda uid=person.account.id: self._write_online(uid),
                    outline=True, width=110, height=32).pack(side="right")
+
+    def _write_online(self, uid):
+        for person in (self.social.snapshot or ((),))[0]:
+            if person.account.id == uid and person.relationship == "accepted":
+                self.social.message(person)
+                break
 
     def _bottom(self):
         app = self.app
@@ -457,11 +479,11 @@ class DesktopShell:
         cfg, tabs = self.app.config_data, self.app.main_tabs
         selected = version and (version.key or cfg.get("desktop_default_selected"))
         title = version.title if selected else ""
-        self.selected.configure(text=(title[:22] + "…" if len(title) > 23 else title) or "Профиль не выбран")
-        self.detail.configure(text=cfg["active_nick"] if title else "Выберите сборку для запуска")
+        update_widget(self.selected, text=(title[:22] + "…" if len(title) > 23 else title) or "Профиль не выбран")
+        update_widget(self.detail, text=cfg["active_nick"] if title else "Выберите сборку для запуска")
         from launch_picker import short_label
-        self.build_choice.configure(text=short_label(title, 18) if title else "Не выбрано")
-        self.server_choice.configure(text=short_label(server.title, 22) if server else "Недоступен")
+        update_widget(self.build_choice, text=short_label(title, 18) if title else "Не выбрано")
+        update_widget(self.server_choice, text=short_label(server.title, 22) if server else "Недоступен")
         selection = (cfg.get("active_game_profile"), cfg.get("selected_server_host"), bool(title))
         if getattr(self, "_last_selection", None) != selection:
             self.launch_status.configure(text="")
@@ -469,11 +491,11 @@ class DesktopShell:
         self.selected_build = bool(title)
         self.ready = bool(title and server)
         state = "disabled" if tabs._launching or tabs._addon_busy else "normal"
-        self.build_choice.configure(state=state)
-        self.server_choice.configure(state=state)
-        self.start.configure(state=state, text="Запуск…" if tabs._launching else
+        update_widget(self.build_choice, state=state)
+        update_widget(self.server_choice, state=state)
+        update_widget(self.start, state=state, text="Запуск…" if tabs._launching else
                              "Играть" if self.ready else "Выбрать сервер" if title else "Выбрать версию")
-        self.meta[0].configure(text=version.subtitle[:26] if title else "Minecraft и загрузчик —")
-        self.meta[1].configure(text=f"Память {cfg['ram_gb']} ГБ" if title else "Память —")
+        update_widget(self.meta[0], text=version.subtitle[:26] if title else "Minecraft и загрузчик —")
+        update_widget(self.meta[1], text=f"Память {cfg['ram_gb']} ГБ" if title else "Память —")
         ready = bool(self.ready and not tabs._launching and not tabs._addon_busy)
-        self.play.configure(state="normal" if ready else "disabled", fg_color=BLUE if ready else SOFT)
+        update_widget(self.play, state="normal" if ready else "disabled", fg_color=BLUE if ready else SOFT)

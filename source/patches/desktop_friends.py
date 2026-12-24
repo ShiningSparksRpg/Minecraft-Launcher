@@ -7,7 +7,7 @@ import customtkinter as ctk
 
 from desktop_groups import GroupList
 from desktop_rooms import RoomList
-from desktop_shell import ACTION, BG, INK, LINE, MUTED, PANEL, SOFT, button, font, label
+from desktop_shell import ACTION, BG, INK, LINE, MUTED, PANEL, SOFT, button, font, label, update_widget
 from sparky_identity import ProjectError, SessionEnded, SparkyID
 
 PRESENCE = {"online": "В сети", "away": "Отошёл", "dnd": "Не беспокоить"}
@@ -65,6 +65,9 @@ class DesktopFriends:
         self.timer = self.app.after(30000, self._tick)
 
     def _clear(self):
+        self._people_layout = self._group_layout = None
+        self._presence_labels = {}
+        self._group_details = []
         for row in self.list.winfo_children():
             row.destroy()
         self.list._parent_canvas.yview_moveto(0)
@@ -96,7 +99,7 @@ class DesktopFriends:
 
     def _highlight(self):
         for key, btn in self.buttons.items():
-            btn.configure(fg_color=SOFT if self.view == key else "transparent",
+            update_widget(btn, fg_color=SOFT if self.view == key else "transparent",
                           text_color=ACTION if self.view == key else INK)
 
     def _run(self, task, success, failure=None):
@@ -359,8 +362,8 @@ class DesktopFriends:
         def ready(snapshot):
             self.snapshot = snapshot
             friends, incoming, _, unread = snapshot
-            self.shell.bell.configure(text=("99+" if unread > 99 else str(unread)) if unread else "")
-            self.buttons["incoming"].configure(text=f"Заявки · {len(incoming)}" if incoming else "Заявки")
+            update_widget(self.shell.bell, text=("99+" if unread > 99 else str(unread)) if unread else "")
+            update_widget(self.buttons["incoming"], text=f"Заявки · {len(incoming)}" if incoming else "Заявки")
             self.shell.online(friends)
             if snapshot != previous or change or self.view == "search":
                 self.render()
@@ -371,7 +374,6 @@ class DesktopFriends:
             self.rooms.render()
             return
         self._highlight()
-        self._clear()
         if self.view == "groups":
             self.groups.render()
             return
@@ -379,11 +381,32 @@ class DesktopFriends:
         rows = self.snapshot[index]
         empty = ("Пока нет друзей. Найдите игрока по никнейму или Sparky ID.",
                  "Новых заявок нет.", "Никого не найдено." if self.query else "Введите никнейм или Sparky ID.")
-        self.status.configure(text=f"{self.account.username} · Sparky ID {self.account.id}     ·     {len(rows)}"
+        update_widget(self.status, text=f"{self.account.username} · Sparky ID {self.account.id}     ·     {len(rows)}"
                               if rows else empty[index])
-        self._draw_page(rows, 0)
+        # Unread counters and presence are independent of pagination and row actions.
+        layout = self.view, tuple((p.account, p.relationship, p.request_id, p.retry) for p in rows)
+        if self._people_layout == layout:
+            for person in rows:
+                status = self._presence_labels.get(person.account.id)
+                if status is not None:
+                    update_widget(status, text=self._presence_text(person))
+            return
+        self._clear()
+        self._people_layout = layout
+        self._draw_page(0)
 
-    def _draw_page(self, rows, offset):
+    @staticmethod
+    def _presence_text(person):
+        return f"Sparky ID {person.account.id}   ·   {PRESENCE.get(person.presence, 'Не в сети')}"
+
+    def _current_person(self, uid):
+        if self.snapshot and self.view in ("friends", "incoming", "search"):
+            index = {"friends": 0, "incoming": 1, "search": 2}[self.view]
+            return next((p for p in self.snapshot[index] if p.account.id == uid), None)
+
+    def _draw_page(self, offset):
+        index = {"friends": 0, "incoming": 1, "search": 2}[self.view]
+        rows = self.snapshot[index]
         for person in rows[offset:offset+25]:
             row = ctk.CTkFrame(self.list, fg_color="transparent")
             row.pack(fill="x", padx=3, pady=5)
@@ -391,11 +414,15 @@ class DesktopFriends:
             info.pack(side="left")
             title = person.account.username
             label(info, title[:26] + ("…" if len(title)>26 else ""), 16, True).pack(anchor="w")
-            status = PRESENCE.get(person.presence, "Не в сети")
-            label(info, f"Sparky ID {person.account.id}   ·   {status}", 13, color=MUTED).pack(anchor="w")
+            status = label(info, self._presence_text(person), 13, color=MUTED)
+            status.pack(anchor="w")
+            self._presence_labels[person.account.id] = status
 
-            def command(title, action, person=person):
+            def command(title, action, uid=person.account.id):
                 def change():
+                    person = self._current_person(uid)
+                    if person is None:
+                        return
                     if action == "remove" and not messagebox.askyesno(
                             "Удалить из друзей", f"Удалить {person.account.username} из друзей на всех устройствах?",
                             parent=self.app):
@@ -407,7 +434,7 @@ class DesktopFriends:
                 command("Принять", "accepted")
             elif person.relationship == "accepted":
                 command("Удалить", "remove")
-                button(row, "Написать", lambda p=person: self.message(p), "friends").pack(side="right", padx=6)
+                button(row, "Написать", lambda uid=person.account.id: self.message(self._current_person(uid)), "friends").pack(side="right", padx=6)
             elif person.relationship == "none" or person.retry:
                 command("Добавить", "request")
             else:
@@ -417,7 +444,7 @@ class DesktopFriends:
         if offset + 25 < len(rows):
             def more():
                 next_button.destroy()
-                self._draw_page(rows, offset + 25)
+                self._draw_page(offset + 25)
             next_button = button(self.list, "Показать ещё", more, outline=True)
             next_button.pack(pady=8)
 

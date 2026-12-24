@@ -2,7 +2,7 @@
 from importlib.util import find_spec
 from time import monotonic
 
-from desktop_shell import button, card, label, ctk, SOFT, MUTED
+from desktop_shell import button, card, label, ctk, SOFT, MUTED, update_widget
 from direct_call import DirectCall
 from group_call import GroupCall
 from voice_inbox import read_inbox
@@ -279,7 +279,7 @@ class VoicePanel:
         if self.mode == "connected":
             minutes, seconds = divmod(int(monotonic() - self.started), 60)
             title = f"В разговоре · {self.call.count}" if self.group_call() else f"Разговор · {minutes:02}:{seconds:02}"
-            self.title.configure(text=title)
+            update_widget(self.title, text=title)
             self.later(500, self.tick)
 
     def toggle(self):
