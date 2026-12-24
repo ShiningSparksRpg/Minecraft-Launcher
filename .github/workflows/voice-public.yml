@@ -1,0 +1,28 @@
+name: Sparky public site on Windows
+on:
+  push:
+    branches: ['qa/voice-site-1043']
+permissions:
+  contents: read
+jobs:
+  public:
+    runs-on: windows-2022
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install checked browser driver
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $package = Join-Path $env:RUNNER_TEMP 'core.tgz'
+          Invoke-WebRequest 'https://registry.npmjs.org/playwright-core/-/playwright-core-1.66.0.tgz' -OutFile $package
+          $sha = [Convert]::ToBase64String([Security.Cryptography.SHA512]::HashData([IO.File]::ReadAllBytes($package)))
+          if($sha -cne 'VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA=='){throw 'Package integrity'}
+          New-Item node_modules/playwright-core -ItemType Directory -Force | Out-Null
+          tar -xzf $package -C node_modules/playwright-core --strip-components=1
+          if($LASTEXITCODE){throw 'Extraction'}
+          node --version
+      - name: Verify published baseline
+        run: node public.cjs 90254a7734415724f7b515de0145ba267087ddad

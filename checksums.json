@@ -1,0 +1,230 @@
+{
+ "assets/sparky-player.svg": [
+  "d1b6c92478d78f11d8f2827100830ae983646b0eb1b2bcf311466479036ebdb1",
+  "d1b6c92478d78f11d8f2827100830ae983646b0eb1b2bcf311466479036ebdb1"
+ ],
+ "assets/v31/sparky-poses.webp": [
+  "7bec10f49540e59d1fad9a4240a4d60dac41e8b439149d9bbd91e35fe60839dc",
+  "7bec10f49540e59d1fad9a4240a4d60dac41e8b439149d9bbd91e35fe60839dc"
+ ],
+ "assets/v31/icon-back.svg": [
+  "92aa613ecd2d01e73076ac4ae52e5f7330cc6be10f75bdd0561948e27ba98e32",
+  "92aa613ecd2d01e73076ac4ae52e5f7330cc6be10f75bdd0561948e27ba98e32"
+ ],
+ "assets/sparky-social-icons.js": [
+  "1f5e468edc42e1d78e5df4e3327eabcdc9ef6a233483025a515f152304c8549e",
+  "1f5e468edc42e1d78e5df4e3327eabcdc9ef6a233483025a515f152304c8549e"
+ ],
+ "assets/sparky-notifications.js": [
+  "a829ff75796d7f28291fc28385c9d5b3983157f518448da6bce78da3a21b5cdd",
+  "a829ff75796d7f28291fc28385c9d5b3983157f518448da6bce78da3a21b5cdd"
+ ],
+ "sparky-profile-hub.js": [
+  "a2d5755d848b7dd705aa0e49da600705c8610441c285c6efc4ec473005353d3b",
+  "a2d5755d848b7dd705aa0e49da600705c8610441c285c6efc4ec473005353d3b"
+ ],
+ "favicon.ico": [
+  "1aee5bc615387aa43af70ee23e3a66533f6f4c014edc59a84625b222d1746655",
+  "1aee5bc615387aa43af70ee23e3a66533f6f4c014edc59a84625b222d1746655"
+ ],
+ "assets/sparky-ads.js": [
+  "628d6d349d1df177311f12ee0bb4e509c31efe10cb0da6abf406ce66acdbdc0f",
+  "628d6d349d1df177311f12ee0bb4e509c31efe10cb0da6abf406ce66acdbdc0f"
+ ],
+ "assets/sparky-sparkles.svg": [
+  "a9f52d646a0a9e4d8d15d678722e89b612380136a11840c2c2f8031d75d24c58",
+  "a9f52d646a0a9e4d8d15d678722e89b612380136a11840c2c2f8031d75d24c58"
+ ],
+ "assets/sparky-catalog-mobile.css": [
+  "2c9ceaae424bcd171b098c7544040ef0878b42aebbd2d666cb87b33860e350ed",
+  "2c9ceaae424bcd171b098c7544040ef0878b42aebbd2d666cb87b33860e350ed"
+ ],
+ "assets/sparky-share.png": [
+  "5cce9b410ad790fd4c5a0aa123122038506a00e4ffe69422fbf1ea422b6d1bfd",
+  "5cce9b410ad790fd4c5a0aa123122038506a00e4ffe69422fbf1ea422b6d1bfd"
+ ],
+ "assets/sparky-profile-hub.css": [
+  "b83ed5e6174b517cd26738539cf82f28f7cdbbaa0a08782fca8ba03b56b87abf",
+  "b83ed5e6174b517cd26738539cf82f28f7cdbbaa0a08782fca8ba03b56b87abf"
+ ],
+ "assets/sparky-v3.css": [
+  "8038eb7e4e71e99c4b53e5cb2d4d737c06846fd2d00c6c65d3b45b2e0353389b",
+  "8038eb7e4e71e99c4b53e5cb2d4d737c06846fd2d00c6c65d3b45b2e0353389b"
+ ],
+ "sparky-ai.js": [
+  "ab77e983c6f8be63e74e1138a494fe968d8b662d5accb8429e07327fb1890684",
+  "ab77e983c6f8be63e74e1138a494fe968d8b662d5accb8429e07327fb1890684"
+ ],
+ "assets/sparky-match.js": [
+  "e7eb5af1bb213653ae459133a4559b7e77f0048c1a47447f042df3c24dba2e24",
+  "e7eb5af1bb213653ae459133a4559b7e77f0048c1a47447f042df3c24dba2e24"
+ ],
+ "assets/sparky-public-rooms.js": [
+  null,
+  "7c985ae41a3855720b0fff28324327c5093db20a5a4bfe8b72534a62c54c036d"
+ ],
+ "assets/sparky-development-editor.css": [
+  "609fd8a418509dc35da2d93ea7dd05b689f351fb6afae948a2f031411d4a65c8",
+  "609fd8a418509dc35da2d93ea7dd05b689f351fb6afae948a2f031411d4a65c8"
+ ],
+ "assets/sparky-development-editor.js": [
+  "e271646ff593289433c4cc48ec9652445e4e2a81dd896209c535c0f881ecd281",
+  "e271646ff593289433c4cc48ec9652445e4e2a81dd896209c535c0f881ecd281"
+ ],
+ "assets/sparky-start.js": [
+  "de029fad7dd5dab0073fb44ceb5d9b8da89074555c66b7fb87d84b0180df6123",
+  "de029fad7dd5dab0073fb44ceb5d9b8da89074555c66b7fb87d84b0180df6123"
+ ],
+ "assets/sparky-xp-review.js": [
+  "cbd6c85579893564f9af0e746d48f8f8a7c129c6c8a74e1f27d90866716627e4",
+  "cbd6c85579893564f9af0e746d48f8f8a7c129c6c8a74e1f27d90866716627e4"
+ ],
+ "assets/sparky-v3.js": [
+  "f099ea4a566b96093fd8a1f4136f4edebca0ca5acb0e8349d178138019adcbaf",
+  "f099ea4a566b96093fd8a1f4136f4edebca0ca5acb0e8349d178138019adcbaf"
+ ],
+ "assets/sparky-promotion-tariffs.js": [
+  "9a7081fee8fcba3a642139ca31e037973c177a5b5e62720c6b1f88540f5b85c5",
+  "9a7081fee8fcba3a642139ca31e037973c177a5b5e62720c6b1f88540f5b85c5"
+ ],
+ "assets/sparky-home-stats.css": [
+  "40bc59b9f3a7a914088126fdde2bbe693d6eb170cd3efb4494e713dda72db3c4",
+  "40bc59b9f3a7a914088126fdde2bbe693d6eb170cd3efb4494e713dda72db3c4"
+ ],
+ "sparky-economy.html": [
+  "e5aab982d2b99b3398551c7a35f4ea1c97ee0acff070810ec79aa70417470375",
+  "e5aab982d2b99b3398551c7a35f4ea1c97ee0acff070810ec79aa70417470375"
+ ],
+ "assets/sparky-motion.css": [
+  "50fcda4dd95b7cc75ee1a77e5add556e33d445319981845681d5603997f6a5d9",
+  "50fcda4dd95b7cc75ee1a77e5add556e33d445319981845681d5603997f6a5d9"
+ ],
+ "assets/sparky-inventory.js": [
+  "f5c94307619ca57dfff8dcacba0d044f24c774ab455a58483d81f3cc4d8998de",
+  "f5c94307619ca57dfff8dcacba0d044f24c774ab455a58483d81f3cc4d8998de"
+ ],
+ "assets/sparky-player.js": [
+  "f1c0077ab8cc2315964e1b27caddf1128449499e34b73c4aad1f352d4c99e988",
+  "f1c0077ab8cc2315964e1b27caddf1128449499e34b73c4aad1f352d4c99e988"
+ ],
+ "assets/sparky-friends-v4.js": [
+  "280ffb5c29a9e5f630a5a4047e168ebd3764d1f9cf22a5cc0eec66723f0e8ed6",
+  "280ffb5c29a9e5f630a5a4047e168ebd3764d1f9cf22a5cc0eec66723f0e8ed6"
+ ],
+ "assets/sparky-chat-ux.css": [
+  "4a21395bbda8d5f6573b0a7876937261a50b32d5a8e55485d0042e3cf649f6b2",
+  "4a21395bbda8d5f6573b0a7876937261a50b32d5a8e55485d0042e3cf649f6b2"
+ ],
+ "assets/sparky-home-stats.js": [
+  "9695119bab25e5240a74b557986b198619d5c8509aeeb9a0b558a8a555334bde",
+  "9695119bab25e5240a74b557986b198619d5c8509aeeb9a0b558a8a555334bde"
+ ],
+ "profile.html": [
+  "50731afed3c395397d70c6db1c414c5b3d944ccf4d2957794af3d2d9a9fa0b51",
+  "50731afed3c395397d70c6db1c414c5b3d944ccf4d2957794af3d2d9a9fa0b51"
+ ],
+ "assets/sparky-project-backdrop.webp": [
+  "3b42719d1e33c0ec5e27ed1cc8048db2077c0ea543be3c82dca6cbba2f864357",
+  "3b42719d1e33c0ec5e27ed1cc8048db2077c0ea543be3c82dca6cbba2f864357"
+ ],
+ "sparky-profile-v3.js": [
+  "664dca8132ede3896eca5222eb238d236a2da677d9ae193b2c8413be32f2b8d5",
+  "664dca8132ede3896eca5222eb238d236a2da677d9ae193b2c8413be32f2b8d5"
+ ],
+ "assets/sparky-ui.js": [
+  "8fcaa7ea728d80d3010bb39193b0f4ae1027e0febccc6701c88da155b07e2ba7",
+  "8fcaa7ea728d80d3010bb39193b0f4ae1027e0febccc6701c88da155b07e2ba7"
+ ],
+ "assets/sparky-v31.css": [
+  "30f5595e932ace3c2fa214f1f494be5d418ec137f7e58ee7bdfd0f5d298726a1",
+  "30f5595e932ace3c2fa214f1f494be5d418ec137f7e58ee7bdfd0f5d298726a1"
+ ],
+ "assets/sparky-voice.css": [
+  null,
+  "600e9854eb12b3016a1ef6cf74a8f39a1de0cb00e1b0b3571e1a5f0c50cccd98"
+ ],
+ "assets/sparky-catalog-mobile.js": [
+  "282dcc24ed731958045dd7e622cc35ea1978c724eac3858d0ebb4cba462040ef",
+  "282dcc24ed731958045dd7e622cc35ea1978c724eac3858d0ebb4cba462040ef"
+ ],
+ "match.html": [
+  "0fae05a5cfe70596b6c4435790eb3672fd526e9bcad430cbf1431d36ba14ac5f",
+  "0fae05a5cfe70596b6c4435790eb3672fd526e9bcad430cbf1431d36ba14ac5f"
+ ],
+ "assets/sparky-player.css": [
+  "d056a4d84e85ecab9e5c315deff31261291c5637e63cf55d910ff2bb20efca55",
+  "d056a4d84e85ecab9e5c315deff31261291c5637e63cf55d910ff2bb20efca55"
+ ],
+ "assets/sparky-v31.js": [
+  "d59452f9ea7b085dab30582d37a2347f22c7bc9346bf473db62bd1cbf4a3b44d",
+  "d59452f9ea7b085dab30582d37a2347f22c7bc9346bf473db62bd1cbf4a3b44d"
+ ],
+ "project-pilot.js": [
+  "dd438b06825ff3d87fc0ee79fdac13abd35d8fe5d32c1294332ecb4442fa097e",
+  "dd438b06825ff3d87fc0ee79fdac13abd35d8fe5d32c1294332ecb4442fa097e"
+ ],
+ "assets/sparky-voice.js": [
+  null,
+  "44302aa45c98a8b38c770c8291922276c7de787d3760e9928819b83211478787"
+ ],
+ "index.html": [
+  "c152b011a921c51736a08cdba70ccdb7f3d5c512b75f3339c4cc3860014ca683",
+  "c152b011a921c51736a08cdba70ccdb7f3d5c512b75f3339c4cc3860014ca683"
+ ],
+ "assets/sparky-chat-ux.js": [
+  "281f105c6dcdbf183c165e8c7385640e5cd8924a9d7d536bcc3f257b8cb85fb0",
+  "281f105c6dcdbf183c165e8c7385640e5cd8924a9d7d536bcc3f257b8cb85fb0"
+ ],
+ "sparky-chat.js": [
+  "3e31962ce56feff86f7ba2844accfafab09597e0ac980c29100b45ee3cf4ffd8",
+  "be88b99b044f9402a77d53a9aa55854e7ecd719ab4d52a182ccea812de7875ab"
+ ],
+ "sparky-life-posts.js": [
+  "eb8b93536d709e183b93fd31d446f4239bd64bd1311db9b12dee6b0417b53c17",
+  "eb8b93536d709e183b93fd31d446f4239bd64bd1311db9b12dee6b0417b53c17"
+ ],
+ "assets/sparky-ui.css": [
+  "40203ae193ddc9991f2f391fb59c0cfbb3cfaa01681ec38f120ac079702c2a6c",
+  "40203ae193ddc9991f2f391fb59c0cfbb3cfaa01681ec38f120ac079702c2a6c"
+ ],
+ "sparky-economy-cabinet.js": [
+  "933cfa49edce5d1b33cabf9051535570f73df38d3dd4dd268501dbc89538280e",
+  "933cfa49edce5d1b33cabf9051535570f73df38d3dd4dd268501dbc89538280e"
+ ],
+ "assets/sparky-match.css": [
+  "0c85fb61050331c1cdcfd8ee2ab73a5c550bc61497222b26d283b96658a6f3c7",
+  "0c85fb61050331c1cdcfd8ee2ab73a5c550bc61497222b26d283b96658a6f3c7"
+ ],
+ "assets/sparky-project-backdrop.css": [
+  "8eaa022e353eb0b43837165450eea5707e24ef2fba541447f00cc9f97ad65858",
+  "8eaa022e353eb0b43837165450eea5707e24ef2fba541447f00cc9f97ad65858"
+ ],
+ "ai.html": [
+  "2115577f34dc38c032c0060864a3dd5ce258ec08d63d9ae01247ae63de9b07f0",
+  "2115577f34dc38c032c0060864a3dd5ce258ec08d63d9ae01247ae63de9b07f0"
+ ],
+ "monitoring.html": [
+  "ac7d45d08e3671c85e3ee69194c2270ef13079ba6651d05c56617221bfcb54bd",
+  "ac7d45d08e3671c85e3ee69194c2270ef13079ba6651d05c56617221bfcb54bd"
+ ],
+ "assets/sparky-ai-assistant.css": [
+  "a122186003e0470b9e6796b40137715b3259c52da0d7e6211e1f8187864a0ba6",
+  "a122186003e0470b9e6796b40137715b3259c52da0d7e6211e1f8187864a0ba6"
+ ],
+ "assets/sparky-catalog-links.js": [
+  "1b4af21144184d403082e9a19ca20631f21b5f5ed00a9e5b871786d3fb060537",
+  "1b4af21144184d403082e9a19ca20631f21b5f5ed00a9e5b871786d3fb060537"
+ ],
+ "sparky-analytics.js": [
+  "5c70ee8783db91f43f557527bf72ba5b480ddc3645b6f92b3ce6754e2f7ab7e9",
+  "5c70ee8783db91f43f557527bf72ba5b480ddc3645b6f92b3ce6754e2f7ab7e9"
+ ],
+ "assets/sparky-public-rooms.css": [
+  null,
+  "6b9313aa9eb8a3b9fe80f09b7640315dd3b6248289277de0c815b811e2ce56ce"
+ ],
+ "assets/sparky-social-pages.css": [
+  "17244e6367375c934408ce0906f1bd2a748921c6a6d48af09dd15f88a484e753",
+  "17244e6367375c934408ce0906f1bd2a748921c6a6d48af09dd15f88a484e753"
+ ]
+}
