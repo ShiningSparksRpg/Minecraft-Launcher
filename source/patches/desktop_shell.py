@@ -393,8 +393,8 @@ class DesktopShell:
             messagebox.showinfo("Стримы", "Трансляции пока недоступны.", parent=self.app)
             return
         if name == "cosmetics":
-            self.app.show_tab("accounts")
-            self.app.tab_accounts._parent_canvas.yview_moveto(0)
+            from secret_atlas import open_atlas
+            open_atlas(self.app, self.app)
             return
         from desktop_account import TITLES
         if name in TITLES:
